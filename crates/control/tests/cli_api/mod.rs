@@ -378,7 +378,10 @@ async fn a_lost_sandbox_whose_disk_is_intact_on_its_server_starts_without_being_
     // While its server does not answer, it is not started anywhere, asked or not: its disk
     // is the newest copy, and nothing may quietly take an older one.
     let waits = lost_with_intact_disk(c, "waits").await;
-    sqlx::query("UPDATE nodes SET status = 'unreachable' WHERE id = 'node-1'").execute(&c.db).await.unwrap();
+    sqlx::query("UPDATE nodes SET status = 'unreachable', last_heartbeat_at = now() - interval '1 hour' WHERE id = 'node-1'")
+        .execute(&c.db)
+        .await
+        .unwrap();
     let before = c.start_calls();
     for body in [serde_json::json!({}), serde_json::json!({"recover": true})] {
         let (status, refused) = c.start_with(waits, body).await;
@@ -386,7 +389,6 @@ async fn a_lost_sandbox_whose_disk_is_intact_on_its_server_starts_without_being_
         assert!(!is_lost_refusal(&refused), "{refused}");
     }
     assert_eq!(c.start_calls(), before);
-    sqlx::query("UPDATE nodes SET status = 'online' WHERE id = 'node-1'").execute(&c.db).await.unwrap();
 
     // Once that server is confirmed gone, starting it means going back to its restore point,
     // or to nothing: that is refused until it is asked for, like for any other Lost Sandbox.
@@ -478,6 +480,7 @@ async fn a_lost_sandbox_is_recovered_only_by_a_start_that_asks_for_it() {
 
     // Its server is gone: the Sandbox is Lost, and what it would come back from is older
     // than what was on that server.
+    c.time_out("node-1").await;
     assert_eq!(c.http.post(c.url("/v1/nodes/node-1/fence-confirm")).send().await.unwrap().status(), 200);
     let lost = c.get_sandbox(id).await;
     assert_eq!((&lost["state"], &lost["recovery_state"]), (&serde_json::json!("Lost"), &serde_json::json!("rollback_to_restore_point")));

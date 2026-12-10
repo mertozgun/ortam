@@ -1336,9 +1336,9 @@ impl Ruleset {
     /// it does in one queue for all interfaces, before connection tracking and before the host's
     /// own NAT. A fragment with another Sandbox's source address never meets that Sandbox's own.
     ///
-    /// The cluster's endpoints are dropped in `guest_forward` instead: they are pairs of address
-    /// and TCP port, and before reassembly a fragment need not hold the TCP header. Only those
-    /// pairs: a Sandbox reaches anything else at those addresses.
+    /// The cluster's endpoints are dropped in `guest_forward` instead, after any `DNAT` rule of the
+    /// host's own, like the blocked ranges the second time. Only those pairs of address and TCP
+    /// port: a Sandbox reaches anything else at those addresses.
     pub fn render(&self) -> String {
         let table = self.table();
         let egress = &self.egress;
@@ -1412,6 +1412,7 @@ table inet {table} {{
 		iifname != @taps accept
 		meta nfproto != ipv4 counter drop comment "no IPv6"
 		iifname . ip saddr . ether saddr != @slots counter drop comment "not this Sandbox's own address and MAC"
+		ip frag-off & 0x3fff != 0 counter drop comment "IP fragments, which the host would hold in one reassembly pool for all"
 		fib daddr type != unicast counter drop comment "the host's own addresses, broadcast, multicast"
 		ip daddr @blocked counter drop comment "private, link-local, metadata and host networks"
 	}}
@@ -1426,6 +1427,8 @@ table inet {table} {{
 		iifname @taps oifname != "{egress}" counter drop comment "Sandbox traffic leaves through {egress} only"
 		iifname @taps ip daddr @blocked counter drop comment "blocked ranges again, after the host's own NAT"
 		iifname @taps ip daddr . tcp dport @cluster counter drop comment "the cluster's own endpoints"
+		iifname @taps ct state != {{ established, new, related }} counter drop comment "invalid or untracked: no connection to NAT it by"
+		iifname @taps ct state related ct original ip saddr . iifname != @homes counter drop comment "an ICMP error about a connection that is not this Sandbox's"
 		ip daddr {first}-{last} oifname != @taps counter drop comment "nothing for a Sandbox address leaves the host"
 {not_a_router}	}}
 
@@ -1438,6 +1441,11 @@ table inet {table} {{
 	chain guest_nat {{
 		type nat hook postrouting priority srcnat; policy accept;
 		iifname @taps oifname "{egress}" masquerade
+	}}
+
+	chain guest_egress {{
+		type filter hook postrouting priority srcnat + 10; policy accept;
+		oifname "{egress}" ip saddr {first}-{last} counter drop comment "a Sandbox address after NAT: a connection the table did not see begin"
 	}}
 }}
 table arp {table} {{
@@ -3259,6 +3267,39 @@ pub(crate) mod tests {
         assert!(chain(&rendered, "guest_forward").contains(rule), "rendered:\n{rendered}");
         // Not before reassembly, where a fragment need not hold the port.
         assert!(!chain(&rendered, "from_guest").contains("@cluster"));
+    }
+
+    #[test]
+    fn a_sandboxs_fragments_are_dropped_before_the_host_reassembles_them() {
+        let rendered = with_cluster(&[]).render();
+        let from_guest = chain(&rendered, "from_guest");
+        // The kernel reassembles at priority -400, in one pool for the whole host.
+        assert!(from_guest.contains("type filter hook prerouting priority -450;"), "{from_guest}");
+        let spoofed = from_guest.find("!= @slots counter drop").unwrap();
+        let fragment = from_guest.find("ip frag-off & 0x3fff != 0 counter drop").expect(from_guest);
+        // A fragment with a sibling's address still counts as spoofed.
+        assert!(spoofed < fragment, "{from_guest}");
+    }
+
+    #[test]
+    fn a_sandbox_forwards_only_its_own_connections() {
+        let rendered = with_cluster(&[]).render();
+        let forward = chain(&rendered, "guest_forward");
+        // Masquerading needs a connection: an invalid or untracked packet would leave with the
+        // Sandbox's own address.
+        assert!(forward.contains("iifname @taps ct state != { established, new, related } counter drop"), "{forward}");
+        // An ICMP error is related to the connection it names, which may be a sibling's or the host's.
+        assert!(forward.contains("iifname @taps ct state related ct original ip saddr . iifname != @homes counter drop"), "{forward}");
+    }
+
+    #[test]
+    fn no_sandbox_address_leaves_through_the_egress_interface_after_nat() {
+        let rendered = with_cluster(&[]).render();
+        // A connection that began while the table was missing was never NATed, and the kernel
+        // never NATs a connection it already tracks.
+        let egress = chain(&rendered, "guest_egress");
+        assert!(egress.contains("type filter hook postrouting priority srcnat + 10;"), "{egress}");
+        assert!(egress.contains("oifname \"eth0\" ip saddr 10.200.2.168-10.200.3.151 counter drop"), "{egress}");
     }
 
     #[test]

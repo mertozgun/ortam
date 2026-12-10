@@ -10,7 +10,19 @@ The release qualification's scripts ran this page on reinstalled servers, with n
 - **For Control on a machine of its own** (layout 3): Ubuntu 24.04 on x86-64. It needs no KVM ([host requirements](host-requirements.md#the-control-machine)).
 - **Two S3-compatible buckets** at one endpoint, outside the servers, and one access key and secret key that can read, write, list and delete in both. The Sandboxes' bucket holds the Sandbox saves, the base images and the kernels. The backup bucket holds the database backups and the WAL archive. They must be two: when the Sandboxes' bucket is full, the backups and the WAL archive go on ([capacity](capacity.md#when-the-bucket-is-full)). The stores that pass the qualification probe are listed in the [contract](../contract.md#supported-platform). The endpoint is `https://<host>`, without a port or a path. Control and the servers trust the certificate authorities of the operating system's trust store and no others: if the store's certificate comes from a private authority, add it on the Control machine and on every server before step 3 (copy it as a `.crt` file to `/usr/local/share/ca-certificates/`, then run `sudo update-ca-certificates`). The Sandboxes' bucket must have versioning and Object Lock off: on a bucket with either, Hetzner Object Storage ignores `If-None-Match: *` and a second upload of a key replaces the first ([`exp15-hetzner-s3`](../evidence/exp15-hetzner-s3-20261201T1135Z.json)), and Control's checks of a save rely on uploads that can only create. If a bucket has lifecycle rules, none may expire objects: Ortam deletes what it no longer needs itself. On Hetzner Object Storage, a new bucket answered `NoSuchBucket` to about 5% of requests for about 11 minutes in one test ([`exp16-pgbackrest-prototype`](../evidence/exp16-pgbackrest-prototype-20261201T2341Z.json)): wait until a new bucket answers every request before step 3.
 - **The bucket policy** below on the Sandboxes' bucket, on Hetzner Object Storage.
-- **A name or IPv4 address for each machine** that your users and your other servers reach it at.
+- **A name or IPv4 address for each machine** that your users reach it at, and **an IPv4 address for each machine** that your other machines reach it at (step 4 says why).
+- **Room for one Sandbox at least** on each server that runs them: for one `medium` Sandbox with the default disk, about 8.2 GiB of memory and a 66 GiB drive or partition for the volume group ([host requirements](host-requirements.md#how-small-a-server-can-be)).
+- **Outbound access to these sites** while you install:
+
+  | Site | For | Step |
+  |---|---|---|
+  | `github.com` and `release-assets.githubusercontent.com` | the repository; Cloud Hypervisor; the base image and the kernel Sandboxes boot | 1, 2, 3 |
+  | `sh.rustup.rs` and `static.rust-lang.org` | Rust | 1 |
+  | `index.crates.io` and `static.crates.io` | the Rust crates the build downloads | 1 |
+  | the Ubuntu package archive that `apt` uses | packages | 1, 2, 3 |
+  | the buckets' endpoint | Sandbox saves and database backups, from Control and from every server, always | 3, 4 |
+
+  `--build-images` in step 3 also needs `snapshot.ubuntu.com` and `mirrors.edge.kernel.org` ([images](../../images/README.md)).
 - **Open ports:**
 
   | Port | On | Open to |
@@ -69,13 +81,13 @@ $ sudo apt-get update
 $ sudo apt-get install -y build-essential pkg-config git curl
 $ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
 $ . ~/.cargo/env
-$ git clone <repository URL> ortam && cd ortam
+$ git clone --branch v0.1.1 https://github.com/mertozgun/ortam ortam && cd ortam
 $ deploy/build-release.sh
 ...
 <checkout>/target/ortam-1a2b3c4d5e6f-x86_64-linux.tar.gz
 ```
 
-The script builds every program with the Rust toolchain the releases are tested with and packs them with the setup scripts. It refuses a checkout with uncommitted changes. Copy the file to every machine of your install (`scp`) and unpack it there, on this machine too:
+`--branch` names the release to build: a tag on the repository's releases page. The script builds every program with the Rust toolchain the releases are tested with and packs them with the setup scripts and the documentation. It refuses a checkout with uncommitted changes. Copy the file to every machine of your install (`scp`) and unpack it there, on this machine too:
 
 ```console
 $ cd
@@ -99,10 +111,12 @@ Many servers are delivered with every drive in the system's RAID 1. Then free on
 
 ```console
 $ sudo mdadm /dev/md1 --fail /dev/nvme1n1p3
-$ sudo mdadm /dev/md1 --remove /dev/nvme1n1p3     # "busy": wait a few seconds and run it again
+$ sudo mdadm /dev/md1 --remove /dev/nvme1n1p3     # "busy": see below
 $ sudo mdadm --zero-superblock /dev/nvme1n1p3
 $ sudo deploy/host-prepare.sh --pool-device /dev/nvme1n1p3
 ```
+
+If `--remove` answers "Device or resource busy", the mirror's resync has not started yet: on a freshly installed server md resyncs the mirrors that share a drive one after another, and `/proc/mdstat` shows `resync=DELAYED` for the one that waits. Wait until it no longer shows `resync=DELAYED` for that mirror (minutes), then run `--remove` again. A mirror that is resyncing lets you remove the member.
 
 If `host-prepare.sh` says the partition is not empty (it lists a filesystem signature), run it again with `--force`, which wipes the signatures first. [Host requirements](host-requirements.md) says what each step is for.
 
@@ -125,7 +139,7 @@ $ sudo deploy/setup.sh control --address ortam.example.com \
 $ rm s3.credentials
 ```
 
-`--s3-bucket` is the Sandboxes' bucket and `--backup-bucket` the backup bucket; setup refuses the same name for both. `--address` is the name or IPv4 address that users and servers reach this machine at. Setup does the following:
+`--s3-bucket` is the Sandboxes' bucket and `--backup-bucket` the backup bucket; setup refuses the same name for both. `--address` is the name or IPv4 address that users reach the API at; setup makes the API's certificate for it. Setup does the following:
 
 1. It creates the Master Key, the database password and the backup passphrase, and shows the Master Key and the passphrase **once**. Store both outside the server, for example in your password manager. After you press Enter, setup clears the screen and you paste both back from your copy; setup does not go on until they match. Without them no saved Sandbox and no backup can be read after a disaster ([disaster recovery](disaster-recovery.md)).
 2. It sets up PostgreSQL with WAL archiving into the backup bucket (under `pgbackrest/`) and checks that archiving works.
@@ -139,19 +153,21 @@ Setup must run at a terminal, for item 1. You can run it again at any time: it d
 
 ## 4. Add each server
 
-Do this for each server that runs Sandboxes, and for the Control machine too in layouts 1 and 2. On the Control machine, create a join token with a node id of its own for the server (`node-1`, `node-2`, and so on) and the server's address:
+Do this for each server that runs Sandboxes, and for the Control machine too in layouts 1 and 2. On the Control machine, create a join token with a node id of its own for the server (`node-1`, `node-2`, and so on) and the server's addresses:
 
 ```console
 $ (umask 077; sudo -u ortam-control ortam-control node-token node-1 \
-    --rpc-addr <server address>:9101 --ssh-addr <server address>:2222 > join.token)
+    --rpc-addr <server's IPv4 address>:9101 --ssh-addr <server address>:2222 > join.token)
 ```
 
 Copy `join.token` to the server (it works once, for one hour). There, run:
 
 ```console
-$ sudo deploy/setup.sh node --control ortam.example.com --token-file join.token
+$ sudo deploy/setup.sh node --control <Control's IPv4 address> --token-file join.token
 $ rm join.token
 ```
+
+Give `--rpc-addr` and `--control` as IPv4 addresses, not names. Each server keeps its Sandboxes away from Control's internal port and from every server's RPC port at these addresses, and that is certain only for IPv4 addresses ([expose Control](expose-control.md#the-ports)). `--ssh-addr` is what users connect to, and may be a name.
 
 Setup checks that the server is prepared, enrolls it, starts `ortam-resume@<group>` and `ortam-node`, waits for the node's first heartbeat, and starts `ortam-ssh`. At a terminal it then shows how far the node has wiped its volume group and waits until the wipe is done, which on a large drive can take long ([Capacity](capacity.md#wiping-before-reuse)); after that it runs `ortam-doctor`. Ctrl-C during the wait ends setup there: the node goes on wiping, and you run `sudo ortam-doctor` yourself. [Add a server](add-a-server.md) says what enrolling stores and how to change a node later.
 
@@ -168,7 +184,21 @@ $ ortam exec dev -- uname -a
 $ ortam ssh dev
 ```
 
-`ortam login` keeps a copy of the key under `~/.config/ortam/`, and a later `ortam login` with another key deletes it. Setup makes the operator key only once, so also keep a copy of your own, for example in your password manager. Of `--ca-cert` it keeps only the path, and every later command reads the file there, so leave `ortam-api-ca.crt` where it is. The pipe works only if `sudo` on the Control machine asks for no password. If it does ask, run `ssh -t <control> sudo cat /etc/ortam/operator.key`, then run `ortam login` with the same options and paste the key at its prompt. The operator key can do everything. Give people organization keys instead ([CLI](../cli.md)).
+`ortam login` keeps a copy of the key under `~/.config/ortam/`, and a later `ortam login` with another key deletes it. Setup makes the operator key only once, so also keep a copy of your own, for example in your password manager. Of `--ca-cert` it keeps only the path, and every later command reads the file there, so leave `ortam-api-ca.crt` where it is. The pipe works only if `sudo` on the Control machine asks for no password. If it does ask, run `ssh -t <control> sudo cat /etc/ortam/operator.key`, then run `ortam login` with the same options and paste the key at its prompt. The operator key can do everything. Give people organization keys instead (step 6).
+
+## 6. Give people their keys
+
+Each person gets an organization key of their own. Create one with your operator key; curl reads the header from a file (`-H @<file>`), so the key appears in no command line:
+
+```console
+$ (umask 077; printf 'Authorization: Bearer %s\n' "$(cat <your key file>)" > auth.header)
+$ (umask 077; curl -sS --fail-with-body --cacert ortam-api-ca.crt -H @auth.header \
+    -H 'Content-Type: application/json' -d '{"name": "alice"}' \
+    https://ortam.example.com:8443/v1/api-keys > alice.json)
+$ rm auth.header
+```
+
+`<your key file>` is the copy `ortam login` keeps, `~/.config/ortam/api-key-<key id>` (`ortam status` prints the key id). `alice.json` holds the key's `id`, `name`, `scope` (`org`) and, in `key`, the key itself, which is shown only this once. Give the key to the person over a channel only they read, with the address and `ortam-api-ca.crt`, and delete `alice.json`. They run `ortam login` as in step 5 and paste the key at its prompt. `ortam login` without `--key-file` reads the key from standard input. To revoke a key, `DELETE /v1/api-keys/<id>` with your key, or `sudo -u ortam-control ortam-control revoke-key <id>` on the Control machine ([contract](../contract.md#api-keys)).
 
 ## The three layouts
 
@@ -198,5 +228,5 @@ Ubuntu's unattended upgrades stay on. When one upgrades PostgreSQL on the Contro
 ## What setup does not do
 
 - **Upgrade.** Setup installs one release on the machine and records it in `/etc/ortam/installed`. On a machine already set up, it refuses to run from another release, and refuses a file that is not its release's. `sudo deploy/setup.sh upgrade` moves the machine to another release ([Upgrade](upgrade.md)).
-- **Open the firewall.** Open the ports above yourself.
+- **Set up the firewall.** Ubuntu 24.04 comes with its firewall, `ufw`, switched off, and neither `host-prepare.sh` nor setup changes it. Ortam's own rules on a server filter only its Sandboxes' traffic. So after setup, the ports above are open to every address that reaches the machine. Limit 8081 and 9101 to the addresses in the table, yourself ([networking](networking.md#ports-to-open) has the rules for UFW; allow your own SSH before you turn it on).
 - **Change a setting.** The settings are in `/etc/ortam/control.env`, `/etc/ortam/node.env` and `/etc/ortam/ssh.env`. Edit them and restart the service. The bucket settings are in two more places: the storage keys in `/etc/ortam/control/s3.credentials`, and the endpoint, region, backup bucket and keys in `/etc/pgbackrest.conf`, which the backups use. Setup keeps both files as they are, so change a bucket setting or key in every place it is.

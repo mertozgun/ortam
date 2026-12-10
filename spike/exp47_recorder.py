@@ -6,14 +6,14 @@ from pathlib import Path
 lib = Path(sys.argv[1]) / "crates/control/src/lib.rs"
 s = lib.read_text()
 old = """        .route_layer(middleware::from_fn(move |req: Request, next: Next| {
-            let (db, throttle, table) = (db.clone(), throttle.clone(), table.clone());
-            async move { require_node(&db, &throttle, &table, req, next).await }
+            let (db, throttle, contacts, table) = (db.clone(), throttle.clone(), contacts.clone(), table.clone());
+            async move { require_node(&db, &throttle, &contacts, &table, req, next).await }
         }))
         .with_state(st)
 }"""
 new = """        .route_layer(middleware::from_fn(move |req: Request, next: Next| {
-            let (db, throttle, table) = (db.clone(), throttle.clone(), table.clone());
-            async move { require_node(&db, &throttle, &table, req, next).await }
+            let (db, throttle, contacts, table) = (db.clone(), throttle.clone(), contacts.clone(), table.clone());
+            async move { require_node(&db, &throttle, &contacts, &table, req, next).await }
         }))
         .layer(middleware::from_fn(lab_record))
         .with_state(st)

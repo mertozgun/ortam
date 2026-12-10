@@ -118,6 +118,14 @@ jobs:
         run: python3 -m unittest discover -s images
       - name: ortam-doctor's warnings and failures
         run: python3 -m unittest discover -s deploy
+      # One test of the qualification names the commit of a local branch; a pull request's checkout
+      # has none.
+      - name: The qualification's scripts
+        run: |
+          git branch --force ci-head HEAD
+          python3 -m unittest discover -s qualification
+      - name: The bare-metal scripts' helpers
+        run: python3 -m unittest discover -s spike -p 'test_*.py'
       - name: Shell scripts pass shellcheck
         # The image build scripts are checked with images/common.sh, which they source. Only
         # they follow their sources: deploy/ also sources the host's /etc/os-release.

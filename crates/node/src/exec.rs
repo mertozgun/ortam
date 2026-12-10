@@ -48,6 +48,34 @@ impl ExecRecord {
 
 pub type ExecMap = Arc<Mutex<BTreeMap<Uuid, ExecRecord>>>;
 
+/// How long after an Execution's timeout the node waits for the guest to report its end
+/// before it closes the connection itself. The guest kills the command at the timeout and
+/// reports at once; a guest that does not would hold the node's connection for good.
+pub const HOST_DEADLINE_GRACE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// An exchange with the guest that was cut off at the Execution's deadline.
+#[derive(Debug)]
+struct PastHostDeadline;
+
+impl std::fmt::Display for PastHostDeadline {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the guest did not report the end of the Execution by its deadline")
+    }
+}
+
+impl std::error::Error for PastHostDeadline {}
+
+/// `io` with the guest, cut off at `deadline` if there is one. The deadline is checked before
+/// `io` starts as well: `timeout_at` gives an `io` that is ready at once its answer, so a
+/// guest that always has a frame ready would otherwise never be cut off.
+async fn by_deadline<T>(deadline: Option<tokio::time::Instant>, io: impl std::future::Future<Output = Result<T>>) -> Result<T> {
+    match deadline {
+        Some(at) if tokio::time::Instant::now() >= at => Err(PastHostDeadline.into()),
+        Some(at) => tokio::time::timeout_at(at, io).await.map_err(|_| anyhow::Error::new(PastHostDeadline))?,
+        None => io.await,
+    }
+}
+
 /// The outcome of a command the guest reports as ended. An Execution counts as `cancelled` only
 /// when a cancel was asked for and a signal ended the command: one that finished by itself just
 /// before the kill keeps its own exit.
@@ -175,9 +203,13 @@ pub async fn spawn_exec_background(
     };
     let status_resp = initial.to_status(req.exec_id);
     executions.lock().unwrap().insert(req.exec_id, initial);
+    // The guest ends the command at its timeout. A guest that has not reported the end by
+    // this deadline loses the connection, and the Execution ends here as timed out. Only the
+    // exchange with the guest is cut off: output already read is always spooled in full.
+    let deadline = req.timeout_secs.map(|secs| tokio::time::Instant::now() + std::time::Duration::from_secs(secs) + HOST_DEADLINE_GRACE);
 
     tokio::spawn(async move {
-        let run_res = async {
+        let run = async {
             // Blind R9 P2-2: A fast-exiting command may close stdin before host finishes writing
             // `DataIn`/`Eof`; ignore BrokenPipe/ConnectionReset on stdin writes and drain `StreamExit`!
             let is_closed_pipe = |e: &anyhow::Error| {
@@ -189,13 +221,13 @@ pub async fn spawn_exec_background(
                 })
             };
             if let Some(raw) = decoded_stdin {
-                if let Err(e) = write_frame(&mut stream, &Frame::data(FrameKind::DataIn, 1, raw)).await {
+                if let Err(e) = by_deadline(deadline, write_frame(&mut stream, &Frame::data(FrameKind::DataIn, 1, raw))).await {
                     if !is_closed_pipe(&e) {
                         return Err(e);
                     }
                 }
             }
-            if let Err(e) = write_frame(&mut stream, &Frame::eof(1)).await {
+            if let Err(e) = by_deadline(deadline, write_frame(&mut stream, &Frame::eof(1))).await {
                 if !is_closed_pipe(&e) {
                     return Err(e);
                 }
@@ -210,7 +242,7 @@ pub async fn spawn_exec_background(
             let mut outcome = "machine_lost".to_owned();
             let mut exit_code: Option<i32> = None;
 
-            while let Some(frame) = read_frame(&mut stream).await? {
+            while let Some(frame) = by_deadline(deadline, read_frame(&mut stream)).await? {
                 match frame.kind {
                     FrameKind::DataOut => {
                         let before = (stdout_bytes, stdout_trunc);
@@ -268,8 +300,19 @@ pub async fn spawn_exec_background(
                 }
             }
             Ok::<_, anyhow::Error>((outcome, exit_code, stdout_bytes, stderr_bytes, stdout_trunc, stderr_trunc))
-        }
-        .await;
+        };
+        let run_res = match run.await {
+            // With the output counted so far, which the record holds.
+            Err(e) if e.is::<PastHostDeadline>() => {
+                warn!(%exec_id, "the guest did not report the end of the Execution in time; its connection is closed");
+                let rec = executions.lock().unwrap().get(&exec_id).cloned();
+                Ok(rec.map_or(("timed_out".to_owned(), None, 0, 0, false, false), |rec| {
+                    ("timed_out".to_owned(), None, rec.stdout_bytes, rec.stderr_bytes, rec.stdout_truncated, rec.stderr_truncated)
+                }))
+            }
+            run_res => run_res,
+        };
+        drop(stream);
 
         let final_status_opt = {
             let mut guard = executions.lock().unwrap();
@@ -571,6 +614,69 @@ mod tests {
 
         let _ = guest.kill();
         let _ = guest.wait();
+    }
+
+    /// A guest that never reports the end of an Execution: the node closes the connection
+    /// `HOST_DEADLINE_GRACE` after the timeout, and the Execution ends as timed out. Also when
+    /// the guest keeps a frame ready all the time, on as many threads as the node has.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn the_node_ends_an_execution_the_guest_does_not_end_in_time() {
+        for floods in [false, true] {
+            ends_in_time_against_a_guest_that(floods).await;
+        }
+    }
+
+    async fn ends_in_time_against_a_guest_that(floods: bool) {
+        let dir = tempfile::tempdir().unwrap();
+        let sock = dir.path().join("guest.sock");
+        let listener = tokio::net::UnixListener::bind(&sock).unwrap();
+        // It takes the request and never reports an end: it reads until the node closes, or
+        // sends frames that end nothing as fast as it can until the node closes.
+        let guest = tokio::spawn(async move {
+            let (mut conn, _) = listener.accept().await.unwrap();
+            let started = std::time::Instant::now();
+            if floods {
+                while write_frame(&mut conn, &Frame::data(FrameKind::DataIn, 1, Vec::new())).await.is_ok() {}
+            } else {
+                while read_frame(&mut conn).await.is_ok_and(|frame| frame.is_some()) {}
+            }
+            started.elapsed()
+        });
+        let execs: ExecMap = Arc::new(Mutex::new(BTreeMap::new()));
+        let spools = open_spools(&dir.path().join("out"));
+        let exec_id = Uuid::new_v4();
+        let req = NodeExecReq {
+            exec_id,
+            sandbox_id: Uuid::new_v4(),
+            cluster_epoch: 1,
+            barrier_token: None,
+            generation: 1,
+            argv: vec!["/bin/true".into()],
+            cwd: "/tmp".into(),
+            env: BTreeMap::new(),
+            stdin_b64: None,
+            timeout_secs: Some(1),
+        };
+        // SAFETY: `geteuid` has no preconditions. The socket of this test is this user's.
+        let vsock = crate::vm::VmSocket { path: &format!("unix://{}", sock.display()), uid: unsafe { libc::geteuid() } };
+        spawn_exec_background(execs.clone(), spools.clone(), vsock, req, ControlClient::plain("http://127.0.0.1:1")).await.unwrap();
+
+        let limit = std::time::Duration::from_secs(1) + HOST_DEADLINE_GRACE;
+        let open_for = tokio::time::timeout(limit + std::time::Duration::from_secs(5), guest)
+            .await
+            .expect("the node closed the guest's connection")
+            .unwrap();
+        assert!(open_for >= limit - std::time::Duration::from_millis(200), "{open_for:?}");
+        let mut ended = Vec::new();
+        for _ in 0..100 {
+            ended = spools.unreported();
+            if !ended.is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let end = ended.pop().expect("the Execution ended");
+        assert_eq!((end.finished, end.outcome.as_deref(), end.exit_code), (true, Some("timed_out"), None));
     }
 
     /// A command that prints more than is kept runs to its own end, and its output is cut.

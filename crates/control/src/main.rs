@@ -200,6 +200,8 @@ async fn main() -> Result<()> {
         node_rpc: NodeRpc::new(identity, &ca, Duration::from_secs(120))?,
         ca,
         node_cert_lifetime: CERT_LIFETIME,
+        node_timeout_secs: args.node_timeout_secs,
+        refused_contacts: Arc::default(),
         master_keys,
         host_ca_key: Arc::new(host_ca_key),
         host_ca_pub_openssh,

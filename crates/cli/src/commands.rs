@@ -185,18 +185,18 @@ async fn logged_in(ctx: &Ctx, command: Command) -> Result<u8> {
         Command::Nodes => nodes(ctx).await?,
         Command::Cluster(ClusterCommand::Status) => cluster_status(ctx).await?,
         Command::Gc(GcCommand::Run) => gc_run(ctx).await?,
-        Command::FenceConfirm { node } => {
+        Command::FenceConfirm { node, force } => {
             let fenced: Value = ctx
                 .api
-                .post(&format!("/v1/nodes/{node}/fence-confirm"), None)
+                .post(&format!("/v1/nodes/{node}/fence-confirm"), Some(&json!({ "force": force })))
                 .await?;
             ctx.print(&fenced, || format!("{node} is fenced\n"))?;
         }
         Command::Quarantine(QuarantineCommand::Ls) => quarantine_ls(ctx).await?,
-        Command::Quarantine(QuarantineCommand::Promote { id }) => {
+        Command::Quarantine(QuarantineCommand::Promote { id, force }) => {
             let promoted: Value = ctx
                 .api
-                .post(&format!("/v1/quarantined-disks/{id}/promote"), None)
+                .post(&format!("/v1/quarantined-disks/{id}/promote"), Some(&json!({ "force": force })))
                 .await?;
             ctx.print(&promoted, || {
                 format!(
@@ -1154,6 +1154,16 @@ fn cluster_status_text(status: &Value) -> String {
             }),
         ),
         (
+            "refused servers",
+            status["refused_nodes"].as_array().filter(|refused| !refused.is_empty()).map(|refused| {
+                refused
+                    .iter()
+                    .map(|node| format!("{} ({}, {} ago)", cell(&node["node_id"]), cell(&node["reason"]), ago(node["refused_age_secs"].as_i64().unwrap_or(0))))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            }),
+        ),
+        (
             "last backup",
             Some(format!(
                 "{}{}",
@@ -1222,7 +1232,11 @@ fn cluster_status_text(status: &Value) -> String {
                     };
                     if node["lab_group"] == true { format!("{faults}, lab group (not for production)") } else { faults }
                 },
-                node["heartbeat_age_secs"].as_i64().map_or("-".into(), |age| format!("{} ago", ago(age))),
+                // A server that never reported has a heartbeat of 1970-01-01.
+                match node["last_heartbeat_at"].as_str() {
+                    Some(at) if at.starts_with("1970-01-01") => "never".into(),
+                    _ => node["heartbeat_age_secs"].as_i64().map_or("-".into(), |age| format!("{} ago", ago(age))),
+                },
                 cell(&node["version"]),
                 match node["protocol_supported"].as_bool() {
                     Some(false) => format!("{} (not served)", cell(&node["protocol"])),
@@ -1368,7 +1382,11 @@ mod tests {
                 { "node_id": "node-2", "status": "unreachable", "network_fault": "nft failed", "heartbeat_age_secs": 7300, "version": null, "protocol": 3,
                   "protocol_supported": false, "running_sandboxes": 0, "available_disk_mib": 0,
                   "wipe_debt_mib": 0, "storage_fault": "a drive is missing", "lab_group": true, "certificate_expires_at": null },
+                { "node_id": "node-3", "status": "unreachable", "last_heartbeat_at": "1970-01-01T00:00:00Z", "heartbeat_age_secs": 1796876600,
+                  "version": null, "protocol": null, "protocol_supported": true, "running_sandboxes": 0, "available_disk_mib": 0,
+                  "wipe_debt_mib": 0, "storage_fault": null, "certificate_expires_at": null },
             ],
+            "refused_nodes": [{ "node_id": "node-9", "reason": "not_the_enrolled_key", "refused_age_secs": 12 }],
         });
         let text = cluster_status_text(&status);
         assert!(text.contains("control:               0.1.0, protocol 1, PostgreSQL 16.4\n"), "{text}");
@@ -1380,6 +1398,9 @@ mod tests {
         assert!(text.contains("node-1  online                                                                  2s ago     0.1.0    1               3        100.0 GiB  20.0 GiB     2027-03-01T00:00:00Z\n"), "{text}");
         assert!(text.contains("node-2  unreachable, network and storage fault, lab group (not for production)  2h ago     -        3 (not served)  0        0.0 GiB"), "{text}");
         assert!(text.contains("dev      Running  node-1  autosave failing, behind  -           storage down\n"), "{text}");
+        let never = text.lines().find(|l| l.starts_with("node-3")).unwrap_or_else(|| panic!("{text}"));
+        assert!(never.contains(" never ") && !never.contains("ago"), "{text}");
+        assert!(text.contains("refused servers:") && text.contains("node-9 (not_the_enrolled_key, 12s ago)\n"), "{text}");
     }
 
     #[test]

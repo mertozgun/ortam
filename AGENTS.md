@@ -4,7 +4,7 @@ This file is for the coding agent of a contributor. People read [CONTRIBUTING.md
 
 ## What this repository is
 
-Ortam runs Sandboxes, each a Cloud Hypervisor virtual machine, on bare-metal servers that one organization operates ([README](README.md)). It is a Rust workspace (`crates/`) with a PostgreSQL schema (`migrations/`), the image builds (`images/`), the install scripts (`deploy/`), bare-metal test scripts (`spike/`) and the documentation (`docs/`). Nothing is released yet.
+Ortam runs Sandboxes, each a Cloud Hypervisor virtual machine, on bare-metal servers that one organization operates ([README](README.md)). It is a Rust workspace (`crates/`) with a PostgreSQL schema (`migrations/`), the image builds (`images/`), the install scripts (`deploy/`), bare-metal test scripts (`spike/`) and the documentation (`docs/`). v0.1.0 is released, and upgrades go forward ([upgrade](docs/operations/upgrade.md)).
 
 ## Build and test
 
@@ -15,6 +15,8 @@ $ python3 vendor/russh/verify.py
 $ python3 .github/scripts/check-links.py
 $ python3 -m unittest discover -s images
 $ python3 -m unittest discover -s deploy
+$ python3 -m unittest discover -s qualification
+$ python3 -m unittest discover -s spike -p 'test_*.py'
 $ python3 -m unittest discover -s .github/publish
 $ .github/publish/export.sh --check
 ```
@@ -27,12 +29,12 @@ The tests need PostgreSQL's server programs, the OpenSSH client, and `zstd` for 
 
 - **No secret in a command-line option, an environment variable, a log line or a receipt.** Programs read secrets from files.
 - **No private details.** No real address, host name, lab machine name, bucket, account, e-mail address or home directory path. Write `ortam.example.com`, `<server address>`, `node-1`. `check-private-details.py` refuses public IPv4 and IPv6 addresses, the names of the lab machines, test buckets and hosting projects, macOS home directories, e-mail addresses outside a short allowed list, and the name of the private predecessor repository. It reads only tracked files, so `git add` a new file before you run it. `export.sh --check` runs the same check on a commit (the last one by default) as it would be published, and also refuses every value that `.github/publish/labels.tsv` lists where that file exists.
-- **Migrations.** Until the first release the schema is one file, `migrations/0001_init.sql`; change it there. After a release, a file listed in `migrations/RELEASED` is never edited.
+- **Migrations.** A file listed in `migrations/RELEASED` is released and never edited; CI refuses a change to it. A change to the schema is a new file in `migrations/`.
 - **`vendor/russh`.** A change to an upstream file under `vendor/russh` needs a patch file listed in `vendor/russh/PROVENANCE.json`; `verify.py` checks it.
 - **Receipts.** Never move, rename, edit or delete a file in `docs/evidence/`. Add new ones.
 - **"Proven" needs a receipt.** The documentation says "proven" only for what a committed receipt shows; otherwise it says "built and tested", "not run" or "not built".
 - **One place per fact.** Write a fact on its page (below) and link to it from the others.
-- **No backward compatibility before the first release.** Do not add code that keeps an old behaviour, a flag, or a format working, and do not describe older behaviour in the documentation. The rule for upgrades (Control serves its protocol and the one before) is how upgrades work and stays.
+- **Upgrades go forward, and nothing else is kept.** A release upgrades an install of the one before it: keep that working (what a release stored, such as the database, is carried forward; Control serves its protocol and the one before). Do not add code that keeps an old behaviour, a flag, or a format working beyond that, and do not describe older behaviour in the documentation.
 
 ## Where each fact goes
 
@@ -52,7 +54,8 @@ The tests need PostgreSQL's server programs, the OpenSSH client, and `zstd` for 
 | Health, cluster status fields, what to alert on | [docs/operations/monitoring.md](docs/operations/monitoring.md) |
 | Upgrade, disaster recovery, adding or rebooting a server, layouts, exposing Control, networking, base images and kernels | their page in [docs/operations/](docs/operations/) |
 | The receipts index | [docs/evidence/README.md](docs/evidence/README.md) |
-| What the first release must pass | [docs/release-checklist.md](docs/release-checklist.md) |
+| What a release must pass | [docs/release-checklist.md](docs/release-checklist.md) |
+| Which receipts show that a release passed its bare-metal items | `docs/releases/<tag>.md`, from [the checklist](docs/release-checklist.md#bare-metal) |
 
 ## Bare-metal tests
 

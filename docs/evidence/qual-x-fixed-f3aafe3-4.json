@@ -1,0 +1,48 @@
+{
+ "experiment": "qual-x-fixed",
+ "git_commit": "f3aafe3f39a8a8b354d9e33539866e40f7e37f6e",
+ "harness_commit": "a1cb708976ab3426f87523295feb8785209192eb",
+ "attempt": 4,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "mtls",
+  "revoke"
+ ],
+ "facts": {
+  "fixed_commit": "f3aafe3f39a8a8b354d9e33539866e40f7e37f6e",
+  "program_sha256": {
+   "p-fresh-1-ortam-control": "f5e78f670f8d59a96107652559b87988161eaf8f38b4b9ffadfa1b77f096ee4b",
+   "p-fresh-1-ortam-node": "5fd399f9661f02d9fde906ee842fda51af73cc9e2e16e11b96f4d32e7ad1189a",
+   "p-fresh-1-ortam-ssh": "1e9529eebdbbd53129c2eff9ec3c248a324ea4fcd6fc93b1978a203fc9841ec8",
+   "p-fresh-1-ortam-guest": "3d37a0adfff7ced7a7f7a1b2afdf7e9b393aeecfa4a8063173f5e5c34ae408c2",
+   "p-fresh-1-ortam-resume": "44181373098e78cdf3afbf3cc09a7f5f8dbd4d9cd53740dadbf076f59a7e073b",
+   "p-fresh-1-ortam": "55a17fcf7b542414b1312264a4a27bb6e5a99513f4b12738e1f9407a0a09a3eb",
+   "p-fresh-2-ortam-control": "f5e78f670f8d59a96107652559b87988161eaf8f38b4b9ffadfa1b77f096ee4b",
+   "p-fresh-2-ortam-node": "5fd399f9661f02d9fde906ee842fda51af73cc9e2e16e11b96f4d32e7ad1189a",
+   "p-fresh-2-ortam-ssh": "1e9529eebdbbd53129c2eff9ec3c248a324ea4fcd6fc93b1978a203fc9841ec8",
+   "p-fresh-2-ortam-guest": "3d37a0adfff7ced7a7f7a1b2afdf7e9b393aeecfa4a8063173f5e5c34ae408c2",
+   "p-fresh-2-ortam-resume": "44181373098e78cdf3afbf3cc09a7f5f8dbd4d9cd53740dadbf076f59a7e073b",
+   "p-fresh-2-ortam": "55a17fcf7b542414b1312264a4a27bb6e5a99513f4b12738e1f9407a0a09a3eb"
+  },
+  "x_peer_own_certificate": {
+   "x-node1-to-node2": true,
+   "x-node2-to-node1": true
+  },
+  "x_peer_node_status": {
+   "x-node1-to-node2": 403,
+   "x-node2-to-node1": 403
+  },
+  "x_revoke_status": 200,
+  "x_revoked_connections": 1,
+  "x_revocation_delivered": true,
+  "x_processes_ended": true,
+  "x_session_ended": true,
+  "x_session_end_seconds": 0.3,
+  "x_session_ended_in_time": true,
+  "x_session_exit": 255
+ },
+ "rejected": [],
+ "unexpected": []
+}

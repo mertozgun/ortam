@@ -243,6 +243,7 @@ import sys
 import tempfile
 import threading
 import time
+import http.client
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -818,6 +819,57 @@ def exec_stdout(exec_id, offset=0, limit=65536):
 # A host NAT rule that sends a Sandbox's packets for port 8099 anywhere to the host's own sshd.
 REDIRECT_TO_HOST = ["PREROUTING", "-i", "otap+", "-p", "tcp", "--dport", "8099", "-j", "REDIRECT", "--to-ports", "22"]
 GUEST_PROBE = 'p() { n=$1; shift; if timeout 6 "$@" >/dev/null 2>&1; then echo "$n=reached"; else echo "$n=blocked"; fi; }\n'
+# Sends IPv4 packets a guest's own stack would not, below its firewall: `python3 raw.py <interface>
+# <own address> <gateway MAC> <kind> <to> [...]`. Kinds: `rst` and `fin` (TCP of no connection),
+# `icmp_orphan` (a port unreachable about no connection), `icmp_about <address> <port>` (a port
+# unreachable about that address's UDP connection from <port> to <to>:4444), and `frags <count>
+# <bytes>` (fragments of UDP datagrams, each its own and never complete, half of them first ones).
+GUEST_RAW_SENDER = r'''
+import errno, socket, struct, sys, time
+def csum(b):
+    b += b"\0" * (len(b) % 2)
+    s = sum(struct.unpack("!%dH" % (len(b) // 2), b))
+    while s >> 16:
+        s = (s & 0xffff) + (s >> 16)
+    return ~s & 0xffff
+def ip(src, dst, proto, payload, ident=0x1234, frag=0):
+    h = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(payload), ident, frag, 64, proto, 0, socket.inet_aton(src), socket.inet_aton(dst))
+    return h[:10] + struct.pack("!H", csum(h)) + h[12:] + payload
+def tcp(src, dst, flags):
+    h = struct.pack("!HHIIBBHHH", 40001, 80, 1000, 0, 5 << 4, flags, 65535, 0, 0)
+    return h[:16] + struct.pack("!H", csum(socket.inet_aton(src) + socket.inet_aton(dst) + struct.pack("!BBH", 0, 6, len(h)) + h)) + h[18:]
+def udp(sport, dport, data):
+    return struct.pack("!HHHH", sport, dport, 8 + len(data), 0) + data
+def unreachable(about_src, about_dst, sport, dport):
+    h = struct.pack("!BBHI", 3, 3, 0, 0) + ip(about_src, about_dst, 17, udp(sport, dport, b""))
+    return h[:2] + struct.pack("!H", csum(h)) + h[4:]
+dev, src, gw_mac, kind, dst, *rest = sys.argv[1:]
+own_mac = open(f"/sys/class/net/{dev}/address").read().strip()
+s = socket.socket(socket.AF_PACKET, socket.SOCK_RAW)
+s.bind((dev, 0))
+eth = bytes.fromhex(gw_mac.replace(":", "")) + bytes.fromhex(own_mac.replace(":", "")) + b"\x08\x00"
+if kind in ("rst", "fin"):
+    s.send(eth + ip(src, dst, 6, tcp(src, dst, {"rst": 0x04, "fin": 0x01}[kind])))
+elif kind == "icmp_orphan":
+    s.send(eth + ip(src, dst, 1, unreachable(dst, src, 4444, 40003)))
+elif kind == "icmp_about":
+    s.send(eth + ip(src, dst, 1, unreachable(dst, rest[0], 4444, int(rest[1]))))
+elif kind == "frags":
+    # Even ones are first fragments, odd ones later ones (offset 2000 bytes, no more to come).
+    body, sent = udp(40005, 4444, b"f" * int(rest[1])), 0
+    for i in range(int(rest[0])):
+        frame = eth + ip(src, dst, 17, body, ident=i % 65535 + 1, frag=0x2000 if i % 2 == 0 else 250)
+        while True:
+            try:
+                s.send(frame)
+                break
+            except OSError as e:
+                if e.errno != errno.ENOBUFS:
+                    raise
+                time.sleep(0.001)
+        sent += 1
+    print("sent", sent)
+'''
 
 
 def guest_sh(sandbox_id: str, script: str, timeout_secs=60):
@@ -957,9 +1009,11 @@ def main():
         shutil.rmtree(STATE_ROOT, ignore_errors=True)
     STATE_ROOT.mkdir(parents=True, exist_ok=True)
     lab_groups.check_host_room(GROUP_ROOT, sum(gib for _, gib in GROUPS.values()))
-    udev_rule = Path("/etc/udev/rules.d/12-ortam-ortam_vg.rules")
-    assert '"ortam_vg*"' in (udev_rule.read_text() if udev_rule.exists() else ""), \
-        f"{udev_rule} does not cover the groups ortam_vg*: run deploy/host-prepare.sh --lab"
+    # The rule the nodes check (crates/node/src/udev.rs): without it each reports a storage fault.
+    udev_rule = Path("/etc/udev/rules.d/59-ortam-ortam_vg.rules")
+    wanted = run_cmd(["bash", "-c", '. "$1"; udev_rule ortam_vg', "-", str(Path(__file__).resolve().parent.parent / "deploy/doctor.sh")]).stdout
+    assert (udev_rule.read_text() if udev_rule.exists() else "") == wanted, \
+        f"{udev_rule} is not the rule for the groups ortam_vg*: run deploy/host-prepare.sh --lab"
 
     rustfs_proc, s3_ak, s3_sk, rustfs_ver = start_real_rustfs_s3(STATE_ROOT, port=9000)
 
@@ -3914,6 +3968,190 @@ def main():
             arp_ok = "lladdr" not in arp_public and "lladdr" in arp_gateway and forged_neighbours == [] and forged_arp_drops == 20 and own_arp_still_works == "reached"
             assert arp_ok, (arp_public, arp_gateway, forged_neighbours, forged_arp_drops, own_arp_still_works)
 
+            # Packets of no connection, ICMP errors and fragments, sent below the guest's own
+            # firewall (AF_PACKET). The responder's namespace sees what leaves the egress interface
+            # for it: nothing there may have a Sandbox's address as its source, and an ICMP error a
+            # Sandbox sends leaves NATed only when it is about the Sandbox's own connection.
+            ns_probe = ["ip", "netns", "exec", lab_responder.NETNS, "nft"]
+            probe_rules = STATE_ROOT / "ns-probe.nft"
+            probe_rules.write_text(
+                "table ip probe {\n chain pre {\n  type filter hook prerouting priority -500; policy accept;\n"
+                "  ip saddr 10.200.0.0/16 counter comment \"private source\"\n"
+                f"  ip saddr {host_public_ip} icmp type destination-unreachable counter comment \"icmp error from the host\"\n"
+                " }\n}\n")
+            run_cmd(ns_probe + ["-f", str(probe_rules)])
+            def ns_seen():
+                listing = run_cmd(ns_probe + ["list", "table", "ip", "probe"]).stdout
+                return {m.group(2): int(m.group(1)) for m in re.finditer(r'counter packets (\d+) bytes \d+ comment "([^"]+)"', listing)}
+            def seen_since(before):
+                return {k: v - before.get(k, 0) for k, v in ns_seen().items()}
+            def tracked(src, sport):
+                """The host's tracked UDP connection from src:sport to the responder's sink."""
+                return run_cmd(["conntrack", "-L", "-s", src, "-p", "udp", "--sport", str(sport)], check=False).stdout.strip()
+            guest_sh(net_a, f"cat > /tmp/raw.py <<'EOF'\n{GUEST_RAW_SENDER}\nEOF\nping -c1 -W1 {gw_a} >/dev/null 2>&1; true")
+            gw_mac_a = guest_sh(net_a, f"ip neigh show {gw_a} dev {dev_a} | awk '{{print $3}}'").strip()
+            raw_a = f"sudo python3 /tmp/raw.py {dev_a} {ip_a} {gw_mac_a}"
+            untracked_rule, foreign_rule = "invalid or untracked: no connection to NAT it by", "an ICMP error about a connection that is not this Sandbox's"
+            fragment_rule = "IP fragments, which the host would hold in one reassembly pool for all"
+            peer_ip = lab_responder.RESPONDER_IP
+            send_udp = "import socket; s=socket.socket(2,2); s.bind(('',{port})); s.sendto(b'x', ('" + peer_ip + "', 4444))"
+            counters_before, seen_before = nft_drop_counters("ortam_170"), ns_seen()
+            guest_sh(net_a, f"{raw_a} rst {peer_ip}; {raw_a} fin {peer_ip}; {raw_a} icmp_orphan {peer_ip}")
+            # A sibling's connection (a datagram to the responder's sink, which never answers) and the
+            # host's own: guest A sends an ICMP error about each, as if the responder had sent it.
+            guest_sh(net_b, f"python3 -c \"{send_udp.format(port=40100)}\"")
+            run_cmd([sys.executable, "-c", send_udp.format(port=40200)])
+            tracked_before_forging = {"sibling": tracked(ip_b, 40100), "host": tracked(host_public_ip, 40200)}
+            guest_sh(net_a, f"{raw_a} icmp_about {peer_ip} {ip_b} 40100; {raw_a} icmp_about {peer_ip} {host_public_ip} 40200; sleep 0.5")
+            counters_after = nft_drop_counters("ortam_170")
+            untracked = {
+                "sent": ["tcp rst", "tcp fin", "icmp error of no connection", "icmp error about a sibling's connection", "icmp error about the host's connection"],
+                "tracked_before_forging": tracked_before_forging,
+                "dropped_as_invalid": counters_after.get(untracked_rule, 0) - counters_before.get(untracked_rule, 0),
+                "dropped_as_about_another_connection": counters_after.get(foreign_rule, 0) - counters_before.get(foreign_rule, 0),
+                "seen_leaving_the_egress_interface": seen_since(seen_before),
+            }
+            # An ICMP error about the Sandbox's own connection (a host behind it with a smaller MTU
+            # sends these) leaves NATed into that connection.
+            guest_sh(net_a, f"python3 -c \"{send_udp.format(port=40300)}\"")
+            own_tracked, seen_before = tracked(ip_a, 40300), ns_seen()
+            guest_sh(net_a, f"{raw_a} icmp_about {peer_ip} {ip_a} 40300; sleep 0.5")
+            own = {"tracked": own_tracked, "seen_leaving_the_egress_interface": seen_since(seen_before)}
+            # A connection the Sandbox begins while the node's table is missing is not NATed, and the
+            # kernel never NATs a connection it already tracks. Once the table is back, guest_egress
+            # drops what it still sends. Guest A pings the host's public address every 2 ms, which
+            # answers only while the table is missing; at the first answer it opens a new connection
+            # every millisecond for 0.5 s. Before each try the caps' new-connection burst is let fill
+            # up again (B / R seconds), so the connections begun in the gap get through the caps.
+            guard_rule = "a Sandbox address after NAT: a connection the table did not see begin"
+            caps_listing = run_cmd(["nft", "list", "table", "inet", "ortam_170_caps"]).stdout
+            rate, burst = map(int, re.search(rf'iifname "{tap_of_a}" limit rate over (\d+)/second burst (\d+) packets', caps_listing).groups())
+            gap = {"tries": 0, "unnated": [], "caps_rate_and_burst": [rate, burst]}
+            def gap_connections(entries):
+                tokens = lambda e: e.split()
+                return sorted(int(next(t for t in tokens(e) if t.startswith("sport="))[6:]) for e in entries
+                              if tokens(e).count(f"dst={ip_a}") == 1 and f"dst={peer_ip}" in tokens(e) and "dport=4444" in tokens(e))
+            gap_stream = (
+                "import os, select, socket, struct, sys, time\n"
+                "def csum(b):\n    s = sum(struct.unpack('!%dH' % (len(b) // 2), b))\n"
+                "    while s >> 16:\n        s = (s & 0xffff) + (s >> 16)\n    return ~s & 0xffff\n"
+                "host, peer, port = sys.argv[1], sys.argv[2], int(sys.argv[3])\n"
+                "icmp = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)\n"
+                "ident, seq, end = os.getpid() & 0xffff, 0, time.time() + 20\n"
+                "print('ready', flush=True)\n"
+                "while time.time() < end:\n"
+                "    seq = (seq + 1) & 0xffff\n"
+                "    h = struct.pack('!BBHHH', 8, 0, 0, ident, seq) + b'gap'*4\n"
+                "    icmp.sendto(h[:2] + struct.pack('!H', csum(h)) + h[4:], (host, 0))\n"
+                "    if select.select([icmp], [], [], 0.002)[0]:\n"
+                "        got = icmp.recv(2048)\n"
+                "        if got[20] == 0 and struct.unpack('!H', got[24:26])[0] == ident:\n"
+                "            break\n"
+                "else:\n    print('no gap'); sys.exit(1)\n"
+                "first, end = port, time.time() + 0.5\n"
+                "while time.time() < end:\n"
+                "    s = socket.socket(2, 2); s.bind(('', port)); port += 1\n"
+                "    s.sendto(b'x', (peer, 4444)); s.close(); time.sleep(0.001)\n"
+                "print('sent', port - first, flush=True)\n")
+            while not gap["unnated"] and gap["tries"] < 3:
+                first_port = 41000 + 5000 * gap["tries"]
+                gap["tries"] += 1
+                run_cmd(["conntrack", "-D", "-s", ip_a, "-p", "udp", "--dport", "4444"], check=False)
+                time.sleep(burst / rate + 1)
+                seen_before = ns_seen()
+                st_x, stream = http_json("POST", f"{api}/v1/sandboxes/{net_a}/executions",
+                    {"argv": ["sudo", "python3", "-c", gap_stream, host_public_ip, peer_ip, str(first_port)], "timeout_secs": 30})
+                assert st_x == 202, stream
+                ready_by = time.monotonic() + 30
+                while "ready" not in exec_stdout(stream["id"]):
+                    assert time.monotonic() < ready_by, "the stream did not start"
+                    time.sleep(0.02)
+                deleted = time.monotonic()
+                run_cmd(["nft", "delete", "table", "inet", "ortam_170"])
+                while run_cmd(["nft", "list", "table", "inet", "ortam_170"], check=False).returncode != 0:
+                    assert time.monotonic() - deleted < 10, "the node did not put its table back"
+                    time.sleep(0.005)
+                gap["table_back_after_ms"] = round((time.monotonic() - deleted) * 1000)
+                done_by = time.monotonic() + 30
+                while not http_json("GET", f"{api}/v1/executions/{stream['id']}")[1].get("finished"):
+                    assert time.monotonic() < done_by, "the stream did not end"
+                    time.sleep(0.1)
+                gap["stream"] = exec_stdout(stream["id"]).split()
+                # What the gap let out un-NATed reached the responder: the place the checks look at sees it.
+                gap["seen_leaving_the_egress_interface_in_the_gap"] = seen_since(seen_before)
+                gap["unnated"] = gap_connections(run_cmd(["conntrack", "-L", "-s", ip_a, "-p", "udp"], check=False).stdout.splitlines())
+            # A check that could not make a connection in the gap did not run: it fails, and says why.
+            if not gap["unnated"]:
+                gap["not_run"] = ("the host did not answer guest A's pings on its public address while the table was missing"
+                                  if "gap" in gap.get("stream", []) and "no" in gap.get("stream", []) else "no connection began in the gap in 3 tries")
+            # One datagram from each of up to 5 of them, with the caps' burst full again.
+            time.sleep(burst / rate + 1)
+            resend_from = gap["unnated"][:5]
+            seen_before, guard_before = ns_seen(), nft_drop_counters("ortam_170").get(guard_rule, 0)
+            guest_sh(net_a, "python3 -c \"import socket\nfor p in " + repr(resend_from) + ":\n    s=socket.socket(2,2); s.bind(('',p)); s.sendto(b'z', ('" + peer_ip + "', 4444)); s.close()\"; sleep 0.5")
+            gap.update({"resent_from": resend_from, "seen_leaving_the_egress_interface_after": seen_since(seen_before),
+                        "dropped_by_the_rule": nft_drop_counters("ortam_170").get(guard_rule, 0) - guard_before})
+            # The stream's connections would count against guest A's caps in later checks.
+            run_cmd(["conntrack", "-D", "-s", ip_a, "-p", "udp", "--dport", "4444"], check=False)
+            # The table was loaded again, so its counters started from zero: later deltas start here.
+            drops_before = nft_drop_counters("ortam_170")
+            # Fragments, half of them first and half later ones, each of its own datagram: the host
+            # would keep every one for its reassembly time, in the one pool all its interfaces share
+            # (about 1.9 KiB each: without the rule the pool fills to its 4 MiB limit; another
+            # host's fragment arriving meanwhile is allowed for).
+            # At least 5500 of the 6000 are dropped by the rule: the tap's backlog may drop a few
+            # before it, which never reach the pool either; a rule for only first or only later
+            # fragments drops 3000.
+            frag_mem = lambda: int(next(l for l in Path("/proc/net/sockstat").read_text().splitlines() if l.startswith("FRAG:")).split()[4])
+            fragments = {"pool_bytes_before": frag_mem(), "pool_limit": int(Path("/proc/sys/net/ipv4/ipfrag_high_thresh").read_text())}
+            before = nft_drop_counters("ortam_170").get(fragment_rule, 0)
+            fragments["sender"] = guest_sh(net_a, f"{raw_a} frags {peer_ip} 6000 1000").strip()
+            time.sleep(0.5)
+            fragments["dropped_by_the_rule"] = nft_drop_counters("ortam_170").get(fragment_rule, 0) - before
+            fragments["pool_bytes_after"] = frag_mem()
+            # The host's own fragmented traffic is reassembled in that pool: its large ping is answered.
+            fragments["host_ping_3000_bytes"] = probes_from_host({"answered": f"ping -c3 -W2 -s 3000 {peer_ip}"})["answered"]
+            # Path MTU: the responder's namespace sends UDP port 9 on to a hop behind a 1400-byte
+            # link, so it answers a datagram too large for that link with an ICMP error, which reaches
+            # the Sandbox through the egress interface as the reply to its connection.
+            ns = ["ip", "-n", lab_responder.NETNS]
+            pmtu_rules = STATE_ROOT / "ns-pmtu.nft"
+            pmtu_rules.write_text("table ip pmtu {\n chain pre {\n  type nat hook prerouting priority dstnat; policy accept;\n  udp dport 9 dnat to 203.0.113.81\n }\n}\n")
+            for cmd in (
+                ns + ["link", "add", "opmtu0", "type", "dummy"], ns + ["link", "set", "opmtu0", "mtu", "1400", "up"], ns + ["route", "add", "203.0.113.81/32", "dev", "opmtu0"],
+                ["ip", "netns", "exec", lab_responder.NETNS, "sysctl", "-qw", "net.ipv4.conf.all.forwarding=1"],
+                ns_probe + ["-f", str(pmtu_rules)],
+            ):
+                run_cmd(cmd)
+            # IP_MTU_DISCOVER (10), IP_PMTUDISC_DO (2) and IP_MTU (14): Python 3.12 names none of them.
+            pmtu = guest_sh(net_a, (
+                "python3 - <<'EOF'\nimport socket, time\n"
+                "s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+                "s.setsockopt(socket.IPPROTO_IP, 10, 2)\n"
+                f"s.connect(('{peer_ip}', 9))\n"
+                "for _ in range(20):\n"
+                "    try:\n        s.send(b'x' * 1472)\n    except OSError:\n        pass\n"
+                "    if s.getsockopt(socket.IPPROTO_IP, 14) < 1500:\n        break\n"
+                "    time.sleep(0.25)\n"
+                "print(s.getsockopt(socket.IPPROTO_IP, 14))\nEOF"
+            )).strip()
+            run_cmd(ns + ["link", "del", "opmtu0"])
+            run_cmd(ns_probe + ["delete", "table", "ip", "pmtu"])
+            run_cmd(ns_probe + ["delete", "table", "ip", "probe"])
+            not_a_connection = {"untracked": untracked, "own_connection_icmp_error": own, "begun_while_the_table_was_missing": gap, "fragments": fragments, "path_mtu_learned_from_a_router_outside": pmtu}
+            not_a_connection_ok = (
+                all(tracked_before_forging.values()) and untracked["dropped_as_invalid"] >= 3 and untracked["dropped_as_about_another_connection"] == 2
+                and untracked["seen_leaving_the_egress_interface"] == {"private source": 0, "icmp error from the host": 0}
+                and bool(own_tracked) and own["seen_leaving_the_egress_interface"] == {"private source": 0, "icmp error from the host": 1}
+                and "not_run" not in gap and bool(resend_from) and gap["seen_leaving_the_egress_interface_in_the_gap"]["private source"] > 0
+                and gap["seen_leaving_the_egress_interface_after"]["private source"] == 0 and gap["dropped_by_the_rule"] >= len(resend_from)
+                and fragments["sender"] == "sent 6000" and fragments["dropped_by_the_rule"] >= 5500
+                and fragments["pool_bytes_after"] - fragments["pool_bytes_before"] < 64 * 1024
+                and fragments["host_ping_3000_bytes"] == "reached" and pmtu == "1400"
+            )
+            print("14J not a connection:", json.dumps(not_a_connection), flush=True)
+            assert not_a_connection_ok, not_a_connection
+
             # IPv6. The node turns IPv6 off on a VM's interface, so the host's IPv6 stack does not
             # even look at what the guest sends. The table's rule is what holds when something turns
             # it back on (`sysctl net.ipv6.conf.all.disable_ipv6=0` does, for every interface): the
@@ -4605,6 +4843,14 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
             ufw_docker = with_docker()
             assert ufw_docker["passed"] and ufw_docker["ufw_status"] == "Status: active", ufw_docker
             restore_host_firewalls()
+            # Putting `ip_forward` back to 0 turned forwarding off on every interface, the egress
+            # interface's too. The nodes turn it on again at their next check (every 10 s): the
+            # state the end of the run removes their networks from.
+            forwarding_back_ms = None
+            if run_cmd(["sysctl", "-n", "net.ipv4.ip_forward"]).stdout.strip() == "0":
+                forwarding_back_ms = wait_until("the nodes to turn forwarding on the egress interface on again",
+                    lambda: Path(f"/proc/sys/net/ipv4/conf/{egress_if}/forwarding").read_text().strip() == "1", secs=25)
+            print("14J egress forwarding back on after ip_forward=0 (ms):", forwarding_back_ms, flush=True)
 
             for sid in (net_a, net_b, net_c):
                 http_json("DELETE", f"{api}/v1/sandboxes/{sid}")
@@ -4630,6 +4876,7 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
                 "caps_table_replaced_at_cap": {**caps_reload, "passed": caps_reload_ok},
                 "connection_churn": {**churn, "passed": churn_ok},
                 "spoofing": {"probes": spoof, "packets_dropped_by_the_address_and_mac_rule": spoof_drops, "fragments_dropped_of_a_spoofed_3_fragment_datagram": spoofed_fragments_dropped, "passed": spoof_ok},
+                "not_a_connection": {**not_a_connection, "passed": not_a_connection_ok},
                 "arp": {"host_public_addr_asked_on_the_tap": arp_public.strip(), "tap_gateway_addr": arp_gateway.strip(), "forged_arp_requests_sent": 20, "forged_requests_dropped": forged_arp_drops, "forged_senders_in_the_hosts_neighbour_table": forged_neighbours, "passed": arp_ok},
                 "ipv6": {
                     "tap_disable_ipv6": tap_ipv6_off, "tap_has_no_ipv6_address": tap_has_no_ipv6_addr, "probes": ipv6,
@@ -4650,8 +4897,9 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
                 },
                 "ufw_enabled": ufw_only,
                 "ufw_and_host_docker": ufw_docker,
+                "egress_forwarding_back_on_after_ip_forward_0_ms": forwarding_back_ms,
                 "host_docker_only": docker_only,
-                "passed": cli_ok and router_ok and fail_closed_ok and nft_hangs_ok and iptables_hangs_ok and sweep_hangs_ok and conn_cap_ok and caps_reload_ok and churn_ok and plain["passed"] and spoof_ok and arp_ok and ipv6_ok and iso_ok and restart_ok and reload_ok and redirect_ok and slot_reuse_ok and cluster_endpoints_ok and overlap_ok and ufw_only["passed"] and ufw_docker["passed"] and docker_only["passed"],
+                "passed": cli_ok and router_ok and fail_closed_ok and nft_hangs_ok and iptables_hangs_ok and sweep_hangs_ok and conn_cap_ok and caps_reload_ok and churn_ok and plain["passed"] and spoof_ok and arp_ok and not_a_connection_ok and ipv6_ok and iso_ok and restart_ok and reload_ok and redirect_ok and slot_reuse_ok and cluster_endpoints_ok and overlap_ok and ufw_only["passed"] and ufw_docker["passed"] and docker_only["passed"],
             }
             responder.__exit__()
             responder = None
@@ -4711,6 +4959,11 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
             snp1_id = snp1["id"]
             pack1_id = snp1["new_pack_id"]
             assert pack1_id is not None
+            # The Snapshot's cut ended with a change event of the disk: udev neither probed it nor
+            # linked the guest's filesystem (deploy/host-prepare.sh's rule).
+            run_cmd(["udevadm", "settle", "--timeout=30"])
+            udev_props = run_cmd(["udevadm", "info", "--query=property", f"/dev/{vg_of('node1')}/{lab_groups.disk(sbx1_id)}"]).stdout.splitlines()
+            assert "DM_UDEV_DISABLE_DISK_RULES_FLAG=1" in udev_props and not any(p.startswith("ID_FS_") for p in udev_props), udev_props
 
             # 2. Write small UN-FSYNCED file (`unsynced.txt`), then Stop `sbx_1` -> incremental thin_delta uploads ONLY small `pack_2`!
             _, out_u = run_exec_and_wait(
@@ -4881,13 +5134,35 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
             restored_report = json.loads(run_cmd(control_cli + ["mark-restored", "--confirm-old-control-stopped", "--nodes-verified"]).stdout)
             assert restored_report["restore_barrier_active"] is True, restored_report
             assert restored_report["cluster_epoch"] > 1, restored_report
-            assert restored_report["waiting_nodes"] == ["node-2"], restored_report
+            assert restored_report["waiting_nodes"] == ["node-1", "node-2"], restored_report
             assert restored_report["fenced_nodes"] == ["node-1"], restored_report
 
             # Cold-start Control; surviving `node-2` must see the new restore fence,
             # automatically stop its running `sbx_2` VM, move its LV into durable quarantine (`n2_quar_*`),
             # and clear the barrier!
             procs["control"] = spawn_control()
+            # node-1, fenced in gate 14D and switched off, holds the barrier too until it is
+            # fence-confirmed again; Control refuses that for --node-timeout-secs after it starts
+            # (disaster-recovery.md step 10), so ask again until that has passed.
+            node1_waits_e = False
+            for _ in range(40):
+                st_cs, cs = http_json("GET", "http://127.0.0.1:8080/v1/cluster/status")
+                if st_cs == 200 and cs.get("waiting_nodes") == ["node-1"]:
+                    node1_waits_e = True
+                    break
+                time.sleep(0.5)
+            assert node1_waits_e, "node-2 did not report in, or node-1 did not hold the barrier"
+            fence_deadline = time.monotonic() + 30
+            while True:
+                try:
+                    st_fc, fc = http_json("POST", "http://127.0.0.1:8080/v1/nodes/node-1/fence-confirm")
+                except (OSError, http.client.HTTPException) as e:
+                    st_fc, fc = None, {"error": f"{e}"}
+                again = st_fc is None or (st_fc == 409 and "Control started" in str(fc.get("error", "")))
+                if not again or time.monotonic() > fence_deadline:
+                    break
+                time.sleep(1)
+            assert st_fc == 200, (st_fc, fc)
             barrier_cleared = False
             for _ in range(40):
                 st_cs, cs = http_json("GET", "http://127.0.0.1:8080/v1/cluster/status")
@@ -4940,7 +5215,12 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
             # commits durable restore point -> cold-Start `sbx_2` -> `unsaved.txt` IS NOW PRESENT!
             st_s2_stop, _ = http_json("POST", f"http://127.0.0.1:8080/v1/sandboxes/{sbx2_id}/stop")
             assert st_s2_stop == 200
-            st_prom, prom_body = http_json("POST", f"http://127.0.0.1:8080/v1/quarantined-disks/{quar_id}/promote", timeout=180)
+            # The Stop saved the cold-started run, a later run than the one the disk is from: the
+            # plain promote is refused, and `force` replaces that restore point.
+            prom_url = f"http://127.0.0.1:8080/v1/quarantined-disks/{quar_id}/promote"
+            st_prom, prom_body = http_json("POST", prom_url, timeout=180)
+            assert st_prom == 409 and str(prom_body.get("error", "")).startswith("newer_restore_point_exists"), (st_prom, prom_body)
+            st_prom, prom_body = http_json("POST", prom_url, {"force": True}, timeout=180)
             assert st_prom == 200 and prom_body.get("status") == "promoted", (st_prom, prom_body)
             st_after_prom, after_prom_started = http_json("POST", f"http://127.0.0.1:8080/v1/sandboxes/{sbx2_id}/start", {"preferred_node_id": "node-2"})
             assert st_after_prom == 200 and after_prom_started["state"] == "Running", after_prom_started
@@ -5436,8 +5716,30 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
             procs["control"].terminate()
             procs["control"].wait(timeout=5)
             restored_auto = json.loads(run_cmd(control_cli + ["mark-restored", "--confirm-old-control-stopped", "--nodes-verified"]).stdout)
-            assert restored_auto["waiting_nodes"] == ["node-2"], restored_auto
+            assert restored_auto["waiting_nodes"] == ["node-1", "node-2"], restored_auto
             procs["control"] = spawn_control()
+            # node-1, fenced in gate 14D and switched off, holds the barrier too until it is
+            # fence-confirmed again; Control refuses that for --node-timeout-secs after it starts
+            # (disaster-recovery.md step 10), so ask again until that has passed.
+            node1_waits_f = False
+            for _ in range(40):
+                st_cs, cs = http_json("GET", "http://127.0.0.1:8080/v1/cluster/status")
+                if st_cs == 200 and cs.get("waiting_nodes") == ["node-1"]:
+                    node1_waits_f = True
+                    break
+                time.sleep(0.5)
+            assert node1_waits_f, "node-2 did not report in, or node-1 did not hold the barrier"
+            fence_deadline = time.monotonic() + 30
+            while True:
+                try:
+                    st_fc, fc = http_json("POST", "http://127.0.0.1:8080/v1/nodes/node-1/fence-confirm")
+                except (OSError, http.client.HTTPException) as e:
+                    st_fc, fc = None, {"error": f"{e}"}
+                again = st_fc is None or (st_fc == 409 and "Control started" in str(fc.get("error", "")))
+                if not again or time.monotonic() > fence_deadline:
+                    break
+                time.sleep(1)
+            assert st_fc == 200, (st_fc, fc)
             barrier_cleared_auto = False
             for _ in range(40):
                 st_cs, cs = http_json("GET", "http://127.0.0.1:8080/v1/cluster/status")
@@ -5607,7 +5909,11 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
             quar_i = next(q["id"] for q in http_json("GET", f"{C}/v1/quarantined-disks")[1]["quarantined_disks"]
                           if q["sandbox_id"] == sbx_i_id and q["node_id"] == "node-1" and q["status"] == "quarantined")
             assert http_json("POST", f"{i_url}/stop")[0] == 200
+            # The Sandbox was saved on node-2 after the run the disk is from: the plain promote is
+            # refused, and `force` replaces that restore point.
             st_prom_i, prom_i = http_json("POST", f"{C}/v1/quarantined-disks/{quar_i}/promote", timeout=180)
+            assert st_prom_i == 409 and str(prom_i.get("error", "")).startswith("newer_restore_point_exists"), (st_prom_i, prom_i)
+            st_prom_i, prom_i = http_json("POST", f"{C}/v1/quarantined-disks/{quar_i}/promote", {"force": True}, timeout=180)
             assert st_prom_i == 200 and prom_i.get("status") == "promoted", (st_prom_i, prom_i)
             assert http_json("POST", f"{i_url}/start", {"preferred_node_id": "node-2"})[0] == 200
             _, out_prom_i = run_exec_and_wait(sbx_i_id, ["/bin/bash", "-c", "cat /home/developer/unsaved.txt"])
@@ -5736,6 +6042,8 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
         out.write_text(json.dumps(report, indent=2))
         print(f"RECEIPT_PATH={out}", flush=True)
         print(json.dumps(report, indent=2), flush=True)
+    if not report["all_passed"]:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

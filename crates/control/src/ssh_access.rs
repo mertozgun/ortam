@@ -37,8 +37,10 @@ pub struct SetSshAccessReq {
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ListedKey {
+    #[schema(max_length = 255)]
     pub user_id: String,
     /// One OpenSSH public key line.
+    #[schema(max_length = 8192)]
     pub public_key: String,
     /// Ignored.
     #[serde(default, rename = "key_fingerprint")]
@@ -50,8 +52,10 @@ pub struct ListedKey {
 #[derive(Deserialize, utoipa::ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SshKeyGrant {
+    #[schema(max_length = 255)]
     pub user_id: String,
     /// One OpenSSH public key line.
+    #[schema(max_length = 8192)]
     pub public_key: String,
 }
 
@@ -174,8 +178,20 @@ pub async fn api_get_ssh_access(
     Ok(Json(serde_json::json!({ "keys": keys })))
 }
 
+/// The longest `user_id` of a key grant, in characters.
+pub const MAX_SSH_USER_ID_CHARS: usize = 255;
+/// The longest public key line, its comment included, in characters: far more than an RSA
+/// key of 16,384 bits with a long comment takes.
+pub const MAX_SSH_PUBLIC_KEY_CHARS: usize = 8192;
+
 /// A key grant as it is stored: whose it is, the key line, and the key's SHA-256 fingerprint.
 fn parse_grant(grant: SshKeyGrant) -> Result<(String, String, String), ApiErr> {
+    if grant.user_id.chars().count() > MAX_SSH_USER_ID_CHARS {
+        return Err(api_err(StatusCode::BAD_REQUEST, format!("user_id is longer than {MAX_SSH_USER_ID_CHARS} characters")));
+    }
+    if grant.public_key.chars().count() > MAX_SSH_PUBLIC_KEY_CHARS {
+        return Err(api_err(StatusCode::BAD_REQUEST, format!("public_key is longer than {MAX_SSH_PUBLIC_KEY_CHARS} characters")));
+    }
     let key = PublicKey::from_openssh(&grant.public_key)
         .map_err(|e| api_err(StatusCode::BAD_REQUEST, format!("invalid SSH pubkey: {e}")))?;
     Ok((grant.user_id, grant.public_key, key.fingerprint(HashAlg::Sha256).to_string()))
@@ -304,7 +320,7 @@ async fn push_revocations(
     request_body = SetSshAccessReq,
     responses(
         (status = 200, description = "The list is replaced.", body = SshAccessSet),
-        (status = 400, description = "More than 100 keys, or a key that is not an OpenSSH public key.", body = crate::state::ErrorBody),
+        (status = 400, description = "More than 100 keys, a key that is not an OpenSSH public key, a key line over 8,192 characters or a `user_id` over 255.", body = crate::state::ErrorBody),
         (status = 404, description = "No Sandbox with this id in the caller's organization.", body = crate::state::ErrorBody),
         (status = 409, description = "The Sandbox is `Deleted`.", body = crate::state::ErrorBody),
     ),
@@ -389,7 +405,7 @@ pub async fn api_set_ssh_access(
     responses(
         (status = 200, description = "This user's key was on the list already.", body = SshKey),
         (status = 201, description = "The key is added.", body = SshKey),
-        (status = 400, description = "The key is not an OpenSSH public key.", body = crate::state::ErrorBody),
+        (status = 400, description = "The key is not an OpenSSH public key, its line is over 8,192 characters or the `user_id` over 255.", body = crate::state::ErrorBody),
         (status = 404, description = "No Sandbox with this id in the caller's organization.", body = crate::state::ErrorBody),
         (status = 409, description = "The Sandbox is `Deleted`, or the list holds 100 keys (`ssh_key_limit_reached`).", body = crate::state::ErrorBody),
     ),
@@ -639,7 +655,10 @@ pub async fn api_ssh_authorize(
 }
 
 /// Whether an open SSH session on the calling node is still allowed: the key is still
-/// authorized and the Sandbox still runs on that node.
+/// authorized, the Sandbox still runs on that node, and the node is not fenced or on its way
+/// back after a fence or a revocation. Such a node reaches this route (`InternalAccess::AlsoFenced`)
+/// so that it is told `valid: false` and closes its sessions at once: a refusal would read as
+/// Control being out of reach, and the sessions would last the partition grace.
 pub async fn api_ssh_verify(
     State(st): State<ControlState>,
     CallingNode { node_id, .. }: CallingNode,
@@ -648,8 +667,9 @@ pub async fn api_ssh_verify(
     let valid: Option<(i32,)> = sqlx::query_as(
         "SELECT 1 FROM ssh_access a
          JOIN sandboxes s ON s.id = a.sandbox_id
+         JOIN nodes n ON n.id = s.node_id
          WHERE a.sandbox_id = $1 AND a.key_fingerprint = $2 AND s.state != 'Deleted'
-           AND s.node_id = $3",
+           AND s.node_id = $3 AND n.status <> 'fenced' AND NOT n.rejoin_quarantine_pending",
     )
     .bind(req.sandbox_id)
     .bind(&req.key_fingerprint)

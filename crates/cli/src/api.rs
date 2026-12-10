@@ -532,29 +532,31 @@ fn root_cause(e: &dyn std::error::Error) -> String {
     cause.to_string()
 }
 
-/// What the CLI trusts: the public roots it carries itself (it often runs where no trust store is
-/// installed, in a minimal container of an agent or a CI job), the operating system's store
-/// (where a private CA goes), and the `--ca-cert` given. Control and the node trust the
-/// operating system's store alone.
+/// What the CLI trusts. With `--ca-cert`, that CA alone: the API key goes to no server another CA
+/// vouches for. Without it, the public roots the CLI carries itself (it often runs where no trust
+/// store is installed, in a minimal container of an agent or a CI job) and the operating system's
+/// store (where a private CA goes). Control and the node trust the operating system's store alone.
 pub fn trusted_roots(
     os: Vec<rustls::pki_types::CertificateDer<'static>>,
     ca_cert: Option<(&std::path::Path, &[u8])>,
 ) -> Result<rustls::RootCertStore> {
     use rustls::pki_types::pem::PemObject as _;
-    let mut roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    roots.add_parsable_certificates(os);
-    if let Some((path, pem)) = ca_cert {
-        let certs = rustls::pki_types::CertificateDer::pem_slice_iter(pem)
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| anyhow!("parse the CA certificate {}: {e}", path.display()))?;
-        if certs.is_empty() {
-            bail!("{} holds no certificate", path.display());
-        }
-        for cert in certs {
-            roots
-                .add(cert)
-                .with_context(|| format!("parse the CA certificate {}", path.display()))?;
-        }
+    let Some((path, pem)) = ca_cert else {
+        let mut roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        roots.add_parsable_certificates(os);
+        return Ok(roots);
+    };
+    let certs = rustls::pki_types::CertificateDer::pem_slice_iter(pem)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| anyhow!("parse the CA certificate {}: {e}", path.display()))?;
+    if certs.is_empty() {
+        bail!("{} holds no certificate", path.display());
+    }
+    let mut roots = rustls::RootCertStore::empty();
+    for cert in certs {
+        roots
+            .add(cert)
+            .with_context(|| format!("parse the CA certificate {}", path.display()))?;
     }
     Ok(roots)
 }
@@ -606,22 +608,31 @@ mod tests {
         Ok(client.get(format!("https://localhost:{port}/")).send().await?.text().await?)
     }
 
-    /// With nothing in the operating system's store (a minimal container), the CLI still trusts
-    /// the public CAs; a private CA in that store, or given with --ca-cert, is trusted too.
+    /// Without --ca-cert, with nothing in the operating system's store (a minimal container), the
+    /// CLI still trusts the public CAs, and a private CA in that store is trusted too.
     #[tokio::test]
-    async fn the_cli_trusts_public_cas_and_the_systems_and_its_own_ca() {
+    async fn without_ca_cert_the_cli_trusts_public_cas_and_the_systems() {
         let public = trusted_roots(vec![], None).unwrap();
         assert!(public.len() >= 100 && public.len() == webpki_roots::TLS_SERVER_ROOTS.len(), "{}", public.len());
         let (ca, port) = private_ca_server().await;
         assert!(get(trusted_roots(vec![], None).unwrap(), port).await.is_err(), "a private CA is not a public one");
-        assert_eq!(get(trusted_roots(vec![ca.clone()], None).unwrap(), port).await.unwrap(), "ok");
+        assert_eq!(get(trusted_roots(vec![ca], None).unwrap(), port).await.unwrap(), "ok");
+    }
+
+    /// --ca-cert pins the API to that CA: neither a public CA nor one of the operating system's
+    /// store can vouch for another server under the API's name.
+    #[tokio::test]
+    async fn with_ca_cert_the_cli_trusts_that_ca_alone() {
+        let (ca, port) = private_ca_server().await;
+        let (system_ca, system_port) = private_ca_server().await;
         let pem = format!(
             "-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n",
             base64::Engine::encode(&base64::engine::general_purpose::STANDARD, ca.as_ref())
         );
-        let given = trusted_roots(vec![], Some((std::path::Path::new("ca.pem"), pem.as_bytes()))).unwrap();
-        assert_eq!(given.len(), public.len() + 1);
-        assert_eq!(get(given, port).await.unwrap(), "ok");
+        let given = || trusted_roots(vec![system_ca.clone()], Some((std::path::Path::new("ca.pem"), pem.as_bytes()))).unwrap();
+        assert_eq!(given().len(), 1);
+        assert_eq!(get(given(), port).await.unwrap(), "ok");
+        assert!(get(given(), system_port).await.is_err(), "a CA of the system's store is not the one given");
         let none = trusted_roots(vec![], Some((std::path::Path::new("empty.pem"), b"nothing here"))).unwrap_err();
         assert_eq!(format!("{none:#}"), "empty.pem holds no certificate");
     }

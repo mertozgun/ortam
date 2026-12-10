@@ -22,6 +22,13 @@ PASSING_TEST = "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_o
 MAKES_A_DIRECTORY = ("import os\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_ok(self):\n"
                      "        if os.environ.get('MAKE_DIR'):\n            os.mkdir(os.environ['MAKE_DIR'])\n")
 REPO = "github.com/example-owner/ortam"
+ITEM = "`spike/exp14_vertical_slice_2node.py`: every gate passes."
+# Stand-ins for gh and cargo: each logs its arguments; gh answers from the files the test names,
+# cargo exits as CARGO_EXIT says.
+FAKE_GH = ('#!/bin/sh\nprintf "%s\\n" "$@" >>"$GH_ARGS"\n'
+           'case "$1" in "$GH_FAILS") echo "gh: HTTP 404" >&2; exit 1 ;; run) cat "$GH_RUNS" ;; '
+           'release) cat "$GH_RELEASE" ;; api) cat "$GH_REF" ;; esac\n')
+FAKE_CARGO = '#!/bin/sh\nprintf "%s\\n" "$@" >>"$CARGO_ARGS"\nexit "${CARGO_EXIT:-0}"\n'
 
 
 class ReleaseCheck(unittest.TestCase):
@@ -32,22 +39,25 @@ class ReleaseCheck(unittest.TestCase):
         self.tmp = os.path.join(self.dir, "tmp")
         os.mkdir(self.tmp)
         self.src = os.path.join(self.dir, "src")
-        for name in ("release-check.sh", "export.sh", "scrub.py", "release-assets.py"):
+        for name in ("release-check.sh", "export.sh", "scrub.py", "release-assets.py", "check-release-record.py"):
             target = os.path.join(self.src, ".github/publish", name)
             os.makedirs(os.path.dirname(target), exist_ok=True)
             shutil.copy2(os.path.join(HERE, name), target)
         os.makedirs(os.path.join(self.src, ".github/scripts"))
-        for name in ("check-private-details.py", "check-links.py"):
+        for name in ("check-private-details.py", "check-links.py", "cargo-audit.sh"):
             shutil.copy2(os.path.join(SCRIPTS, name), os.path.join(self.src, ".github/scripts"))
+        write(os.path.join(self.src, ".github/audit-ignore"), "# none\n")
         write(os.path.join(self.src, ".github/publish/labels.tsv"), LABELS + f"{LABEL_ONLY}\tlab-8\n")
         write(os.path.join(self.src, ".gitattributes"), ".github/publish/labels.tsv export-ignore\n")
         write(os.path.join(self.src, "docs/evidence/r.json"), json.dumps({"addr": LAB}) + "\n")
-        write(os.path.join(self.src, "docs/release-checklist.md"), f"- [ ] No marker: `git grep -n '{MARKER}'`\n")
+        write(os.path.join(self.src, "docs/release-checklist.md"), f"- [ ] No marker: `git grep -n '{MARKER}'`\n\n"
+                                                                   f"## Bare metal\n\n- [ ] {ITEM}\n")
         write(os.path.join(self.src, "README.md"), "Ortam. See [the checklist](docs/release-checklist.md).\n")
         for suite in (".github/publish", "images"):
             write(os.path.join(self.src, suite, "test_ok.py"), PASSING_TEST)
         write(os.path.join(self.src, "deploy/test_ok.py"), MAKES_A_DIRECTORY)
         write(os.path.join(self.src, "vendor/russh/verify.py"), "print('verified')\n")
+        write(os.path.join(self.src, "spike/exp14_vertical_slice_2node.py"), 'GATES = "A"\n')
         self.archives = {}
         for kind, raw in (("base", b"B" * 5000), ("kernel", b"K" * 3000)):
             name = f"{kind}-1.img.zst"
@@ -63,7 +73,21 @@ class ReleaseCheck(unittest.TestCase):
         write(os.path.join(self.src, "deploy/artifacts/url"), "# placeholder\n")
         self.git("init", "-q", "-b", "main")
         self.commit("private history")
+        # The bare-metal run at the qualified commit, and the release's record of it.
+        qualified = self.git("rev-parse", "HEAD")
+        write(os.path.join(self.src, "docs/evidence/exp14.json"),
+              json.dumps({"provenance": {"git_commit": qualified}, "gates_requested": ["14A"], "all_passed": True,
+                          "gates": {"14a_ssh": {"passed": True}}}) + "\n")
+        write(os.path.join(self.src, "docs/releases/v0.1.0.md"),
+              f"Qualified commit: {qualified}\n\n- [x] {ITEM} [`exp14.json`](../evidence/exp14.json)\n")
+        self.commit("the release's record")
         self.record = self.export()
+        self.bin = os.path.join(self.dir, "bin")
+        write(os.path.join(self.bin, "gh"), FAKE_GH, 0o755)
+        write(os.path.join(self.bin, "cargo"), FAKE_CARGO, 0o755)
+        self.runs = os.path.join(self.dir, "runs.json")
+        # Until a test says otherwise, CI passed on the published commit of the record checked.
+        self.runs_given = False
         self.notes = os.path.join(self.dir, "notes.md")
         write(self.notes, "Ortam v0.1.0, the first release. See <https://example.com/notes>.\n")
         self.stage = os.path.join(self.dir, "stage")
@@ -87,9 +111,29 @@ class ReleaseCheck(unittest.TestCase):
 
     def published_commit(self, record=None):
         with open(record or self.record) as f:
-            return [line.split()[1] for line in f if line.startswith("published_commit ")][0]
+            return ([line.split()[1] for line in f if line.startswith("published_commit ")] + [None])[0]
+
+    def ci_runs(self, *runs):
+        write(self.runs, json.dumps(list(runs)))
+        self.runs_given = True
+
+    def fakes_env(self):
+        for log in ("gh-args", "cargo-args"):
+            if os.path.exists(os.path.join(self.dir, log)):
+                os.remove(os.path.join(self.dir, log))
+        return dict(PATH=f"{self.bin}:{os.environ['PATH']}", GH_ARGS=os.path.join(self.dir, "gh-args"),
+                    GH_RUNS=self.runs, GH_FAILS="none", CARGO_ARGS=os.path.join(self.dir, "cargo-args"))
+
+    def logged(self, name):
+        with open(os.path.join(self.dir, name)) as f:
+            return f.read().split("\n")[:-1]
 
     def release_check(self, commit="HEAD", record=None, stage=None, **env):
+        if not self.runs_given:
+            write(self.runs, json.dumps([{"status": "completed", "conclusion": "success", "event": "push",
+                                          "url": "https://example.com/run/1",
+                                          "headSha": self.published_commit(record and os.path.join(self.src, record))}]))
+        env = dict(self.fakes_env(), **env)
         env.setdefault("TMPDIR", self.tmp)
         return subprocess.run([os.path.join(self.src, ".github/publish/release-check.sh"), "--notes", self.notes,
                                "--record", record or self.record, "--stage", stage or self.stage, commit,
@@ -118,9 +162,17 @@ class ReleaseCheck(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         for check in ("no pending marker", "check-links.py", f"export.sh --check {self.git('rev-parse', 'HEAD')}",
                       "the tests of .github/publish", "the tests of deploy", "the tests of images",
-                      "vendor/russh/verify.py"):
+                      "vendor/russh/verify.py", "cargo audit",
+                      "docs/releases/v0.1.0.md: every bare-metal item ticked, with its receipts or waived",
+                      "the release commit is the qualified product"):
             self.assertIn(f"release-check: ok: {check}\n", result.stdout)
-        self.assertIn("not run here: cargo build, test, clippy and audit", result.stdout)
+        self.assertIn(f"release-check: ok: CI passed on {self.published_commit()} in {REPO}: https://example.com/run/1\n",
+                      result.stdout)
+        self.assertEqual(self.logged("gh-args"), ["run", "list", "--repo", REPO, "--workflow", "ci.yml", "--commit",
+                                                  self.published_commit(), "--event", "push", "--branch", "main",
+                                                  "--limit", "20", "--json", "status,conclusion,headSha,event,url"])
+        self.assertEqual(self.logged("cargo-args")[0], "audit")
+        self.assertIn("release-check: no bare-metal item is waived\n", result.stdout)
         self.assertEqual(sorted(os.listdir(self.stage)),
                          ["SHA256SUMS", "base-1.img.zst", "kernel-1.img.zst", "release-notes.md"])
         sums = []
@@ -166,8 +218,10 @@ class ReleaseCheck(unittest.TestCase):
         write(os.path.join(self.src, "deploy/test_ok.py"), PASSING_TEST.replace("pass", "self.fail('broken')"))
         self.commit()
         result = self.release_check(record=self.export())
-        self.assert_refused(result, "1 checks of")
+        # deploy/ changed after the qualified commit, which fails the product check too.
+        self.assert_refused(result, "2 checks of")
         self.assertIn("FAILED: the tests of deploy", result.stderr)
+        self.assertIn("FAILED: the release commit is the qualified product", result.stderr)
         self.assertIn("AssertionError: broken", result.stdout)
 
     def test_a_placeholder_in_the_notes_stops_it_before_the_checks(self):
@@ -262,18 +316,128 @@ class ReleaseCheck(unittest.TestCase):
         self.assertIn("error: kernel-1.img.zst: SHA-256 ", result.stdout)
         self.assertNotIn("gh release create", result.stdout)
 
+    def test_refuses_unless_the_newest_ci_run_on_the_published_commit_passed(self):
+        published, source = self.published_commit(), self.git("rev-parse", "HEAD")
+        green = {"status": "completed", "conclusion": "success", "event": "push", "url": "https://example.com/run/2"}
+        failed = dict(green, conclusion="failure")
+        for runs in ([], [dict(failed, headSha=published), dict(green, headSha=published)],
+                     [dict(green, headSha=published, status="in_progress", conclusion="")],
+                     [dict(green, headSha="0" * 40)],
+                     # The source commit is not what is published.
+                     [dict(green, headSha=source)],
+                     # A pull request's run tested its merge with the base, another tree.
+                     [dict(green, headSha=published, event="pull_request")]):
+            self.ci_runs(*runs)
+            result = self.release_check()
+            self.assert_refused(result, f"CI has not passed on {published}")
+            # Before the push, everything else is checked and shown first.
+            self.assertIn("release-check: ok: the archives are the ones deploy/artifacts/ pins\n", result.stdout)
+            self.assertIn("release-check: no bare-metal item is waived\n", result.stdout)
+        result = self.release_check(GH_FAILS="run")
+        self.assert_refused(result, "gh run list --repo")
+        self.assertIn("every other check passed: if the exported commit is not pushed yet", result.stderr)
+
+    def test_a_product_change_after_the_qualified_commit_stops_it(self):
+        write(os.path.join(self.src, "src.txt"), "changed after the bare-metal runs\n")
+        write(os.path.join(self.src, "docs/later.md"), "Docs may change.\n")
+        self.commit()
+        result = self.release_check(record=self.export())
+        self.assert_refused(result, "1 checks of")
+        self.assertIn("FAILED: the release commit is the qualified product", result.stderr)
+        self.assertIn("src.txt", result.stdout)
+        self.assertNotIn("docs/later.md", result.stdout)
+
+    def test_a_migration_not_in_released_stops_it(self):
+        write(os.path.join(self.src, "migrations/0001_init.sql"), "SELECT 1;\n")
+        write(os.path.join(self.src, "migrations/0002_new.sql"), "SELECT 2;\n")
+        write(os.path.join(self.src, "migrations/RELEASED"), "0001_init.sql\n")
+        self.commit()
+        result = self.release_check(record=self.export())
+        # migrations/ changed after the qualified commit, which fails the product check too.
+        self.assert_refused(result, "2 checks of")
+        self.assertIn("FAILED: every migration is in migrations/RELEASED", result.stderr)
+        self.assertIn("not in migrations/RELEASED: 0002_new.sql\n", result.stdout)
+        self.assertNotIn("not in migrations/RELEASED: 0001_init.sql", result.stdout)
+
+    def test_a_last_line_without_a_newline_is_not_counted_as_ci_does_not_read_it(self):
+        write(os.path.join(self.src, "migrations/0001_init.sql"), "SELECT 1;\n")
+        write(os.path.join(self.src, "migrations/0002_new.sql"), "SELECT 2;\n")
+        write(os.path.join(self.src, "migrations/RELEASED"), "0001_init.sql\n0002_new.sql")
+        self.commit()
+        result = self.release_check(record=self.export())
+        self.assertIn("FAILED: every migration is in migrations/RELEASED", result.stderr)
+        self.assertIn("not in migrations/RELEASED: 0002_new.sql\n", result.stdout)
+
+    def test_a_migration_in_released_passes_that_check(self):
+        write(os.path.join(self.src, "migrations/0001_init.sql"), "SELECT 1;\n")
+        # A directory is not a migration.
+        write(os.path.join(self.src, "migrations/old.sql/README"), "kept\n")
+        write(os.path.join(self.src, "migrations/RELEASED"), "0001_init.sql\n")
+        self.commit()
+        result = self.release_check(record=self.export())
+        self.assert_refused(result, "1 checks of")
+        self.assertIn("FAILED: the release commit is the qualified product", result.stderr)
+        self.assertIn("ok: every migration is in migrations/RELEASED", result.stdout)
+
+    def test_a_record_that_names_a_commit_not_before_the_release_stops_it(self):
+        # A real commit, on a branch the release does not contain.
+        self.git("checkout", "-q", "-b", "elsewhere")
+        write(os.path.join(self.src, "src.txt"), "another line of work\n")
+        self.commit()
+        elsewhere = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        path = os.path.join(self.src, "docs/releases/v0.1.0.md")
+        with open(path) as f:
+            record = f.read()
+        qualified = record.split("Qualified commit: ")[1].split("\n")[0]
+        # As a candidate the product is unchanged, so its commit alone is refused; as the qualified
+        # commit, the receipts of the real one no longer count either.
+        for broken, failed in ((record.replace("\n\n", f"\nEarlier candidate: {elsewhere}: another line of work\n\n", 1), 1),
+                               (record.replace(qualified, elsewhere), 2)):
+            write(path, broken)
+            self.commit()
+            result = self.release_check(record=self.export())
+            self.assert_refused(result, f"{failed} checks of")
+            self.assertIn("FAILED: the release commit is the qualified product", result.stderr)
+            self.assertIn(f"names {elsewhere}, which is not", result.stdout)
+
+    def test_a_change_of_mode_alone_after_the_qualified_commit_stops_it(self):
+        os.chmod(os.path.join(self.src, ".gitattributes"), 0o755)
+        self.commit()
+        result = self.release_check(record=self.export())
+        self.assert_refused(result, "1 checks of")
+        self.assertIn("mode change 100644 => 100755 .gitattributes", result.stdout)
+
+    def test_a_failing_cargo_audit_stops_it(self):
+        result = self.release_check(CARGO_EXIT="1")
+        self.assert_refused(result, "1 checks of")
+        self.assertIn("FAILED: cargo audit", result.stderr)
+
+    def test_a_record_with_an_item_not_met_stops_it_and_a_waiver_is_shown(self):
+        path = os.path.join(self.src, "docs/releases/v0.1.0.md")
+        with open(path) as f:
+            record = f.read()
+        write(path, record.replace("- [x]", "- [ ]"))
+        self.commit()
+        result = self.release_check(record=self.export())
+        self.assert_refused(result, "1 checks of")
+        self.assertIn("FAILED: docs/releases/v0.1.0.md", result.stderr)
+        self.assertIn("docs/releases/v0.1.0.md:3: not ticked", result.stdout)
+        write(path, record.replace("[`exp14.json`](../evidence/exp14.json)",
+                                   "waived: the lab was down; approved by The Owner 2026-12-10"))
+        self.commit()
+        result = self.release_check(record=self.export())
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("release-check: WAIVED, shown by no receipt (docs/releases/v0.1.0.md):\n"
+                      f"release-check:   waived: {ITEM} (the lab was down; approved by The Owner 2026-12-10)\n",
+                      result.stdout)
+
     def gh(self, release, ref, fails="", script=None):
-        bin_dir = os.path.join(self.dir, "bin")
-        write(os.path.join(bin_dir, "gh"), '#!/bin/sh\nprintf "%s\\n" "$@" >>"$GH_ARGS"\n'
-              'case "$1" in "$GH_FAILS") echo "gh: HTTP 404" >&2; exit 1 ;; release) cat "$GH_RELEASE" ;; '
-              'api) cat "$GH_REF" ;; esac\n', 0o755)
         write(os.path.join(self.dir, "release.json"), json.dumps(release))
         write(os.path.join(self.dir, "ref.json"), json.dumps(ref))
-        args = os.path.join(self.dir, "gh-args")
-        if os.path.exists(args):
-            os.remove(args)
-        env = dict(GIT_ENV, PATH=f"{bin_dir}:{os.environ['PATH']}", GH_ARGS=args, GH_FAILS=fails or "none", TMPDIR=self.tmp,
-                   GH_RELEASE=os.path.join(self.dir, "release.json"), GH_REF=os.path.join(self.dir, "ref.json"))
+        env = dict(GIT_ENV, **dict(self.fakes_env(), GH_FAILS=fails or "none", TMPDIR=self.tmp,
+                                   GH_RELEASE=os.path.join(self.dir, "release.json"),
+                                   GH_REF=os.path.join(self.dir, "ref.json")))
         return subprocess.run([script or os.path.join(self.src, ".github/publish/release-check.sh"), "--verify-published",
                                self.record], capture_output=True, text=True, env=env, cwd=self.dir)
 

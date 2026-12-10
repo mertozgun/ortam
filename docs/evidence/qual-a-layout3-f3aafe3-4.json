@@ -1,0 +1,94 @@
+{
+ "experiment": "qual-a-layout3",
+ "git_commit": "f3aafe3f39a8a8b354d9e33539866e40f7e37f6e",
+ "harness_commit": "0bb8025d1b2fd39851d4dde8b75f0b77727f0291",
+ "attempt": 4,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "build",
+  "copy",
+  "prepare",
+  "control",
+  "join",
+  "login",
+  "wipe",
+  "smoke",
+  "check"
+ ],
+ "facts": {
+  "a_build_minutes": 3.2,
+  "tarball_sha256": {
+   "t-release": "ad0123fc406fa44d77ba0ab93f60b4d1658a1236436e109d795eedee98168395"
+  },
+  "program_sha256": {
+   "p-release-ortam-control": "f5e78f670f8d59a96107652559b87988161eaf8f38b4b9ffadfa1b77f096ee4b",
+   "p-release-ortam-node": "5fd399f9661f02d9fde906ee842fda51af73cc9e2e16e11b96f4d32e7ad1189a",
+   "p-release-ortam-ssh": "1e9529eebdbbd53129c2eff9ec3c248a324ea4fcd6fc93b1978a203fc9841ec8",
+   "p-release-ortam-guest": "3d37a0adfff7ced7a7f7a1b2afdf7e9b393aeecfa4a8063173f5e5c34ae408c2",
+   "p-release-ortam-resume": "44181373098e78cdf3afbf3cc09a7f5f8dbd4d9cd53740dadbf076f59a7e073b",
+   "p-release-ortam": "55a17fcf7b542414b1312264a4a27bb6e5a99513f4b12738e1f9407a0a09a3eb"
+  },
+  "a_release_version": "0.1.1",
+  "h_taken_out_of_mirror": {
+   "fresh-2": true
+  },
+  "h_markers_written": {
+   "fresh-2": 442
+  },
+  "h_drive_model": {
+   "fresh-2": "SAMSUNG MZVL2512HCJQ-00B00"
+  },
+  "machine_kernel": {
+   "fresh-2": "6.8.0-149-generic",
+   "l3-control": "6.8.0-149-generic"
+  },
+  "machine_cpu": {
+   "fresh-2": "AMD Ryzen 5 3600 6-Core Processor",
+   "l3-control": "Intel(R) Xeon(R) E-2176G CPU @ 3.70GHz"
+  },
+  "machine_threads": {
+   "fresh-2": 12,
+   "l3-control": 12
+  },
+  "machine_memory_gib": {
+   "fresh-2": 63,
+   "l3-control": 63
+  },
+  "operator_steps": "scripted from the docs",
+  "h_wipe_minutes": {
+   "fresh-2": 8.7
+  },
+  "h_group_gib": {
+   "fresh-2": 443.9
+  },
+  "h_lab_group": {
+   "fresh-2": false
+  },
+  "h_markers_left_on_device": {
+   "fresh-2": 0
+  },
+  "resume_active": {
+   "fresh-2": true
+  },
+  "a_ssh_exit": 0,
+  "a_stop_save_status": "current",
+  "a_restarted_where_its_disk_is": true,
+  "a_start_same_bytes": true,
+  "h_markers_in_sandbox_disk": {
+   "fresh-2": 0
+  },
+  "a_doctor_ok": {
+   "l3-control": true,
+   "fresh-2": true
+  },
+  "a_doctor_failed": {
+   "l3-control": [],
+   "fresh-2": []
+  },
+  "a_status_problems": []
+ },
+ "rejected": [],
+ "unexpected": []
+}

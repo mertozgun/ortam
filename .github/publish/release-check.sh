@@ -13,8 +13,16 @@
 # COMMIT's tree, checked out in a temporary directory (never the working tree) and compared with
 # its blobs byte for byte, passes what docs/release-checklist.md runs by script: no pending marker
 # in COMMIT (its git grep), check-links.py, `export.sh --check COMMIT`, the unit tests of
-# .github/publish, deploy and images, and vendor/russh/verify.py. Cargo build, test, clippy and
-# audit, shellcheck and CI's other checks are not run here: CI must be green on COMMIT.
+# .github/publish, deploy and images, vendor/russh/verify.py, .github/scripts/cargo-audit.sh
+# (cargo audit on the advisories of today), and check-release-record.py: the release's record,
+# docs/releases/TAG.md, has every bare-metal item of the checklist ticked, each with receipts made
+# at the qualified commit or an earlier candidate it names, or waived with a reason, a name and a
+# date. The summary lists every waiver. The record's qualified commit and earlier candidates are
+# COMMIT or before it, and COMMIT differs from the qualified commit only where the checklist allows
+# (docs/, README.md, .github/publish/, qualification/, spike/).
+# Then the archives (below) and, last, CI must have passed on the published commit, pushed to main
+# of the record's repository: `gh run list` shows that the newest push run of ci.yml succeeded. CI runs
+# what this script does not: Cargo build, test and clippy, shellcheck and its other checks.
 #
 # NOTES, the release notes, holds no placeholder (anything between < and > on one line but a
 # URL, a pending marker included, or vX.Y.Z), and no private detail: check-private-details.py finds
@@ -192,7 +200,7 @@ if problems:
 unchecked = ", ".join(sorted(a["name"] for a in assets if not a.get("digest")))
 if unchecked:
     print(f"release-check: the assets are the two pinned archives by name and size; gh gives no digest for "
-          f"{unchecked}, so their bytes are not checked here: release-assets.py --download (step 8) checks them")
+          f"{unchecked}, so their bytes are not checked here: release-assets.py --download (step 9) checks them")
 else:
     print("release-check: the assets are the two pinned archives, by name, size and SHA-256")' "$WORK/release.json" "$WORK/tag.json" "$TAG" "$PUBLISHED_COMMIT" "$WORK/base.json" "$WORK/kernel.json" ||
         die "the release $TAG on $REPOSITORY is not the one the record and the pins describe"
@@ -267,19 +275,54 @@ check() {
         failed=$((failed + 1))
     fi
 }
+# The record's commits are of this history, and the release is the qualified product.
+the_product_is_the_qualified_commit() {
+    local record="docs/releases/$TAG.md" qualified commit
+    qualified=$(sed -n 's/^Qualified commit: \([0-9a-f]\{40\}\)$/\1/p' "$record" 2>/dev/null)
+    [ "$(printf '%s' "$qualified" | grep -c .)" = 1 ] || { echo "$record names no single qualified commit"; return 1; }
+    for commit in $qualified $(sed -n 's/^Earlier candidate: \([0-9a-f]\{40\}\): .*/\1/p' "$record"); do
+        git merge-base --is-ancestor "$commit" "$COMMIT" 2>/dev/null ||
+            { echo "$record names $commit, which is not $COMMIT or a commit before it"; return 1; }
+    done
+    local product=(-- . ':!docs' ':!README.md' ':!.github/publish' ':!qualification' ':!spike')
+    # By the exit status, which a change of mode alone sets too.
+    git diff --quiet "$qualified" "$COMMIT" "${product[@]}" || {
+        git diff --stat --summary "$qualified" "$COMMIT" "${product[@]}"
+        echo "$COMMIT differs from the qualified commit $qualified beyond the docs and the tooling"
+        return 1
+    }
+}
 no_pending_marker() {
     local status=0
     git grep -n -e "$MARKER" "$COMMIT" -- . ':!docs/release-checklist.md' || status=$?
     [ "$status" = 1 ]
 }
+# A migration the release ships is released: CI then refuses any later change to it.
+# RELEASED is read line by line as CI reads it (.github/scripts/check-released-migrations.sh),
+# so a last line without a newline, which CI would not protect, is not counted either.
+every_migration_is_released() {
+    local missing
+    missing=$(comm -23 <(git ls-tree -z "$COMMIT" migrations/ | tr '\0' '\n' |
+                             sed -n 's|^[0-9]* blob [0-9a-f]*\tmigrations/\([^/]*\.sql\)$|\1|p' | sort) \
+                       <(git show "$COMMIT:migrations/RELEASED" 2>/dev/null | while IFS= read -r name; do
+                             printf '%s\n' "$name"; done | sort))
+    [ -z "$missing" ] || { printf 'not in migrations/RELEASED: %s\n' "$missing"; return 1; }
+}
 check "no pending marker" no_pending_marker
+check "every migration is in migrations/RELEASED" every_migration_is_released
 check "check-links.py" python3 .github/scripts/check-links.py
 check "export.sh --check $COMMIT" .github/publish/export.sh --check "$COMMIT"
 check "the tests of .github/publish" python3 -m unittest discover -s .github/publish
 check "the tests of deploy" python3 -m unittest discover -s deploy
 check "the tests of images" python3 -m unittest discover -s images
 check "vendor/russh/verify.py" python3 -I vendor/russh/verify.py
+check "cargo audit" .github/scripts/cargo-audit.sh
+check "docs/releases/$TAG.md: every bare-metal item ticked, with its receipts or waived" python3 -I .github/publish/check-release-record.py "$TAG"
+# When it passes, the record check prints the waived items: the summary shows them.
+{ grep '^waived: ' "$WORK/check.log" || [ $? = 1 ]; } >"$WORK/waivers.txt"
+check "the release commit is the qualified product" the_product_is_the_qualified_commit
 [ "$failed" = 0 ] || die "$failed checks of $COMMIT failed (above)"
+
 
 # The copies are what is checked and what the owner uploads, staged whole next to STAGE, on its
 # filesystem, then one rename: STAGE is complete or absent.
@@ -292,12 +335,34 @@ python3 -I "$TREE/.github/publish/release-assets.py" "$STAGING/stage/$BASE_NAME"
 { grep -E '^[0-9a-f]{64}  ' "$WORK/assets.txt" || [ $? = 1 ]; } >"$STAGING/stage/SHA256SUMS"
 [ "$(wc -l <"$STAGING/stage/SHA256SUMS" | tr -d ' ')" = 2 ] || die "release-assets.py did not list two archives"
 say "ok: the archives are the ones deploy/artifacts/ pins"
+if [ -s "$WORK/waivers.txt" ]; then
+    say "WAIVED, shown by no receipt (docs/releases/$TAG.md):"
+    while IFS= read -r waiver; do say "  $waiver"; done <"$WORK/waivers.txt"
+else
+    say "no bare-metal item is waived"
+fi
+# Last, as it can pass only once the export is pushed: CI ran what this script does not (Cargo
+# build, test and clippy, shellcheck, the other checks), and the newest run of ci.yml on the
+# published commit, pushed to main of the record's repository, passed. A pull request's run tests
+# another tree, its merge with the base: it does not count.
+command -v gh >/dev/null || die "gh is not installed: it checks that CI passed on the commit"
+gh run list --repo "$REPOSITORY" --workflow ci.yml --commit "$PUBLISHED_COMMIT" --event push --branch main \
+    --limit 20 --json status,conclusion,headSha,event,url >"$WORK/runs.json" ||
+    die "gh run list --repo $REPOSITORY --workflow ci.yml --commit $PUBLISHED_COMMIT failed (above); every other check passed: if the exported commit is not pushed yet, push it, wait until its CI run passes, then run this again"
+CI_RUN=$(python3 -I -c 'import json, sys
+runs = [run for run in json.load(open(sys.argv[1])) if run.get("headSha") == sys.argv[2] and run.get("event") == "push"]
+newest = runs[0] if runs else {}
+if newest.get("status") != "completed" or newest.get("conclusion") != "success":
+    sys.exit(1)
+print(newest.get("url", ""))' "$WORK/runs.json" "$PUBLISHED_COMMIT") ||
+    die "CI has not passed on $PUBLISHED_COMMIT in $REPOSITORY; every other check passed: push the exported commit, wait until its CI run passes, then run this again"
+say "ok: CI passed on $PUBLISHED_COMMIT in $REPOSITORY: $CI_RUN"
 [ ! -e "$STAGE" ] && [ ! -L "$STAGE" ] || die "$STAGE appeared while the checks ran"
 python3 -I -c 'import os, sys; os.rename(sys.argv[1], sys.argv[2])' "$STAGING/stage" "$STAGE" 2>"$WORK/move.log" ||
     { cat "$WORK/move.log"; die "could not move the stage to $STAGE"; }
 
 say "$STAGE holds the two archives, SHA256SUMS and release-notes.md"
-say "not run here: cargo build, test, clippy and audit, shellcheck and CI's other checks; check that CI is green on $COMMIT"
+say "CI ran cargo build, test and clippy, shellcheck and its other checks: $CI_RUN"
 say "the owner creates the release with:"
 printf '  gh release create %q --repo %q --target %q --title %q --notes-file %q %q %q\n' \
     "$TAG" "$REPOSITORY" "$PUBLISHED_COMMIT" "$TAG" "$STAGE/release-notes.md" "$STAGE/$BASE_NAME" "$STAGE/$KERNEL_NAME"

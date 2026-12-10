@@ -39,8 +39,8 @@ STEPS = [
     ("power-on", "fresh-2", "Robot: a press of the power button; until a new boot answers, without the drill's table; "
                             "node-2 reports again, stays fenced and moves its disks into quarantine"),
     ("rejoin", "fresh-1, fresh-2", "add-a-server.md, Enroll a node again: a new token, ortam-node join, restart; until online"),
-    ("promote", "this computer", "p-2 stopped, node-2's quarantined copy promoted, p-2 started with the newer bytes, the copy "
-                                 "discarded"),
+    ("promote", "this computer", "p-2 stopped, saving its run on node-1; node-2's quarantined copy, of an earlier run, refused "
+                                 "without force and promoted with it; p-2 started with the newer bytes, the copy discarded"),
     ("check", "fresh-2", "p-1 and p-2 deleted; settled cluster status; ortam-doctor on fresh-2"),
 ]
 
@@ -180,8 +180,7 @@ def recovered_bytes(digest, saved, newer):
 
 def partition(ctx, inv=None):
     inv = inv or ctx.inv
-    if getattr(ctx, "item", None) == "p-final":  # P again, on the final fixed release
-        ctx.fact("fixed_commit", inv.fixed_commit)
+    ctx.fact("fixed_commit", inv.fixed_commit)  # after D: layout 2 runs the fixed release
     one, two = inv.machine("fresh-1"), inv.machine("fresh-2")
     for machine in (one, two):
         record_installed(ctx, machine)
@@ -345,8 +344,14 @@ def partition(ctx, inv=None):
     rows = wait_until("node-2's copy of p-2 to be listed", lambda: [d for d in disks_of(cluster, pid)
                       if d["node_id"] == NODE and d["status"] == "quarantined"], timeout=120)
     ctx.fact("p_quarantined_copy", len(rows) == 1)
+    # The Stop saved p-2's run on node-1, a later run than the one node-2's copy is from: a plain
+    # promote is refused, and `force` replaces that restore point (disaster-recovery.md step 11).
+    promote = f"/v1/quarantined-disks/{rows[0]['id']}/promote"
+    status, body = cluster.api("POST", promote, {}, timeout=1800)
+    ctx.fact("p_plain_promote_refused",
+             status == 409 and str((body or {}).get("error", "")).startswith("newer_restore_point_exists"))
     began = time.monotonic()
-    status, _ = cluster.api("POST", f"/v1/quarantined-disks/{rows[0]['id']}/promote", {}, timeout=1800)
+    status, _ = cluster.api("POST", promote, {"force": True}, timeout=1800)
     ctx.fact("p_promote_status", status if status is not None else -1)
     if status != 200:
         raise Stop(f"the promote was answered {status}", "refused")

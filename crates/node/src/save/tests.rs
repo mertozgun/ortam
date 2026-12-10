@@ -1075,7 +1075,7 @@ mod queue {
         group.with(|s| s.files = Some(files));
         let process = std::fs::File::create(dir.join("group.lock")).unwrap();
         let volumes = Volumes::open(Arc::new(group), dir, process, 2, Arc::default()).unwrap();
-        volumes.reconcile(&Records::new(dir), &BTreeMap::new(), &|_| (0, 0)).unwrap();
+        volumes.reconcile(&Records::new(dir), &BTreeMap::new()).unwrap();
         Lanes::start(2, volumes).unwrap()
     }
 

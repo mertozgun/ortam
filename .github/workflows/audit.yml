@@ -1,0 +1,24 @@
+name: Daily dependency advisories
+
+# A new advisory can concern a dependency that no commit changed: check main every day too.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Dependency advisories
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      # Accepted advisories and their reasons are in .github/audit-ignore.
+      - name: cargo audit
+        run: .github/scripts/cargo-audit.sh

@@ -122,6 +122,50 @@ Each virtual machine also takes one of the server's VM slots: its network interf
 
 Memory is not overcommitted. A server keeps the larger of 4 GiB and 10% of its RAM for itself. A Start reserves the Sandbox's memory and what its virtual machine may use beyond it: 128 MiB and a sixty-fourth of the memory. The server must have that much both unreserved and available (`MemAvailable`, less what other Starts are reserving). Without it the Start goes to another server. If no server has it, the Start answers `503` with `no online compute node has the memory and CPU capacity` and the figures per server, or `insufficient_ram_capacity` when the Start must run on one server. There is no setting. The words and the figures of a `503` reach operator keys only; an organization key gets a fixed message and `Retry-After`.
 
+### The SSH service
+
+`ortam-ssh` serves at most 256 connections and runs with `MemoryMax=1G`, inside what the server keeps for itself, so it can never take the Sandboxes' memory. The kernel's socket buffers are charged to it too. What a client or its guest can make it hold in its own memory is bounded:
+
+| Per connection | At most |
+|---|---|
+| Client input not yet consumed by the guest: each of up to 32 channels has a window of 32 KiB of its own | 1 MiB |
+| Output not yet taken by the client, the connection's own floor: one channel's whole output credit (256 KiB) and 64 bytes for each of 1,024 queued pieces; more pieces wait for room like more output (in memory a piece takes up to 96 bytes, and pieces merged in the queue up to twice their size) | 320 KiB |
+| One frame from the guest being read | 64 KiB |
+| Environment set on channels before they start (16 KiB each) | 512 KiB |
+| `russh`'s buffers and queues | about 1.1 MiB |
+| The connection to the guest, in the kernel | about 0.2 MiB |
+| Output the kernel holds unsent (`TCP_NOTSENT_LOWAT`) | 256 KiB |
+
+That is about 3.5 MiB per connection, 0.9 GiB for 256; output merged in the queues can take up to twice what it counts. Above their floors, a channel doubles its window, up to 1 MiB, by borrowing from an input pool of 64 MiB each time the guest has consumed a whole window of its input, and gives it back when the channel ends (a window granted cannot be taken back under SSH); a connection whose client reads slowly queues output from an output pool of 64 MiB. A connection within its floors waits only for its own client; one above them waits until the pool has room or its own client takes output, and only its own guest is held up. A guest that takes no input for 60 seconds while its connection's input queue is full ends the connection. While the connection waits for an answer from its guest (to open a channel), it reads its guest without waiting for room, so the answer is never stuck behind output. It still takes room from its floor or the pool when they have it; output it reads without room is at most its channels' output credit, 256 KiB each, and 1,024 pieces per channel (a channel with more is ended): about 10 MiB for 32 channels. With the pools and merged output, every one of 256 connections driven to its bounds comes to about 1.1 GiB, over the cap, and the service then restarts as described below.
+
+Outside these bounds, the kernel holds data that the SSH windows do not count. A client that has not logged in may send 256 KiB, a few dozen times what key exchange and a login with an agent full of keys take; past that the connection is closed and logged with its address (`event="pre_login_bytes_exceeded"`). That keeps the kernel from growing a large receive buffer for it. Measured on bm-a over a link with 50 ms round trips, with clients that send SSH ignore messages as fast as they can and never log in, connecting again whenever they are closed, for 30 seconds:
+
+| Clients that never log in | Socket memory at most | `ortam-ssh` memory at most | Largest receive queue |
+| --- | --- | --- | --- |
+| 64 connections from 1 address, before the limit | 392 MB | 402 MB | 6.1 MB |
+| 1 connection | 0 | 2.5 MB | 0 |
+| 64 connections from 1 address | 0.3 MB | 17 MB | 0.26 MB |
+| 256 connections from 4 addresses, under `MemoryMax=1G` (two runs) | 3.5 and 7.4 MB | 50 and 57 MB | 0.26 MB |
+
+The service stayed up through each run with the limit, with no memory event. A client that has logged in to a running Sandbox with a key on its access list can still make the kernel hold more: its receive buffer (up to 6 MiB) by sending faster than `ortam-ssh` reads, its send buffers (up to 4 MiB) by withholding its reads and TCP acknowledgements, and, by opening a channel while its others hold output, its channels' whole output credit (about 10 MiB, twice that in memory if merged). With 64 connections, the most one source address may have, such a client can bring `ortam-ssh` near or over its cap: the kernel then ends the service, systemd starts it again in about 2 seconds, and that server's SSH sessions drop. The Sandboxes and the server are not affected. Clients with 4 addresses can, without logging in, keep everyone out by holding all 256 connection slots for 30 seconds at a time. `ortam-ssh` logs every login with the Sandbox, the key's fingerprint and the client's address (`event="ssh_login"`); taking that key off the Sandbox's access list ends its sessions and keeps it out.
+
+Measured on a lab server with the service's code in a test server (`crates/ssh/tests/memory_pressure.rs`), over loopback:
+
+- 200 clients that stop reading their TCP sockets, and 40 that download 256 MiB each: peak 190 MB, of which socket buffers 58 MB; every download complete. Without the bound on unsent output the socket buffers reached 760 MB, and under a 300 MB cap the kernel ended the service.
+- 200 connections with 8 channels each whose guests stop reading input after 2 MiB: peak 151 MB, of which socket buffers 61 MB.
+- Speed over a link with a 50 ms round trip is the same as without these bounds: one download 9.1 MiB/s, one upload 9.3 MiB/s, 8 uploads on one connection 51.1 MiB/s together (8.9, 9.4 and 51.7 without them). A channel that grew keeps its window until it closes, also while idle; while 64 MiB of input window is lent out, a new channel's uploads stay at their 32 KiB window until others close. A few keystrokes never grow a window.
+
+#### Logins while others offer keys
+
+A key a client offers is checked with Control on the node's 3 login turns, one check at a time per connection, so clients that never log in can keep checks queued in front of honest logins. Measured on bm-a with Control and PostgreSQL as installed (exp14's gate 14A, `df8a716e`): 240 connections from 4 addresses offered refused keys without pause, about 2,070 checks a second, 32 per connection before it was disconnected, reconnecting at once. Five OpenSSH logins of each kind, seconds:
+
+| Login | Quiet | Under those offers |
+| --- | --- | --- |
+| One key | 0.07 to 0.13 | 0.35 to 0.36 |
+| An agent with 29 refused keys before the granted one | 0.18 | 3.65 to 3.69 |
+
+Control answered `ssh/verify` in 3.1 ms (median of 100, a new mutual-TLS connection each, as the node asks) when quiet and 3.7 ms under the offers. The 240 connections left 16 of the 256 slots for the honest logins; clients that hold all 256 keep everyone out regardless, as above.
+
 ## Idle auto-stop
 
 What idle means, and what a Sandbox's owner sets, is in the [contract](../contract.md#idle-auto-stop). An idle Stop saves the Sandbox like any Stop and leaves its disk on the server as a warm cache.

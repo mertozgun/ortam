@@ -11,6 +11,7 @@ use rcgen::{
 use sha2::{Digest, Sha256};
 use std::time::Duration;
 use time::OffsetDateTime;
+use x509_parser::certification_request::X509CertificationRequest;
 use x509_parser::prelude::{FromDer as _, GeneralName, X509Certificate};
 use zeroize::Zeroizing;
 
@@ -42,11 +43,20 @@ pub fn key_sha256(spki_der: &[u8]) -> [u8; 32] {
 
 /// The public key (`SubjectPublicKeyInfo`) of a certificate request, once its signature has
 /// proven the sender holds the private key. Nothing else in a request is ever used: the name
-/// and every extension of a certificate are chosen by Control.
+/// and every extension of a certificate are chosen by Control. Only an ECDSA P-256 key is
+/// taken, and any other is refused before the signature is checked.
 pub fn csr_public_key(csr_pem: &str) -> Result<Vec<u8>> {
-    let csr = CertificateSigningRequestParams::from_pem(csr_pem)
-        .context("the certificate request is malformed or its signature is wrong")?;
-    Ok(csr.public_key.subject_public_key_info())
+    let malformed = "the certificate request is malformed";
+    let (_, pem) = x509_parser::pem::parse_x509_pem(csr_pem.as_bytes()).context(malformed)?;
+    let (_, request) = X509CertificationRequest::from_der(&pem.contents).context(malformed)?;
+    let key = SubjectPublicKeyInfo::from_der(request.certification_request_info.subject_pki.raw).context(malformed)?;
+    if key.algorithm() != &PKCS_ECDSA_P256_SHA256 {
+        bail!("the certificate request is not for an ECDSA P-256 key");
+    }
+    // The signature of the very bytes the key was read from.
+    let der = rustls::pki_types::CertificateSigningRequestDer::from(pem.contents.as_slice());
+    CertificateSigningRequestParams::from_der(&der).context("the certificate request is malformed or its signature is wrong")?;
+    Ok(key.subject_public_key_info())
 }
 
 /// A certificate Control just issued.
@@ -337,11 +347,23 @@ mod tests {
         assert!(csr_public_key(&csr).is_ok());
         assert!(csr_public_key(&forged).is_err());
         assert!(csr_public_key("not a request").is_err());
+        // The signature checked is the one of the request the key is read from: a well-signed
+        // request that only a lenient reader finds does not vouch for a forged one after it.
+        let lenient_only = format!("x{}", csr_pem(&generate_key().unwrap()).unwrap());
+        assert!(csr_public_key(&format!("{lenient_only}{forged}")).is_err());
 
-        // Only P-256 keys are certified.
+        // Only P-256 keys are certified. A request for another key is refused before its
+        // signature is checked: a wrong signature does not change the answer.
         let p384 = KeyPair::generate_for(&rcgen::PKCS_ECDSA_P384_SHA384).unwrap();
-        let spki = csr_public_key(&csr_pem(&p384).unwrap()).unwrap();
-        assert!(ca.issue("n1.node.ortam.internal", &spki, DAY).is_err());
+        assert!(ca.issue("n1.node.ortam.internal", &p384.subject_public_key_info(), DAY).is_err());
+        let csr = csr_pem(&p384).unwrap();
+        let body: String = csr.lines().filter(|l| !l.starts_with("-----")).collect();
+        let mut der = base64::engine::general_purpose::STANDARD.decode(body).unwrap();
+        *der.last_mut().unwrap() ^= 1;
+        for request in [csr, pem("CERTIFICATE REQUEST", &der)] {
+            let refusal = format!("{:#}", csr_public_key(&request).unwrap_err());
+            assert_eq!(refusal, "the certificate request is not for an ECDSA P-256 key");
+        }
     }
 
     #[test]

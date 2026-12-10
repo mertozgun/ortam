@@ -2,11 +2,15 @@
 # Sets up Ortam on this server from a release directory (deploy/build-release.sh makes one).
 # Run as root on Ubuntu 24.04 x86-64. The steps: docs/operations/install.md.
 #
-#   setup.sh control --address <name or IP> --s3-endpoint https://<host> --s3-region <region>
+#   setup.sh control --address <name or IPv4 address> --s3-endpoint https://<host> --s3-region <region>
 #                    --s3-bucket <bucket> --backup-bucket <bucket> --s3-credentials-file <file>
 #                    [--build-images | --artifacts-url <URL>]
-#   setup.sh node --control <Control's name or IP> --token-file <file>
+#   setup.sh node --control <Control's IPv4 address> --token-file <file>
 #   setup.sh upgrade
+#
+# --address is what users reach the API at. Give --control as an IPv4 address: each server keeps
+# its Sandboxes away from Control's internal port at that address, which is certain only for an
+# IPv4 address (docs/operations/expose-control.md).
 #
 # Control's base image and kernel are downloaded from where deploy/artifacts/url says and
 # checked against the hashes in deploy/artifacts/. --artifacts-url downloads them from another
@@ -60,7 +64,7 @@ NODE_UNITS=(ortam-resume@.service ortam-node.service ortam-ssh.service ortam-vm.
 IMAGE_BUILD_PACKAGES=(build-essential pkg-config debootstrap zstd python3 kmod)
 
 usage() {
-    sed -n '2,22s/^# \{0,1\}//p' "$0"
+    sed -n '2,26s/^# \{0,1\}//p' "$0"
     exit 2
 }
 die() { echo "setup: $*" >&2; exit 1; }
@@ -119,13 +123,14 @@ print_installed() { echo "$2"; }
 
 # Removes what a run that was killed (where its cleanup cannot run) left: the temporaries of the
 # files setup writes, and nothing else; in the two directories that hold setup's images alone,
-# any of its temporaries. Called once the lock is held, so no other run is making any.
+# any of its temporaries, and of the udev rule of any group (the group is not known yet). Called
+# once the lock is held, so no other run is making any.
 remove_stale_temps() {
     local target
     while IFS= read -r target; do
         remove_left "$target".$TEMP_MARK.??????
     done < <(temp_targets)
-    remove_left "$IMAGE_OUT"/*.$TEMP_MARK.?????? "$PINNED"/*.$TEMP_MARK.??????
+    remove_left "$IMAGE_OUT"/*.$TEMP_MARK.?????? "$PINNED"/*.$TEMP_MARK.?????? "$UDEV_RULES_DIR"/59-ortam-*.rules.$TEMP_MARK.??????
 }
 remove_left() {
     local left
@@ -737,7 +742,7 @@ node_settings() {
         echo "   as recorded in $NODE_ENV"
         return 0
     fi
-    [ -n "$CONTROL_ADDRESS" ] || die "the first run needs --control <Control's name or IP> and --token-file <file>"
+    [ -n "$CONTROL_ADDRESS" ] || die "the first run needs --control <Control's IPv4 address> and --token-file <file>"
     valid_address "$CONTROL_ADDRESS" || die "--control $CONTROL_ADDRESS is not a host name or an IPv4 address"
     [ -f "$IDENTITY_DIR/identity.pem" ] || [ -n "$TOKEN_FILE" ] || die "the first run needs --token-file <file> from ortam-control node-token"
 }
@@ -1091,6 +1096,15 @@ node_services_up() {
     systemctl start ortam-ssh.service
 }
 
+# The udev rule of the node's group as this release's host-prepare.sh writes it, which the node
+# checks. Not in a pipe, so that put's temporary file is in this shell's CLEANUP.
+upgrade_udev_rule() {
+    local rule
+    rule=$(udev_rule "$VG")
+    put "$(udev_rule_file)" 644 <<<"$rule"
+    udev_rule_apply
+}
+
 upgrade_main() {
     [ $# = 0 ] || usage
     preflight
@@ -1131,9 +1145,11 @@ upgrade_main() {
     fi
     if [ "$node" = 1 ]; then
         step "host"
-        host_checks "$NODE_TAP_BASE" "$((NODE_TAP_BASE + VM_SLOTS_PER_NODE - 1))"
+        OLD_UDEV_RULE_WARNS=1 host_checks "$NODE_TAP_BASE" "$((NODE_TAP_BASE + VM_SLOTS_PER_NODE - 1))"
         [ "$FAILED" = 0 ] ||
             die "this server does not meet what this release needs: do what the failed checks say (sudo deploy/host-prepare.sh, with the --vg and --vm-slots it was prepared with), then upgrade again"
+        # The last refusal has passed.
+        upgrade_udev_rule
     fi
     # The files of a part this machine does not run are put in place with nothing to stop.
     if [ "$control" = 1 ]; then

@@ -15,6 +15,8 @@ $ python3 vendor/russh/verify.py
 $ python3 .github/scripts/check-links.py
 $ python3 -m unittest discover -s images
 $ python3 -m unittest discover -s deploy
+$ python3 -m unittest discover -s qualification
+$ python3 -m unittest discover -s spike -p 'test_*.py'
 $ python3 -m unittest discover -s .github/publish
 $ .github/publish/export.sh --check
 ```
@@ -27,7 +29,7 @@ CI runs these commands on Linux with stable Rust ([`.github/workflows/ci.yml`](.
 
 - `cargo clippy` with Rust 1.89. Warnings fail it, except in `ortam-control`, `ortam-node`, `ortam-storage` and `ortam-guest`, which still have some.
 - `shellcheck` on the shell scripts.
-- `cargo audit`. An advisory that cannot be fixed is listed in [`.github/audit-ignore`](.github/audit-ignore) with its reason.
+- `cargo audit`, also every day on `main` ([`.github/workflows/audit.yml`](.github/workflows/audit.yml)). GitHub turns a scheduled workflow off in a public repository after 60 days without activity; `gh workflow enable audit.yml` turns it on again. An advisory that cannot be fixed is listed in [`.github/audit-ignore`](.github/audit-ignore) with its reason.
 - The static `ortam-guest`: `cargo test -p ortam-guest --target x86_64-unknown-linux-musl`.
 - One test of `ortam-storage` that needs a loop device, as root.
 - The check that `crates/capture/bpf/mark.bpf.o` is what its source compiles to.
@@ -50,11 +52,11 @@ A change is reviewed in two passes: one reviewer who has not seen earlier findin
 
 - No secret goes into a command-line option, an environment variable, a log line or a receipt.
 - No address of a real server, name of a lab machine, test bucket or hosting account, e-mail address, private repository name or home directory path goes into the tree. `.github/publish/export.sh --check` checks the committed tree as it would be published, with `.github/scripts/check-private-details.py`. In documentation, write `ortam.example.com`, `<server address>` or `node-1`.
-- Do not edit a migration after it is released. `migrations/RELEASED` will list released files once there is a release, and CI refuses changes to them. Until then the schema is the one file `migrations/0001_init.sql`.
+- Do not edit a migration after it is released. `migrations/RELEASED` lists the released files, and CI refuses changes to them. A change to the schema is a new file in `migrations/`.
 - Do not change an upstream file under `vendor/russh` without a patch file. `verify.py` compares the directory with the upstream archive plus the patches listed in `PROVENANCE.json`.
 - Do not move or rename files in `docs/evidence/`. Add new receipts; keep old ones.
 - Write each fact in one place and link to it from the others.
-- Nothing is released yet, so there is nothing to stay compatible with. Do not add code that keeps an old behaviour working, and do not describe older behaviour in the documentation. The one exception is how upgrades work: Control serves its protocol and the one before.
+- v0.1.0 is released, and upgrades go forward ([upgrade](docs/operations/upgrade.md)): a release upgrades an install of the one before it, and Control serves its protocol and the one before. A change keeps that upgrade working: what a release stored, such as the database, is carried forward by the next one. Beyond that, do not add code that keeps an old behaviour working, and do not describe older behaviour in the documentation.
 
 ## Commit messages
 

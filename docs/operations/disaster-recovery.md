@@ -5,7 +5,8 @@ Control keeps all its state in PostgreSQL ([ADR 0012](../decisions/0012-postgres
 1. the Master Key;
 2. the backup passphrase;
 3. the endpoint and region, the names of the Sandboxes' bucket and the backup bucket, and Control's storage keys. New keys for the same bucket work too; then change the [bucket policy](install.md#the-bucket-policy) to name the new key;
-4. your changes to `/etc/ortam/control.env`, if any: setup writes a new one.
+4. your changes to `/etc/ortam/control.env`, if any: setup writes a new one;
+5. the release Control runs, which a restore sets up again ([step 2](#2-set-up-the-new-machine)): its tarball (`ortam-<commit>-x86_64-linux.tar.gz`), or its commit, to build it again ([install](install.md#1-build-a-release-once)). After an [upgrade](upgrade.md), keep the new release.
 
 Setup shows the first two once and asks you to paste them back ([install](install.md#3-set-up-control)). Without the backup passphrase no backup can be read. Without the Master Key the restored database's keys cannot be unwrapped: nothing saved can be read. Never make a new Master Key for an existing database.
 
@@ -36,7 +37,7 @@ The repository must not be in the Sandboxes' bucket. When that bucket is full, a
 
 ## Restore onto a new Control machine
 
-You need a machine that meets the requirements for Control ([host requirements](host-requirements.md#the-control-machine)), with ports 8443 and 8081 open as in [install](install.md#what-you-need), the release the old Control ran, and the three things above. The restore drill measured a restore of a 1 GiB database at 28 to 36 s, and PostgreSQL writable 4 to 9 s after its start ([`exp16-restore-drill-4f3ae29`](../evidence/exp16-restore-drill-4f3ae29.json)).
+You need a machine that meets the requirements for Control ([host requirements](host-requirements.md#the-control-machine)), with ports 8443 and 8081 open as in [install](install.md#what-you-need), and what you kept outside it (above), the release the old Control ran among them. The restore drill measured a restore of a 1 GiB database at 28 to 36 s, and PostgreSQL writable 4 to 9 s after its start ([`exp16-restore-drill-4f3ae29`](../evidence/exp16-restore-drill-4f3ae29.json)).
 
 ### 1. Stop the old Control
 
@@ -121,7 +122,7 @@ $ sudo -u ortam-control ortam-control mark-restored --confirm-old-control-stoppe
 
 Add `--missing-node <id>` for each real server that is not in the list, such as one added just before the disaster. Such a server must also enroll again, because the restored database does not know its key ([Add a server](add-a-server.md#after-a-database-restore)).
 
-`mark-restored` makes every Sandbox that is not deleted `Lost`, to come back from its last restore point, and every node that is not fenced `unreachable` until it reports in. It refuses to run while an `ortam-control` serves the database.
+`mark-restored` makes every Sandbox that is not deleted `Lost`, to come back from its last restore point, and every node that is not fenced `unreachable` until it reports in. Every node holds the restore barrier until it reports in or is fence-confirmed ([step 10](#10-fence-the-servers-that-are-gone)), a fenced one too. It refuses to run while an `ortam-control` serves the database.
 
 ### 6. Review what changed shortly before the restore point
 
@@ -146,8 +147,8 @@ If you had changed `/etc/ortam/control.env` (item 4 at the top of this page), pu
 
 A node trusts the cluster's certificate authority, which it stored when it enrolled. Control's certificate for the nodes is issued by that authority, and it names Control, not an address. The restored database holds the authority, so the nodes trust the new machine at any address.
 
-- **The same address** (you moved the old name or IP address to the new machine): nothing to do on the servers. Each reconnects by itself.
-- **A new address:** on each server, edit `/etc/ortam/node.env`. In `ORTAM_NODE_ARGS`, change `--control-url https://<old address>:8081` to `--control-url https://<new address>:8081`. Then run `sudo systemctl restart ortam-node`.
+- **The same address** in `--control-url` (you moved it to the new machine: the IPv4 address [install](install.md#4-add-each-server) gives, or the name, if the servers were given one): nothing to do on the servers. Each reconnects by itself.
+- **A new address** (also when the servers were given the old IPv4 address and only the name moved): on each server, edit `/etc/ortam/node.env`. In `ORTAM_NODE_ARGS`, change `--control-url https://<old address>:8081` to `--control-url https://<new address>:8081`. Then run `sudo systemctl restart ortam-node`.
 
 Control calls each node on its port 9101, which the firewall opens only to the Control machine's IP address ([networking](networking.md#ports-to-open)). If the new machine has another IP address than the old one, also when you moved the name to it, allow the new address on port 9101 on every server and remove the old one. Without that the nodes report in, but every Start and every promotion fails.
 
@@ -179,13 +180,13 @@ $ ssh <new control> sudo rm /etc/ortam/control/recovery.key
 
 ### 10. Fence the servers that are gone
 
-No Sandbox can start until every server in the restored database has reported in or has been fence-confirmed. A server that was lost with the old Control (the Control machine's own node in layouts 1 and 2), or in the same disaster, never reports, and neither does a server you revoked. Make sure each such server is off, then confirm it:
+No Sandbox can start until every server in the restored database has reported in or has been fence-confirmed. That includes a server the restored database has as fenced, also one you fenced long before the backup and never brought back: it may have enrolled again after the backup and run Sandboxes, under a key the restored database does not know. A fenced server that is still off is fence-confirmed again; one that is on reports in. A server that was lost with the old Control (the Control machine's own node in layouts 1 and 2), or in the same disaster, never reports, and neither does a server you revoked or one that enrolled again after the backup. A server that enrolled again after the backup is not off: it still runs, and Control refuses its requests because the restored database does not know its key (cluster status lists it in `refused_nodes`, with `not_the_enrolled_key`). Enroll it again with a new join token rather than fence-confirming it, the way a server missing from the database comes back ([Add a server](add-a-server.md#after-a-database-restore)). It then reports its disks quarantined and clears the barrier. Make sure each other such server is off, then confirm it:
 
 ```console
 $ ortam fence-confirm node-1
 ```
 
-Its Sandboxes can then start on other servers from their last restore point.
+Its Sandboxes can then start on other servers from their last restore point. `fence-confirm` refuses a server that still reports (`node_online`): one that is online, one that sent a heartbeat within `--node-timeout-secs` (60 seconds by default), or one whose requests Control refused within that time. Add `--force` only when you know it runs nothing. Right after Control starts it has heard from no server yet, so for `--node-timeout-secs` it refuses every `fence-confirm` that way and says how long to wait: wait, or add `--force` for a server you made sure is off. Control knows only of the requests it refused since it started, not of one refused at the TLS handshake (an expired certificate) or of a heartbeat that failed otherwise.
 
 ### 11. Promote or discard the quarantined disks
 
@@ -197,7 +198,7 @@ $ ortam quarantine promote <id>      # this copy becomes the Sandbox's restore p
 $ ortam quarantine discard <id>      # frees the disk's space
 ```
 
-Promote the copies you want before you start their Sandboxes, and discard the rest. A disk whose Sandbox is not in the restored database (one created after the backup) cannot be promoted: the promote answers `404`. A promotion keeps the disk on its server, listed as `promoted`, and its room stays taken: discard it too once it is promoted. A promoted Sandbox is `Stopped` and starts as usual. Every other Sandbox stays `Lost` after the restore, so its Start needs `ortam start --recover`, which starts it from its last restore point, or empty if it was never saved ([contract](../contract.md#a-lost-sandbox-is-rolled-back-only-when-asked)). Then start the Sandboxes as users need them. A server that lost its disks, or a new one, needs no image copied to it: it downloads each [base image](platform-artifacts.md) from the bucket before the first Sandbox starts there.
+Promote the copies you want before you start their Sandboxes, and discard the rest. A disk whose Sandbox is not in the restored database (one created after the backup) cannot be promoted: the promote answers `404`. Promote a disk before its Sandbox saves again: once the Sandbox has saved or been promoted after the run the disk is from, the promote is refused (`newer_restore_point_exists`), because it would replace that newer restore point and garbage collection would delete it. So is the promote of a disk whose server no longer knows which run it is from, when the Sandbox has a restore point of its own (not only the one of the Snapshot it was created from). If the database's clock went backwards across the restore, an older restore point can also be taken for a newer one. `--force` promotes the disk anyway. A promotion keeps the disk on its server, listed as `promoted`, and its room stays taken: discard it too once it is promoted. A promoted Sandbox is `Stopped` and starts as usual. Every other Sandbox stays `Lost` after the restore, so its Start needs `ortam start --recover`, which starts it from its last restore point, or empty if it was never saved ([contract](../contract.md#a-lost-sandbox-is-rolled-back-only-when-asked)). Then start the Sandboxes as users need them. A server that lost its disks, or a new one, needs no image copied to it: it downloads each [base image](platform-artifacts.md) from the bucket before the first Sandbox starts there.
 
 To run Sandboxes on the new Control machine too, prepare it and add it as a server under a node id of its own ([install](install.md#2-prepare-each-server-that-runs-sandboxes), steps 2 and 4).
 

@@ -244,12 +244,16 @@ impl NodeIdentity {
 /// Every request is its own connection, and Control gives one source address a limited
 /// number of them. The client therefore never has more than
 /// [`NODE_MAX_INTERNAL_REQUESTS`] open: further requests wait their turn here, and are never
-/// refused there. The turns are in four groups that never wait
+/// refused there. The turns are in five groups that never wait
 /// for each other:
 /// - one for the heartbeat loop, so no amount of other work can delay a heartbeat;
-/// - [`SSH_RELAY_TURNS`] for the logins `ortam-ssh` asks Control about. A login can make
-///   Control start a Sandbox on this very node and wait for it, for as long as a Start may
-///   take;
+/// - [`SSH_LOGIN_TURNS`] for the logins `ortam-ssh` asks Control about that go to a Sandbox
+///   running here, which Control answers at once. They never wait behind a Start;
+/// - [`SSH_START_TURNS`] for logins to a Sandbox that does not run here. Such a login can
+///   make Control start the Sandbox on this very node and wait for it, for as long as a
+///   Start may take. Nobody waits for these turns: a login that finds none free is refused
+///   at once and may try again, so the slow Starts of one user hold up no other user's
+///   logins;
 /// - [`SSH_CHECK_TURNS`] for `ortam-ssh`'s checks of open sessions, which are short and
 ///   many: they wait neither behind logins that wait for a Start, nor can `ortam-ssh` take
 ///   the node's own turns with them;
@@ -262,14 +266,22 @@ pub struct ControlClient {
     http: reqwest::Client,
     requests: Arc<Semaphore>,
     heartbeat: Arc<Semaphore>,
-    ssh_relay: Arc<Semaphore>,
+    ssh_logins: Arc<Semaphore>,
+    ssh_starts: Arc<Semaphore>,
     ssh_checks: Arc<Semaphore>,
     /// How long a request waits for its turn before it fails.
     turn_wait: Duration,
+    /// Whether a request waits for its turn at all, or fails at once when none is free.
+    waits_for_turn: bool,
 }
 
-/// How many of the node's turns SSH logins have.
-const SSH_RELAY_TURNS: usize = 5;
+/// How many of the node's turns logins to a Sandbox that runs here have.
+const SSH_LOGIN_TURNS: usize = 3;
+/// How many logins to a Sandbox that does not run here may wait at once for the Start they
+/// may cause.
+pub const SSH_START_TURNS: usize = 2;
+/// Why a login is refused when all of [`SSH_START_TURNS`] are taken.
+pub const SSH_STARTS_BUSY: &str = "this server is busy starting Sandboxes for other logins; connect again in a moment";
 /// How many the checks of open SSH sessions have.
 const SSH_CHECK_TURNS: usize = 2;
 
@@ -278,7 +290,21 @@ pub struct ControlRequest {
     request: reqwest::RequestBuilder,
     turn: Arc<Semaphore>,
     turn_wait: Duration,
+    waits_for_turn: bool,
 }
+
+/// A request that was not sent because no turn was free, from a client that does not wait
+/// for one ([`ControlClient::for_ssh_starts`]).
+#[derive(Debug)]
+pub struct NoTurnFree;
+
+impl std::fmt::Display for NoTurnFree {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("no turn is free for this request")
+    }
+}
+
+impl std::error::Error for NoTurnFree {}
 
 /// Control's whole answer, read like a `reqwest::Response`. The connection is closed and the
 /// turn given back by the time the caller has it.
@@ -311,11 +337,15 @@ impl ControlClient {
         Self {
             base,
             http,
-            requests: Arc::new(Semaphore::new(NODE_MAX_INTERNAL_REQUESTS - 1 - SSH_RELAY_TURNS - SSH_CHECK_TURNS)),
+            requests: Arc::new(Semaphore::new(
+                NODE_MAX_INTERNAL_REQUESTS - 1 - SSH_LOGIN_TURNS - SSH_START_TURNS - SSH_CHECK_TURNS,
+            )),
             heartbeat: Arc::new(Semaphore::new(1)),
-            ssh_relay: Arc::new(Semaphore::new(SSH_RELAY_TURNS)),
+            ssh_logins: Arc::new(Semaphore::new(SSH_LOGIN_TURNS)),
+            ssh_starts: Arc::new(Semaphore::new(SSH_START_TURNS)),
             ssh_checks: Arc::new(Semaphore::new(SSH_CHECK_TURNS)),
             turn_wait: CONTROL_TIMEOUT,
+            waits_for_turn: true,
         }
     }
 
@@ -324,6 +354,7 @@ impl ControlClient {
             request: self.http.post(format!("{}{path}", self.base)),
             turn: self.requests.clone(),
             turn_wait: self.turn_wait,
+            waits_for_turn: self.waits_for_turn,
         }
     }
 
@@ -336,10 +367,22 @@ impl ControlClient {
         }
     }
 
-    /// The client for the logins `ortam-ssh` asks about, with the turns kept for them.
-    pub fn for_ssh_relay(&self) -> Self {
+    /// The client for the logins `ortam-ssh` asks about that go to a Sandbox running here,
+    /// with the turns kept for them.
+    pub fn for_ssh_logins(&self) -> Self {
         Self {
-            requests: self.ssh_relay.clone(),
+            requests: self.ssh_logins.clone(),
+            ..self.clone()
+        }
+    }
+
+    /// The client for the logins to a Sandbox that does not run here, which may wait for its
+    /// Start. Its requests never wait for a turn: with none free, `send` fails at once with
+    /// [`NoTurnFree`].
+    pub fn for_ssh_starts(&self) -> Self {
+        Self {
+            requests: self.ssh_starts.clone(),
+            waits_for_turn: false,
             ..self.clone()
         }
     }
@@ -374,9 +417,14 @@ impl ControlRequest {
     /// Sends the request once it has a turn. Waiting for the turn has the same limit as the
     /// request itself, so a caller hears within twice that when Control does not answer.
     pub async fn send(self) -> Result<ControlResponse> {
-        let turn = tokio::time::timeout(self.turn_wait, self.turn.acquire()).await;
-        let Ok(_turn) = turn else {
-            bail!("Control is slow: no turn for this request within {} s", self.turn_wait.as_secs());
+        let _turn = if self.waits_for_turn {
+            let turn = tokio::time::timeout(self.turn_wait, self.turn.acquire()).await;
+            let Ok(turn) = turn else {
+                bail!("Control is slow: no turn for this request within {} s", self.turn_wait.as_secs());
+            };
+            turn?
+        } else {
+            self.turn.try_acquire().map_err(|_| NoTurnFree)?
         };
         let response = self.request.send().await?;
         Ok(ControlResponse {
@@ -662,31 +710,40 @@ mod tests {
         let send_held = |control: ControlClient| {
             tokio::spawn(async move { control.post("/held").send().await.map(|r| r.status().as_u16()) })
         };
-        // SSH logins take all the turns kept for them (a login can wait for Control to start a
-        // Sandbox on this node). What that Start asks Control still goes through.
-        let logins: Vec<_> = (0..30).map(|_| send_held(control.for_ssh_relay())).collect();
-        held_open(SSH_RELAY_TURNS).await;
+        // SSH logins to running Sandboxes take all the turns kept for them, and logins that
+        // wait for Control to start a Sandbox on this node take theirs. What that Start asks
+        // Control still goes through.
+        let logins: Vec<_> = (0..30).map(|_| send_held(control.for_ssh_logins())).collect();
+        held_open(SSH_LOGIN_TURNS).await;
+        let starts: Vec<_> = (0..SSH_START_TURNS).map(|_| send_held(control.for_ssh_starts())).collect();
+        held_open(SSH_LOGIN_TURNS + SSH_START_TURNS).await;
         assert_eq!(quick(control.clone()).await, 200);
+
+        // A login that may wait for a Start never waits for a turn: with none free it is
+        // refused at once, and is not sent.
+        let sent = control.for_ssh_starts().post("/held").timeout(Duration::from_secs(300)).send();
+        let refused = tokio::time::timeout(Duration::from_secs(1), sent).await.expect("refused at once").err().expect("no turn was free");
+        assert!(refused.is::<NoTurnFree>(), "{refused:#}");
 
         // A request that gets no turn gives up after the wait it is allowed, with an error
         // that says why; it is not sent late.
-        let mut impatient = control.for_ssh_relay();
+        let mut impatient = control.for_ssh_logins();
         impatient.turn_wait = Duration::from_millis(300);
         let waited = std::time::Instant::now();
         let error = impatient.post("/held").send().await.err().expect("no turn was free").to_string();
         assert!(error.contains("no turn for this request"), "{error}");
         assert!(waited.elapsed() < SOON);
-        assert_eq!(open.load(Ordering::SeqCst), SSH_RELAY_TURNS);
+        assert_eq!(open.load(Ordering::SeqCst), SSH_LOGIN_TURNS + SSH_START_TURNS);
 
-        // A login that may take as long as a Start waits as long for its turn.
-        let patient = control.for_ssh_relay().post("/held").timeout(Duration::from_secs(300));
+        // A request that may take long waits as long for its turn.
+        let patient = control.post("/held").timeout(Duration::from_secs(300));
         assert_eq!(patient.turn_wait, Duration::from_secs(300));
 
         // 201 more requests at once: every SSH session re-checking its key, plus upload links
         // and Execution reports. The node's turns are all taken, and the heartbeat loop still
         // gets its answers.
         let busy: Vec<_> = (0..201)
-            .map(|n| send_held([control.for_ssh_relay(), control.clone(), control.for_ssh_checks()][n % 3].clone()))
+            .map(|n| send_held([control.for_ssh_logins(), control.clone(), control.for_ssh_checks()][n % 3].clone()))
             .collect();
         held_open(NODE_MAX_INTERNAL_REQUESTS - 1).await;
         for _ in 0..3 {
@@ -694,8 +751,8 @@ mod tests {
         }
         assert_eq!(open.load(Ordering::SeqCst), NODE_MAX_INTERNAL_REQUESTS - 1);
         // Every one of them is answered in the end: none was refused for the node's own load.
-        release.add_permits(231);
-        for request in logins.into_iter().chain(busy) {
+        release.add_permits(30 + SSH_START_TURNS + 201);
+        for request in logins.into_iter().chain(starts).chain(busy) {
             let answered = tokio::time::timeout(SOON, request).await.expect("an answer");
             assert_eq!(answered.unwrap().unwrap(), 200, "a node was refused for its own load");
         }

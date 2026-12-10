@@ -182,10 +182,11 @@ impl Group {
     /// With `awake`, this process serves the table, and nothing resumes a disk that stays held.
     fn new(awake: bool) -> Self {
         let removed = Removed::default();
-        // As `12-ortam.rules`: udev's `blkid` would wait on a suspended disk and hold it open. Only this run's volumes.
+        // As deploy/host-prepare.sh's `59-ortam-<group>.rules`: udev's `blkid` would wait on a suspended disk and hold it
+        // open. Only this run's volumes. 56-lvm.rules names their group.
         removed.rules(
-            format!("/run/udev/rules.d/12-{VG}.rules"),
-            &format!("SUBSYSTEM==\"block\", ENV{{DM_NAME}}==\"{VG}-*\", ENV{{DM_NAME}}!=\"{VG}--*\", ENV{{DM_UDEV_DISABLE_DISK_RULES_FLAG}}=\"1\", ENV{{DM_UDEV_DISABLE_OTHER_RULES_FLAG}}=\"1\", OPTIONS:=\"nowatch\"\n"),
+            format!("/run/udev/rules.d/59-{VG}.rules"),
+            &format!("SUBSYSTEM==\"block\", ACTION!=\"remove\", ENV{{DM_VG_NAME}}==\"{VG}\", ENV{{DM_UDEV_DISABLE_DISK_RULES_FLAG}}=\"1\", ENV{{DM_UDEV_DISABLE_OTHER_RULES_FLAG}}=\"1\", OPTIONS:=\"nowatch\"\n"),
         );
         let dir = sh(&format!("mktemp -d ${{CAPTURE_DIR:-/var/tmp}}/{VG}.XXXXXX"));
         removed.made(Made::Dir(dir.clone()));
@@ -943,8 +944,8 @@ fn a_node_that_dies_stops_or_wedges_holds_a_disk_for_less_than_two_seconds() {
     let group = Group::new(false);
     let (path, slow) = (group.volume("sbx_a", &[(0, 8)]), group.volume("slow", &[(1, 2)]));
     let (vg, dir, pvs) = (run(), group.dir.clone(), group.pvs.clone());
-    // Nothing of udev reads the slow device: each read waits 4 s.
-    group.removed.rules(format!("/run/udev/rules.d/11-{DELAY}.rules"), &format!("SUBSYSTEM==\"block\", ENV{{DM_NAME}}==\"{DELAY}\", ENV{{DM_UDEV_DISABLE_DISK_RULES_FLAG}}=\"1\", ENV{{DM_UDEV_DISABLE_OTHER_RULES_FLAG}}=\"1\", ENV{{UDEV_DISABLE_PERSISTENT_STORAGE_BLKID_FLAG}}=\"1\", OPTIONS:=\"nowatch\"\n"));
+    // Nothing of udev reads the slow device: each read waits 4 s. 55-dm.rules names it (DM_NAME).
+    group.removed.rules(format!("/run/udev/rules.d/59-{DELAY}.rules"), &format!("SUBSYSTEM==\"block\", ENV{{DM_NAME}}==\"{DELAY}\", ENV{{DM_UDEV_DISABLE_DISK_RULES_FLAG}}=\"1\", ENV{{DM_UDEV_DISABLE_OTHER_RULES_FLAG}}=\"1\", ENV{{UDEV_DISABLE_PERSISTENT_STORAGE_BLKID_FLAG}}=\"1\", OPTIONS:=\"nowatch\"\n"));
     // Its first and last MiB answer at once, for whatever probes them; the rest after 4 s. Its node is made here, not
     // by udev.
     let sectors: u64 = sh(&format!("blockdev --getsz {}", slow.display())).parse().unwrap();

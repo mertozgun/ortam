@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares an Ubuntu 24.04 server to run ortam-bm. Safe to run again: every step first looks at
+# Prepares an Ubuntu 24.04 server to run Ortam. Safe to run again: every step first looks at
 # what is there and changes only what is missing. What each requirement is for, and how to check
 # it by hand: docs/operations/host-requirements.md.
 set -euo pipefail
@@ -39,7 +39,7 @@ usage: $0 [--pool-device <device>]... | --pool-file <path> --pool-size <size>] [
        $0 [--lab] [--vm-slots <first>-<last>] ...
        $0 --check [--lab]
 
-Prepares this server to run ortam-bm, then checks the result. Run as root on Ubuntu 24.04 x86-64.
+Prepares this server to run Ortam, then checks the result. Run as root on Ubuntu 24.04 x86-64.
 
 Every server (it will run ortam-node and ortam-ssh):
   packages, kernel modules, KSM off, swap off (now, and at boot: swap.target is masked; undo
@@ -185,14 +185,24 @@ packages() {
     install_packages "${wanted[@]}"
 }
 
-# Writes stdin to the file when its content differs. Returns 1 when nothing changed.
+# Writes stdin to the file when its content differs. Returns 1 when nothing changed. The new
+# content goes to a temporary file next to it, flushed to disk, and is renamed over it: a reader,
+# a run that is killed, or a power cut sees the old file or the new one, never part of one. A
+# temporary a killed run left is removed first.
 write_file() {
-    local path=$1 mode=$2 new
+    local path=$1 mode=$2 new dir tmp
     new=$(cat) || die "cannot read the content for $path"
     if [ -f "$path" ] && [ "$(cat "$path")" = "$new" ]; then return 1; fi
     # Callers test the return value, which switches `set -e` off in here.
-    install -D -m "$mode" /dev/null "$path" || die "cannot create $path"
-    printf '%s\n' "$new" >"$path" || die "cannot write $path"
+    dir=$(dirname "$path")
+    # An existing directory keeps its mode (install -d would set it to 0755).
+    [ -d "$dir" ] || install -d "$dir" || die "cannot create $dir"
+    rm -f -- "$path".ortam-prepare.??????
+    tmp=$(mktemp "$path.ortam-prepare.XXXXXX") || die "cannot create a file next to $path"
+    if ! { printf '%s\n' "$new" >"$tmp" && chmod "$mode" "$tmp" && sync "$tmp" && mv -f "$tmp" "$path" && sync "$dir"; }; then
+        rm -f -- "$tmp"
+        die "cannot write $path"
+    fi
     changed "wrote $path"
 }
 
@@ -259,9 +269,12 @@ users_and_directories() {
     # nothing as a user the host does not know, so each slot's user is created here.
     getent group kvm >/dev/null || { groupadd --system kvm; changed "created the group kvm"; }
     local slot
-    for ((slot = FIRST_SLOT; slot <= LAST_SLOT; slot++)); do
-        echo "u ortam-vm$slot $((VM_UID_BASE + slot)):kvm \"Ortam Sandbox VM, slot $slot\" - -"
-    done | write_file /etc/sysusers.d/ortam-vm.conf 644 || true
+    # Not in a pipe: write_file's `changed` must reach this shell's CHANGES.
+    write_file /etc/sysusers.d/ortam-vm.conf 644 < <(
+        for ((slot = FIRST_SLOT; slot <= LAST_SLOT; slot++)); do
+            echo "u ortam-vm$slot $((VM_UID_BASE + slot)):kvm \"Ortam Sandbox VM, slot $slot\" - -"
+        done
+    ) || true
     if ! vm_users_exist "$FIRST_SLOT" "$LAST_SLOT"; then
         systemd-sysusers /etc/sysusers.d/ortam-vm.conf
         changed "created the users ortam-vm$FIRST_SLOT to ortam-vm$LAST_SLOT"
@@ -434,9 +447,11 @@ volume_group() {
 
 udev_rules() {
     step "udev rule for $VG"
-    if udev_rule "$VG" | write_file "$(udev_rule_file)" 644; then
-        udevadm control --reload
-    fi
+    local rule
+    rule=$(udev_rule "$VG")
+    # Not in a pipe: write_file's `changed` must reach this shell's CHANGES.
+    write_file "$(udev_rule_file)" 644 <<<"$rule" || true
+    udev_rule_apply
 }
 
 rust_toolchain() {
@@ -652,7 +667,11 @@ pgbackrest --stanza=drill archive-push %p" ]
 
 checks() {
     step "checks"
-    host_checks "$FIRST_SLOT" "$LAST_SLOT"
+    # --check of a server is what an upgrade's step 2 runs (docs/operations/upgrade.md); a lab
+    # host is upgraded by this script.
+    local old_rule_warns=0
+    if [ "$CHECK_ONLY" = 1 ] && [ "$LAB" = 0 ]; then old_rule_warns=1; fi
+    OLD_UDEV_RULE_WARNS=$old_rule_warns host_checks "$FIRST_SLOT" "$LAST_SLOT"
     if [ "$LAB" = 1 ]; then
         local fix="sudo deploy/host-prepare.sh --lab"
         check "lab: PostgreSQL $PG_VERSION answers on port 5432" "$fix" runuser -u postgres -- psql -p 5432 -AtXc 'select 1'
@@ -686,7 +705,11 @@ summary() {
         echo "$FAILED check(s) failed."
         exit 1
     fi
-    echo "Every check passed."
+    if [ "$WARNED" -gt 0 ]; then
+        echo "No check failed; $WARNED warning(s)."
+    else
+        echo "Every check passed."
+    fi
     [ "$CHECK_ONLY" = 0 ] || return 0
     local kernel
     kernel=$(uname -r)

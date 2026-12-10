@@ -1,0 +1,457 @@
+{
+ "experiment": "rust-suites",
+ "git_commit": "9fdb16fcfce34e95a6fd5c41563ce95c093dde04",
+ "host": "bm-a",
+ "started_at": "2026-12-10T09:10:33Z",
+ "ended_at": "2026-12-10T09:20:12Z",
+ "question": "Do the workspace's tests pass at the v0.1.1 candidate, unprivileged and, for the node, SSH and PKI crates, as root?",
+ "setup": "A git archive of the commit extracted into a new directory on bm-a (lab layout), with a new CARGO_TARGET_DIR for each run; the unprivileged run as the user ortamtest, the root run as root, both with memlock unlimited.",
+ "unprivileged": {
+  "command": "cargo test --workspace --locked --no-fail-fast, as ortamtest",
+  "exit_status": 0,
+  "test_binaries": 29,
+  "passed": 936,
+  "failed": 0,
+  "ignored": 22,
+  "failed_tests": [],
+  "runs": [
+   {
+    "target": "unittests src/lib.rs",
+    "binary": "ortam_capture-687716abb775e336",
+    "result": "ok",
+    "passed": 40,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "1146a1e587fb64c2598c109347bd843440fcb07c5620274944f15c8633185cc4"
+   },
+   {
+    "target": "unittests src/bin/ortam-resume.rs",
+    "binary": "ortam_resume-fe4afd75bc64eb67",
+    "result": "ok",
+    "passed": 0,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "a9d8bafcd8859edec4e91a077cd03bd2605ee86a8d0f604ae20e7a59cd71066b"
+   },
+   {
+    "target": "tests/real.rs",
+    "binary": "real-053a9dda93ddb4f6",
+    "result": "ok",
+    "passed": 0,
+    "failed": 0,
+    "ignored": 13,
+    "sha256": "dadb435aee780ab40e9a069073cea486ad017ebd8a09f4ae97bf70edac74147f"
+   },
+   {
+    "target": "unittests src/main.rs",
+    "binary": "ortam-bea7bf8cfe4525b4",
+    "result": "ok",
+    "passed": 41,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "f3a7ee99984f4c468f5a1e2dec70cb4a9ea66ebf7bc251ba1602ca9ea6b63098"
+   },
+   {
+    "target": "tests/offline.rs",
+    "binary": "offline-3f5db977a9ba9dfc",
+    "result": "ok",
+    "passed": 4,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "30861280ccd9da700bc4dc74fcfec971aa946bb58c540ffbceee1f514e524c74"
+   },
+   {
+    "target": "unittests src/lib.rs",
+    "binary": "ortam_control-613a675e596ea9c0",
+    "result": "ok",
+    "passed": 61,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "620284c9eb1a098e6c3e3f6305d47999323201e112e8d7fa0524cc85150f9712"
+   },
+   {
+    "target": "unittests src/main.rs",
+    "binary": "ortam_control-ed30a32a2c7fb81e",
+    "result": "ok",
+    "passed": 0,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "83e58c5466e3b99bfd4eb952081afab6d36bc55bb689445210920230e9b31b58"
+   },
+   {
+    "target": "tests/lifecycle.rs",
+    "binary": "lifecycle-f0a6b25a2c5f13a0",
+    "result": "ok",
+    "passed": 251,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "cf2c6d4b7f04205411b45e1327abfa8843512ed31cac411c53b7cee927d3056b"
+   },
+   {
+    "target": "unittests src/main.rs",
+    "binary": "ortam_guest-cce92999064b353c",
+    "result": "ok",
+    "passed": 37,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "b17f70f8f7b2f42c150dccddefb4ca780b4f6e910311c2439b7eece4c44720bb"
+   },
+   {
+    "target": "unittests src/main.rs",
+    "binary": "ortam_node-a6f0fc5d648088bd",
+    "result": "ok",
+    "passed": 343,
+    "failed": 0,
+    "ignored": 6,
+    "sha256": "5b8b7e62cf523a30d955783045491774d463c3665d681e02e38c15647e062348"
+   },
+   {
+    "target": "unittests src/lib.rs",
+    "binary": "ortam_pki-3bacfeb8f6761450",
+    "result": "ok",
+    "passed": 6,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "666a926411b2e239c11d0b5517cb0f3f8f49cde3f40ee531f97cbbad8a2feff4"
+   },
+   {
+    "target": "tests/serve.rs",
+    "binary": "serve-5a6d7db1eea2c6e8",
+    "result": "ok",
+    "passed": 5,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "8d0b699174e6fe625db57afde2453fff6b83fdce3eec1f0264ca3850ed7cb816"
+   },
+   {
+    "target": "tests/tls.rs",
+    "binary": "tls-5643c74c64fb631f",
+    "result": "ok",
+    "passed": 4,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "a1e196880005f6f820a3650d8cd33f66c160e53ebf7f5725cc858cf33baa34ec"
+   },
+   {
+    "target": "unittests src/lib.rs",
+    "binary": "ortam_proto-5080bf46d1493862",
+    "result": "ok",
+    "passed": 22,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "049dddeadb37787d645370006bb99e38a8162ecabb97ff43d8f07676e810d308"
+   },
+   {
+    "target": "tests/local_socket.rs",
+    "binary": "local_socket-eff936487bbbb258",
+    "result": "ok",
+    "passed": 1,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "396fbff1ca954b278ff2dc226bb6716e6c6ebe663fa6ae97ff3476c616601c77"
+   },
+   {
+    "target": "unittests src/lib.rs",
+    "binary": "ortam_seal-0c5cc7eb9e0661ea",
+    "result": "ok",
+    "passed": 5,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "42d84eae3f0a79f892219971126a898a34868720225cd090bafa90a5180502b2"
+   },
+   {
+    "target": "unittests src/lib.rs",
+    "binary": "ortam_ssh-cc29878ac469a549",
+    "result": "ok",
+    "passed": 16,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "4c47f8a6bf33382482832e480df32fb7b16cd0586643a00e2d9750ea01f949aa"
+   },
+   {
+    "target": "unittests src/main.rs",
+    "binary": "ortam_ssh-cb27902cebd8b704",
+    "result": "ok",
+    "passed": 0,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "6c67fbd2853fcf36c81775fa9a50c0afd46052f64277b7954c2665c94eabb5a6"
+   },
+   {
+    "target": "tests/memory_pressure.rs",
+    "binary": "memory_pressure-b12a493e741c5b03",
+    "result": "ok",
+    "passed": 0,
+    "failed": 0,
+    "ignored": 2,
+    "sha256": "4df9135182465e742eb9a947f3648e61cf30d604e1e980e1b2e6d1b0254def06"
+   },
+   {
+    "target": "tests/openssh_e2e.rs",
+    "binary": "openssh_e2e-94318a39288dde1f",
+    "result": "ok",
+    "passed": 1,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "9899b9ec6467f28e4f82827a93889b1638b4c134316d731b010608484756784d"
+   },
+   {
+    "target": "tests/output_pool.rs",
+    "binary": "output_pool-af8c453dc4ca7799",
+    "result": "ok",
+    "passed": 2,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "0424f2d3bba6b9feb52b155c7500c3f7ddf4e1db0bd60c90255c78ba9cd57541"
+   },
+   {
+    "target": "tests/pre_login.rs",
+    "binary": "pre_login-c43c4ab02ecad88d",
+    "result": "ok",
+    "passed": 1,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "af8d6656a6189af6dbfd0a1199bbec86be1f7d4ad833117f0451b8dc5f5f5854"
+   },
+   {
+    "target": "tests/startup.rs",
+    "binary": "startup-7b689c1233fabd26",
+    "result": "ok",
+    "passed": 2,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "ef208e839a46b8a36cb6cc32e9a73f48f00a3fa815b7fb1b3053bb7c6652714b"
+   },
+   {
+    "target": "tests/window_adjust_flood.rs",
+    "binary": "window_adjust_flood-0821d7ff288b9c7b",
+    "result": "ok",
+    "passed": 2,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "6b56c713372962498d3d4b4b3eeb4d61fb5334589b5324b10de6775429167be3"
+   },
+   {
+    "target": "unittests src/lib.rs",
+    "binary": "ortam_storage-f74726229a1b43b3",
+    "result": "ok",
+    "passed": 84,
+    "failed": 0,
+    "ignored": 1,
+    "sha256": "74c6c3da39f745a8306f9d10d4ac44344fc78abe29c1ad550a1b3043cf708b35"
+   },
+   {
+    "target": "tests/empty_trust_store.rs",
+    "binary": "empty_trust_store-3f9fde33b868016c",
+    "result": "ok",
+    "passed": 1,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "776ecb1d9534eab89c34c6fa855650b3aa5f524af06cdc981c225ca0caae9224"
+   },
+   {
+    "target": "tests/plain_http.rs",
+    "binary": "plain_http-3653e156c7d4af01",
+    "result": "ok",
+    "passed": 1,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "5446cb8e97933db44859aa8aa3740130e428bece21700c6f52bca9c85f553de4"
+   },
+   {
+    "target": "tests/untrusted_ca.rs",
+    "binary": "untrusted_ca-b62c5ee38b18c398",
+    "result": "ok",
+    "passed": 4,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "621cf9872e65e970a3c846e11132f2c8a1d2a1a01bbdb96f189f62d01890ac9d"
+   },
+   {
+    "target": "unittests src/lib.rs",
+    "binary": "ortam_testkit-b5ce6e0820d13772",
+    "result": "ok",
+    "passed": 2,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "7214bdbb611dba15983843db0c2a6d81e74bda19168fa8e635cf32ea5dca151b"
+   }
+  ]
+ },
+ "root": {
+  "command": "cargo test --locked --no-fail-fast -p ortam-node -p ortam-ssh -p ortam-pki, as root",
+  "exit_status": 101,
+  "test_binaries": 12,
+  "passed": 379,
+  "failed": 3,
+  "ignored": 8,
+  "failed_tests": [
+   {
+    "test": "jail::tests::a_run_directory_is_new_private_and_the_users_only_one",
+    "panic": "crates/node/src/jail.rs:590:37: called `Result::unwrap_err()` on an `Ok` value: ()"
+   },
+   {
+    "test": "jail::tests::a_vm_user_owns_its_disk_and_no_other_device",
+    "panic": "crates/node/src/jail.rs:565:81: called `Result::unwrap()` on an `Err` value: give /tmp/.tmpRuceCT/dm-2 to uid 0"
+   },
+   {
+    "test": "real_openssh_cert_multiplex_sftp_forward_revoke_and_outage",
+    "panic": "crates/ssh/tests/openssh_e2e.rs:399:5: sftp put failed: stderr=dest open \"/tmp/.tmpShtnfc/sftp_out.txt\": Permission denied"
+   }
+  ],
+  "runs": [
+   {
+    "target": "unittests src/main.rs",
+    "binary": "ortam_node-6efcae29955b43b5",
+    "result": "FAILED",
+    "passed": 341,
+    "failed": 2,
+    "ignored": 6,
+    "sha256": "69e8a279dfb7cca1ab4bb96f080c93b775bd9c37d577054c0c200584b5555121"
+   },
+   {
+    "target": "unittests src/lib.rs",
+    "binary": "ortam_pki-b1be2bed7660d867",
+    "result": "ok",
+    "passed": 6,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "11b2547a995232383bd6f200a4521f9db36a04089098928bb6a910ce607a5232"
+   },
+   {
+    "target": "tests/serve.rs",
+    "binary": "serve-68db6ef197986202",
+    "result": "ok",
+    "passed": 5,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "e8c52f18bb8303bec7d2aae6621673b8a2170a1db6ad72e2c7526020bf1ea27f"
+   },
+   {
+    "target": "tests/tls.rs",
+    "binary": "tls-9ceb2c9de3f41263",
+    "result": "ok",
+    "passed": 4,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "cca19b7063378591a5b617e1d4791f48fbe42d11a7560ed508b52adcb09176c4"
+   },
+   {
+    "target": "unittests src/lib.rs",
+    "binary": "ortam_ssh-98e56fab698d8f01",
+    "result": "ok",
+    "passed": 16,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "56020b63e32b724454f19434186e1dc14851654969c302b0d990f2e010b0b3b1"
+   },
+   {
+    "target": "unittests src/main.rs",
+    "binary": "ortam_ssh-8343d166c8b94d33",
+    "result": "ok",
+    "passed": 0,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "5b3fb56575aac15b0252569ca91f83fbf41890e99e9a7124e8324c26ef57b788"
+   },
+   {
+    "target": "tests/memory_pressure.rs",
+    "binary": "memory_pressure-d9060357099abc0a",
+    "result": "ok",
+    "passed": 0,
+    "failed": 0,
+    "ignored": 2,
+    "sha256": "102c19a6733ae4ccc35f389b1e7ed9ed72907160205dbce63741f1d033e9a78a"
+   },
+   {
+    "target": "tests/openssh_e2e.rs",
+    "binary": "openssh_e2e-da9ae456b86f7e47",
+    "result": "FAILED",
+    "passed": 0,
+    "failed": 1,
+    "ignored": 0,
+    "sha256": "7cbd860eab8968477bbac5618587649f885ca31936947825616be4058664bd60"
+   },
+   {
+    "target": "tests/output_pool.rs",
+    "binary": "output_pool-63a9ca7c82cd4d1a",
+    "result": "ok",
+    "passed": 2,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "3162da8558e17c8616869578f71ee43d94cf862a09f7a96f494523a635fcdacc"
+   },
+   {
+    "target": "tests/pre_login.rs",
+    "binary": "pre_login-b4f5fcbba6daf815",
+    "result": "ok",
+    "passed": 1,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "8610e45dbd2e9611ef2562eb353fdf124907e1e906b9c1208969ea9ee632538f"
+   },
+   {
+    "target": "tests/startup.rs",
+    "binary": "startup-c081b3ac2c104531",
+    "result": "ok",
+    "passed": 2,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "71c5e317c7b2f34af6c880c7c11ceda7b7f8590b357c61859ed562517dbb9e8a"
+   },
+   {
+    "target": "tests/window_adjust_flood.rs",
+    "binary": "window_adjust_flood-773f0c3e8b454e08",
+    "result": "ok",
+    "passed": 2,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "994f1800e55fb8287ff676bd1990a9d100fa8769a8e1e4b1b3ea53302ad8ebb2"
+   }
+  ]
+ },
+ "root_failures_known": true,
+ "why_the_root_failures_are_known": "The two jail tests assume they do not run as root: giving a directory away, and a hand-over to uid 0, succeed as root (both passed in the unprivileged run). real_openssh_cert_multiplex_sftp_forward_revoke_and_outage runs the OpenSSH client as root against a Sandbox user's sftp target in a root-owned temporary directory, and the put is refused with Permission denied; it passed in the unprivileged run. The coordinator lists all three as the known root-only failures of v0.1.1.",
+ "all_passed": true,
+ "version_tests_at_release_commit": {
+  "git_commit": "f3aafe3f39a8a8b354d9e33539866e40f7e37f6e",
+  "why": "f3aafe3f differs from 9fdb16fc only in the version string (Cargo.toml, Cargo.lock, openapi.json's info.version) and migrations/RELEASED: the tests that read the version or the generated API document ran again there.",
+  "setup": "A git archive of f3aafe3f extracted into a new directory on bm-a, a new CARGO_TARGET_DIR, as the user ortamtest.",
+  "command": "cargo test --locked --no-fail-fast -p ortam-control --test lifecycle; cargo test --locked --no-fail-fast -p ortam-cli",
+  "started_at": "2026-12-10T10:56:51Z",
+  "ended_at": "2026-12-10T10:59:07Z",
+  "exit_status": 0,
+  "openapi_document_is_the_generated_one": true,
+  "passed": 296,
+  "failed": 0,
+  "runs": [
+   {
+    "target": "tests/lifecycle.rs",
+    "binary": "lifecycle-2ddc52721613d54d",
+    "result": "ok",
+    "passed": 251,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "4c5244d8524f1c2eca074df4903bd5f298269d67c1314bc51b3391642b560f0d"
+   },
+   {
+    "target": "unittests src/main.rs",
+    "binary": "ortam-2ff5746a1ec4534b",
+    "result": "ok",
+    "passed": 41,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "ff861e7c87d1da134b9a756f1e84e756b63ad1df796e225255629c5a590956d2"
+   },
+   {
+    "target": "tests/offline.rs",
+    "binary": "offline-ee53991e3adcc888",
+    "result": "ok",
+    "passed": 4,
+    "failed": 0,
+    "ignored": 0,
+    "sha256": "fe963ddc5d4c1f75927c1921139d676bf6d17753d2bba1b907e9e7a208333768"
+   }
+  ]
+ }
+}

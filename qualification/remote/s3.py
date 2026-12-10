@@ -8,6 +8,7 @@ itself and never prints. Python's standard library only (AWS Signature Version 4
     s3.py put-public <bucket> <key> <file>     an object anyone can read who knows its address
     s3.py empty-delete <bucket>                every object and unfinished upload deleted, then the bucket
     s3.py gone <bucket>                        exit 0 when the bucket does not exist
+    s3.py empty <bucket>                       exit 0 when the bucket holds no object and no unfinished upload
     s3.py owner                                the shape of the account's owner id (no value)
 
 Errors name the request and the HTTP status, never a key, a signature or a response body.
@@ -158,6 +159,12 @@ def empty_delete(bucket):
     must(f"delete {bucket}", status)
 
 
+def empty(bucket):
+    status, data = request("GET", bucket, query={"uploads": ""})
+    must(f"list uploads of {bucket}", status)
+    return not ET.fromstring(data).findall(f"{NS}Upload") and not listing(bucket)
+
+
 def gone(bucket):
     status, _ = request("HEAD", bucket)
     return status == 404
@@ -173,6 +180,8 @@ def main(argv):
         put_public(*args)
     elif command == "empty-delete":
         empty_delete(*args)
+    elif command == "empty":
+        sys.exit(0 if empty(*args) else 1)
     elif command == "gone":
         sys.exit(0 if gone(*args) else 1)
     elif command == "owner":

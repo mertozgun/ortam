@@ -78,12 +78,15 @@ pub struct MarkRestoredReport {
 /// - open activations and live executions are closed, in-flight pack pins dropped, and
 ///   uncommitted packs and manifests retired;
 /// - the quarantine inventory is cleared (nodes report their authoritative inventory);
-/// - every non-fenced node becomes `unreachable` and is below the new epoch, so it must stop
-///   its VMs, quarantine its local disks and report in, or be fence-confirmed.
+/// - every non-fenced node becomes `unreachable`, and every node, fenced ones too, is below the
+///   new epoch, so it must stop its VMs, quarantine its local disks and report in, or be
+///   fence-confirmed. A node fenced in the restored database may have enrolled again after the
+///   restore point and run Sandboxes there; the database cannot tell.
 ///
 /// `missing_nodes` are servers that exist but are absent from the restored database (added
 /// after the last archived WAL). Each gets an `unreachable` row so it holds the barrier like
 /// any known node, until its first heartbeat acknowledges the new epoch or it is fence-confirmed.
+/// One the restored database knows already holds the barrier, as every node does.
 ///
 /// `min_epoch` is a floor for the new epoch, for when a node already holds a higher epoch than
 /// the wall clock would give (the clock went backwards between restores).
@@ -254,10 +257,10 @@ pub async fn mark_restored(
     )
     .execute(&mut *tx)
     .await?;
-    let waiting_nodes: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM nodes WHERE status <> 'fenced' ORDER BY id ASC")
-            .fetch_all(&mut *tx)
-            .await?;
+    let waiting_nodes: Vec<String> = sqlx::query_scalar(&format!("SELECT id FROM nodes WHERE {HOLDS_BARRIER} ORDER BY id ASC"))
+        .bind(new_epoch)
+        .fetch_all(&mut *tx)
+        .await?;
     let fenced_nodes: Vec<String> =
         sqlx::query_scalar("SELECT id FROM nodes WHERE status = 'fenced' ORDER BY id ASC")
             .fetch_all(&mut *tx)
@@ -404,6 +407,12 @@ pub async fn restore_review(db: &PgPool, window_hours: i64) -> Result<RestoreRev
         nodes_revoked,
     })
 }
+
+/// The condition on a `nodes` row under which a restore barrier at epoch `$1` waits for that
+/// node: it has neither reported in at that epoch with no VM running (`api_node_heartbeat`) nor
+/// been fence-confirmed since the epoch began. Fenced nodes too: one fenced in a restored
+/// database may have enrolled again after its restore point.
+pub const HOLDS_BARRIER: &str = "barrier_cleared_epoch < $1";
 
 /// Epochs at or above this are refused, both from nodes and for `--min-epoch`.
 pub const MAX_CLUSTER_EPOCH: i64 = i64::MAX - 1_000_000;

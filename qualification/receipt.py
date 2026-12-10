@@ -32,7 +32,6 @@ PATTERNS = {
     "name": re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _:./()=-]{0,79}$"),
     "sha256": re.compile(r"^[0-9a-f]{64}$"),
     "commit": re.compile(r"^[0-9a-f]{40}$"),
-    "defect": re.compile(r"^reachable \(defect, (fixed in [0-9a-f]{7,12}|fix pending)\)$"),
 }
 
 # name: (kind, expected value or None). Kinds: bool, int, num, version, kernel, model
@@ -58,8 +57,6 @@ FACTS = {
     # what the contract and networking.md say.
     "n_answer": (("no_answer", "refused", "unreachable", "served", "http_401", "http_403", "http_other", "tls_refused",
                   "ssh", "open"), None),
-    # The defect review found on 273ffaf4: another machine's internal port reached from a Sandbox.
-    "n_known_defect": ("defect", None),
     "n_as_expected": ("bool", True),
     # X: from each node's machine, with that node's own certificate, a request to the other node
     # (`x-node1-to-node2`, `x-node2-to-node1`): the HTTP status (0: no HTTP answer), and that the
@@ -107,6 +104,7 @@ FACTS = {
     "p_online_after_rejoin": ("bool", True),
     "p_seconds_to_online": ("num", None),
     "p_quarantined_copy": ("bool", True),
+    "p_plain_promote_refused": ("bool", True),
     "p_promote_status": ("int", 200),
     "p_promote_seconds": ("num", None),
     "p_promoted_start_status": ("int", 200),
@@ -115,13 +113,14 @@ FACTS = {
     "p_doctor_ok": ("bool", True),
     "p_doctor_failed": ("names", []),
     "p_status_problems": ("names", []),
-    # The fixed release's commit (inventory fixed_commit), in the receipts of what ran on it:
-    # d, n-fixed, x-fixed, c and a-fresh-fixed. git_commit stays the commit the run started from.
+    # The fixed release's commit (inventory fixed_commit), in the receipts of what ran on it: D
+    # and everything after it. git_commit stays the commit the run started from.
     "fixed_commit": ("commit", None),
-    # d-final: the fixed release D had installed, which it upgrades from.
-    "d_from_commit": ("commit", None),
-    # a-fresh-fixed: c-prepare had confirmed fresh-1, the old Control machine, powered off.
-    "a_old_machine_off": ("bool", True),
+    # a-layout1: the previous release's commit, the public repository's tag (inventory previous_release).
+    "previous_commit": ("commit", None),
+    # The item ran again in its attempt after a void the harness alone caused (One shot): the
+    # commit of the harness fix. The release record names the deviation.
+    "rerun_after_harness_void": ("commit", None),
     # C: the old Control machine confirmed off (power_off returns once SSH says nothing answers).
     "c_old_control_off": ("bool", True),
     # D: every program a machine had before the upgrade is the fixed release's build after it.
@@ -134,6 +133,19 @@ FACTS = {
     "tarball_sha256": ("sha256", None),
     # B: node-1 had the less free memory when b-1 started with no server named.
     "b_node1_less_free_memory": ("bool", True),
+    # b-fixed: node-2 revoked, enrolled again with a new token, then B's moves from storage.
+    "b_revoked_unreachable": ("bool", True),
+    "b_online_after_rejoin": ("bool", True),
+    "b_seconds_to_online": ("num", None),
+    "b_saved_at_stop": (SAVE_STATES, "current"),
+    "b_move_start_status": ("int", 200),
+    "b_moved_to_other": ("bool", True),
+    "b_moved_from_storage": ("bool", True),
+    "b_cold_start_seconds": ("num", None),
+    "b_moved_same_bytes": ("bool", True),
+    "b_doctor_ok": ("bool", True),
+    "b_doctor_failed": ("names", []),
+    "b_status_problems": ("names", []),
     # Where the plan had a person: those steps ran from a script that follows the documentation.
     "operator_steps": (("scripted from the docs",), "scripted from the docs"),
     "a_restarted_where_its_disk_is": ("bool", True),
@@ -156,7 +168,7 @@ FACTS = {
     "g_copy_source_status": ("int", 403),
     "g_copy_source_fresh_status": ("int", 403),
     "g_copy_source_fresh_absent": ("bool", True),
-    # D: upgrade from the previous build to the release candidate with Sandboxes running, and
+    # D: upgrade from the previous release to the release candidate with Sandboxes running, and
     # B's move: each Sandbox saved after the upgrade and started on the other server.
     "d_previous_version": ("version", None),
     "d_release_version": ("version", None),

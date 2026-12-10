@@ -28,6 +28,11 @@ Restart=always
 RestartSec=2
 # The Sandboxes are the node's to count, not systemd's default.
 TasksMax=infinity
+# Open files: the RPC listener's 512 connections, ortam-ssh's 512 on the local socket and 16
+# calls to Control, and per Sandbox up to 30 Executions with three each (the connection to the
+# guest, two output files). About 1,100 + 90 x Sandboxes: 35,700 for the 384 slots of a
+# 256-thread server. systemd's default of 1,024 is less than the two listeners alone.
+LimitNOFILE=65536
 # What a save holds a disk with is locked in memory (ADR 0025, point 6). No watchdog: a node that
 # waits for a slow drive is not killed for it; ortam-resume@<group> lets the disk's writes go on.
 LimitMEMLOCK=infinity

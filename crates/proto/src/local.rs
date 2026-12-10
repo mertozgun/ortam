@@ -53,6 +53,10 @@ pub enum NodeRequest {
     SshAuthorize(SshAuthorizeReq),
     /// Answered with `SshVerifySessionResp`.
     SshVerify(SshVerifySessionReq),
+    /// A key a client offers before it has logged in: the question of `SshVerify`, answered
+    /// with `SshVerifySessionResp` on the login turns, so that clients that never log in
+    /// cannot hold up the checks of open sessions.
+    SshCheckKey(SshVerifySessionReq),
 }
 
 /// The node's answer to [`NodeRequest::SshAuthorize`]. When `allowed`, an open connection to
@@ -69,7 +73,7 @@ impl NodeRequest {
     fn answer_limit(&self) -> Duration {
         match self {
             Self::SshAuthorize(_) => SSH_AUTHORIZE_LIMIT,
-            Self::SshVerify(_) => LINE_TIMEOUT,
+            Self::SshVerify(_) | Self::SshCheckKey(_) => LINE_TIMEOUT,
         }
     }
 }

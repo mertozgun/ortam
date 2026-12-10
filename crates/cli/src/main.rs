@@ -137,7 +137,13 @@ enum Command {
     ///
     /// Its Sandboxes can then be started on other servers from their last saved state. Only
     /// confirm a server that is really off.
-    FenceConfirm { node: String },
+    FenceConfirm {
+        node: String,
+        /// Also fence a server that still reports: its heartbeats arrive, but you know it
+        /// runs nothing
+        #[arg(long)]
+        force: bool,
+    },
     /// Disks set aside after a database restore (operator key)
     #[command(subcommand)]
     Quarantine(QuarantineCommand),
@@ -263,7 +269,13 @@ enum QuarantineCommand {
     #[command(alias = "list")]
     Ls,
     /// Make a quarantined disk its Sandbox's saved state
-    Promote { id: Uuid },
+    Promote {
+        id: Uuid,
+        /// Also replace a saved state that may be newer than the disk; garbage collection
+        /// then deletes it
+        #[arg(long)]
+        force: bool,
+    },
     /// Delete a quarantined disk
     Discard { id: Uuid },
 }

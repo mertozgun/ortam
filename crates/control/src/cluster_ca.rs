@@ -45,7 +45,16 @@ const CONTROL_CERT_LIFETIME: Duration = Duration::from_secs(3 * 24 * 3600);
 pub enum InternalAccess {
     /// No certificate needed; the join token is the credential. Only the join route.
     Join,
-    /// The certificate of an enrolled node that is not revoked.
+    /// The certificate of an enrolled node that is not revoked, also of one that is fenced or on
+    /// its way back after a fence or a revocation (`rejoin_quarantine_pending`). Only routes that
+    /// give such a node nothing and tell it to stop: the heartbeat, by which it stops its VMs,
+    /// quarantines its disks and comes back into service, and the check of open SSH sessions,
+    /// which tells it to close them.
+    AlsoFenced,
+    /// The certificate of an enrolled node that is not revoked, not fenced and not on its way
+    /// back. A fenced node may still run (the operator said it was off), and one on its way back
+    /// holds what Control no longer trusts: neither completes Executions, approves SSH sessions,
+    /// downloads base images or uploads saves.
     Node,
 }
 
@@ -199,22 +208,33 @@ pub async fn revoke_node(db: &PgPool, node_id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Why a join was refused, for the log. The node only ever learns "refused".
-struct JoinRefused(&'static str);
+/// Why a join was refused.
+enum JoinRefused {
+    /// The token does not enroll this request, with the reason for the log. The node only ever
+    /// learns "refused".
+    Token(&'static str),
+    /// The certificate request is not a valid ECDSA P-256 request.
+    Request(anyhow::Error),
+}
 
-/// The node a token enrolls, with the addresses its operator stated.
+/// The node a token enrolls, with the addresses its operator stated, and the key of the
+/// request it enrolls.
 struct TokenNode {
     node_id: String,
     rpc_addr: String,
     ssh_addr: String,
+    spki_der: Vec<u8>,
+    key_hash: [u8; 32],
 }
 
-/// Checks and consumes the token. `Ok(Err(_))` is a refusal whose attempt count, if any, must
-/// still be committed.
+/// Checks and consumes the token for the key of the certificate request `csr_pem`. The request
+/// is read and its signature checked only once the token's secret is right, so a caller
+/// without the secret costs one row lookup. `Ok(Err(JoinRefused::Token(_)))` is a refusal whose
+/// attempt count, if any, must still be committed.
 async fn consume_join_token(
     tx: &mut Transaction<'_, Postgres>,
     token: &JoinToken,
-    key_hash: &[u8; 32],
+    csr_pem: &str,
 ) -> Result<Result<TokenNode, JoinRefused>, sqlx::Error> {
     let row: Option<(String, Vec<u8>, bool, i32, Option<Vec<u8>>, String, String)> = sqlx::query_as(
         "SELECT node_id, secret_hash, expires_at <= now(), failed_attempts, consumed_key_sha256,
@@ -225,24 +245,34 @@ async fn consume_join_token(
     .fetch_optional(&mut **tx)
     .await?;
     let Some((node_id, secret_hash, expired, failed_attempts, consumed_key, rpc_addr, ssh_addr)) = row else {
-        return Ok(Err(JoinRefused("unknown_token")));
+        return Ok(Err(JoinRefused::Token("unknown_token")));
     };
     if failed_attempts >= MAX_JOIN_ATTEMPTS {
-        return Ok(Err(JoinRefused("too_many_attempts")));
+        return Ok(Err(JoinRefused::Token("too_many_attempts")));
     }
-    let secret_ok = bool::from(token.secret_sha256().ct_eq(secret_hash.as_slice()));
-    // A used token answers again only for the key it was used with: the retry of a join whose
-    // answer was lost.
-    let key_ok = consumed_key.as_deref().is_none_or(|used| used == key_hash);
-    if !secret_ok || !key_ok {
+    let count_failure = async |tx: &mut Transaction<'_, Postgres>| {
         sqlx::query("UPDATE node_join_tokens SET failed_attempts = failed_attempts + 1 WHERE id = $1")
             .bind(&token.id)
             .execute(&mut **tx)
-            .await?;
-        return Ok(Err(JoinRefused(if secret_ok { "token_already_used" } else { "wrong_secret" })));
+            .await
+    };
+    if !bool::from(token.secret_sha256().ct_eq(secret_hash.as_slice())) {
+        count_failure(tx).await?;
+        return Ok(Err(JoinRefused::Token("wrong_secret")));
     }
     if expired {
-        return Ok(Err(JoinRefused("expired_token")));
+        return Ok(Err(JoinRefused::Token("expired_token")));
+    }
+    let spki_der = match csr_public_key(csr_pem) {
+        Ok(spki_der) => spki_der,
+        Err(e) => return Ok(Err(JoinRefused::Request(e))),
+    };
+    let key_hash = key_sha256(&spki_der);
+    // A used token answers again only for the key it was used with: the retry of a join whose
+    // answer was lost.
+    if consumed_key.as_deref().is_some_and(|used| used != key_hash) {
+        count_failure(tx).await?;
+        return Ok(Err(JoinRefused::Token("token_already_used")));
     }
     sqlx::query("UPDATE node_join_tokens SET consumed_key_sha256 = $2 WHERE id = $1")
     .bind(&token.id)
@@ -253,6 +283,8 @@ async fn consume_join_token(
         node_id,
         rpc_addr,
         ssh_addr,
+        spki_der,
+        key_hash,
     }))
 }
 
@@ -295,20 +327,20 @@ pub async fn api_node_join(
         warn!(event = "node_join_refused", reason = "bad_certificate_request", token_id = %token.id, "{e:#}");
         api_err(StatusCode::BAD_REQUEST, "the certificate request must be a valid ECDSA P-256 request")
     };
-    let spki_der = csr_public_key(&req.csr_pem).map_err(bad_request)?;
-    let key_hash = key_sha256(&spki_der);
 
     let mut tx = st.db.begin().await.map_err(|e| internal(&e))?;
     lock_shared_cluster_tx(&mut tx).await.map_err(|e| internal(&e))?;
-    let TokenNode { node_id, rpc_addr, ssh_addr } = match consume_join_token(&mut tx, &token, &key_hash)
+    let TokenNode { node_id, rpc_addr, ssh_addr, spki_der, key_hash } = match consume_join_token(&mut tx, &token, &req.csr_pem)
         .await
         .map_err(|e| internal(&e))?
     {
         Ok(node) => node,
-        Err(JoinRefused(reason)) => {
+        Err(JoinRefused::Token(reason)) => {
             tx.commit().await.map_err(|e| internal(&e))?;
             return Err(refused(reason, &token.id));
         }
+        // Nothing was written: the token stays as it was.
+        Err(JoinRefused::Request(e)) => return Err(bad_request(e)),
     };
     // The name is the one the token was issued for; the request cannot choose it.
     let cert = st
@@ -317,8 +349,10 @@ pub async fn api_node_join(
         .map_err(bad_request)?;
     let quarantine_pending: bool = sqlx::query_scalar(
         "INSERT INTO nodes(id, rpc_addr, ssh_addr, tls_key_sha256, enrolled_at, tls_cert_issued_at,
-                           total_vcpus, total_ram_mib, total_disk_mib, status, barrier_cleared_epoch)
-         VALUES ($1, $2, $3, $4, now(), now(), 0, 0, 0, 'unreachable', 0)
+                           total_vcpus, total_ram_mib, total_disk_mib, status, barrier_cleared_epoch,
+                           last_heartbeat_at)
+         -- No heartbeat was ever taken from a new node: it has not reported (fence-confirm).
+         VALUES ($1, $2, $3, $4, now(), now(), 0, 0, 0, 'unreachable', 0, 'epoch')
          ON CONFLICT (id) DO UPDATE SET
             -- A new key is a new enrollment: what the node starts from is counted afresh (its
             -- state directory may be new). The old enrollment's reports are refused by their
@@ -379,6 +413,61 @@ fn is_local_host(host: &str) -> bool {
     }
 }
 
+/// When Control last refused a request of each node that presented a certificate of the
+/// cluster CA (a key the database does not know, a revocation, a protocol it does not serve, an
+/// epoch ahead of it): such a server still runs, though no heartbeat of it is recorded.
+/// `fence-confirm` refuses it unless forced, and cluster status lists it. In memory only: one
+/// entry per node name the CA signed, which only a join token's node id gets. A certificate that
+/// has expired is refused at the TLS handshake, before anything is recorded. The record holds
+/// what was refused since `since`, when this Control started; `None` for a Control that is to
+/// count as having heard its nodes for longer than any timeout already.
+pub struct RefusedContacts {
+    since: Option<std::time::Instant>,
+    refused: std::sync::Mutex<std::collections::HashMap<String, (std::time::Instant, &'static str)>>,
+}
+
+impl Default for RefusedContacts {
+    fn default() -> Self {
+        Self::since(Some(std::time::Instant::now()))
+    }
+}
+
+impl RefusedContacts {
+    /// A record that holds what was refused from `since` on.
+    pub fn since(since: Option<std::time::Instant>) -> Self {
+        Self { since, refused: Default::default() }
+    }
+
+    /// How long the record has been kept: since this Control started.
+    pub fn kept_for(&self) -> Duration {
+        self.since.map_or(Duration::MAX, |since| since.elapsed())
+    }
+
+    pub fn record(&self, node_id: &str, reason: &'static str) {
+        self.refused.lock().unwrap().insert(node_id.to_owned(), (std::time::Instant::now(), reason));
+    }
+
+    /// How long ago `node_id` was last refused, and why, if within `within`.
+    pub fn of(&self, node_id: &str, within: Duration) -> Option<(Duration, &'static str)> {
+        let (at, reason) = *self.refused.lock().unwrap().get(node_id)?;
+        Some((at.elapsed(), reason)).filter(|(age, _)| *age < within)
+    }
+
+    /// Every node refused within `within`, by id.
+    pub fn all(&self, within: Duration) -> Vec<(String, Duration, &'static str)> {
+        let mut recent: Vec<_> = self
+            .refused
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(node, (at, reason))| (node.clone(), at.elapsed(), *reason))
+            .filter(|(_, age, _)| *age < within)
+            .collect();
+        recent.sort();
+        recent
+    }
+}
+
 /// The node behind an internal request, from its verified certificate. Inserted by
 /// [`require_node`]; a handler that takes it acts as that node and no other.
 #[derive(Clone, Debug)]
@@ -407,9 +496,11 @@ impl<S: Send + Sync> FromRequestParts<S> for CallingNode {
 /// built from. Everything but the join route needs the certificate of a node whose row holds
 /// the same public key and is not revoked. A source `throttle` holds too many refused join
 /// tokens for gets `429` for every join that fails; a valid token still enrolls its node.
+/// Every refusal of a certificate the cluster CA signed is recorded in `contacts`.
 pub async fn require_node(
     db: &PgPool,
     throttle: &Throttle,
+    contacts: &RefusedContacts,
     table: &[(Method, &'static str, InternalAccess)],
     mut req: Request,
     next: Next,
@@ -453,16 +544,23 @@ pub async fn require_node(
     let Some(node_id) = node_id_of(&cert.name).map(str::to_owned) else {
         return refuse(StatusCode::FORBIDDEN, "not_a_node_certificate", "");
     };
+    // The certificate is the cluster CA's: whatever is refused from here on, the server runs.
+    let refuse = |status: StatusCode, reason: &'static str, node_id: &str| {
+        contacts.record(node_id, reason);
+        refuse(status, reason, node_id)
+    };
     // The handshake checked the dates once; a connection can outlive them.
     if cert.expired() {
         return refuse(StatusCode::UNAUTHORIZED, "expired_certificate", &node_id);
     }
-    let row: Result<Option<(Option<Vec<u8>>, bool)>, _> =
-        sqlx::query_as("SELECT tls_key_sha256, revoked_at IS NOT NULL FROM nodes WHERE id = $1")
-            .bind(&node_id)
-            .fetch_optional(db)
-            .await;
-    let (enrolled_key, revoked) = match row {
+    let row: Result<Option<(Option<Vec<u8>>, bool, bool)>, _> = sqlx::query_as(
+        "SELECT tls_key_sha256, revoked_at IS NOT NULL, status = 'fenced' OR rejoin_quarantine_pending
+         FROM nodes WHERE id = $1",
+    )
+    .bind(&node_id)
+    .fetch_optional(db)
+    .await;
+    let (enrolled_key, revoked, out_of_service) = match row {
         Ok(Some(row)) => row,
         Ok(None) => return refuse(StatusCode::FORBIDDEN, "unknown_node", &node_id),
         Err(e) => {
@@ -476,10 +574,14 @@ pub async fn require_node(
     if revoked {
         return refuse(StatusCode::FORBIDDEN, "revoked_node", &node_id);
     }
+    if out_of_service && access != InternalAccess::AlsoFenced {
+        return refuse(StatusCode::FORBIDDEN, "fenced_or_returning_node", &node_id);
+    }
     let protocol = match node_protocol(req.headers()) {
         Ok(protocol) => protocol,
         Err(refusal) => {
             record_refused_protocol(db, &node_id, req.headers()).await;
+            contacts.record(&node_id, "protocol_not_served");
             return refuse_protocol(refusal, &node_id);
         }
     };

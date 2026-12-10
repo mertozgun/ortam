@@ -1,0 +1,1007 @@
+{
+  "experiment": "exp14_vertical_slice_2node_hardened",
+  "timestamp": "2026-12-10T09:25:28Z",
+  "setup": "2-node loopback on single bare-metal host + real authenticated RustFS 1.0.7 S3 (zero S3 keys on compute nodes!) + real PostgreSQL 16 + real LVM (a volume group of its own per node, on a loop file) + Cloud Hypervisor v55.0",
+  "provenance": {
+    "host_uname": "Linux lab-a 6.8.0-149-generic #149-Ubuntu SMP PREEMPT_DYNAMIC Fri Oct 23 13:21:10 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "host_kernel": "6.8.0-149-generic",
+    "host_label": "bm-a",
+    "guest_kernel": {
+      "version": "linux-6.8.0-147-generic-2f7a5fe9da1d",
+      "kernel_release": "6.8.0-147-generic",
+      "vmlinuz_sha256": "41ba36d860aa0b0cd995f4ca8856d80249b244577e704929b55be13fbd1ebd2f",
+      "apt_snapshot": "20261201T000000Z"
+    },
+    "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+    "lvm_version": "LVM version:     2.03.16(2) (2022-05-18)",
+    "volume_groups_gib": {
+      "ortam_vg_n1": 272,
+      "ortam_vg_n2": 152,
+      "ortam_vg_n3": 90,
+      "ortam_vg_x": 1,
+      "ortam_vg_ksm": 1
+    },
+    "s3_server_version": "rustfs 1.0.7\nbuild time   : 2026-11-26 03:54:01 +00:00\nbuild profile: release\nbuild os     : linux-x86_64\nbuild target : x86_64-unknown-linux-musl\nrust version : rustc 1.100.0 (0ef1bc386 2026-11-09)\nrust channel : stable-x86_64-unknown-linux-musl\ngit branch   : \ngit commit   : 03c8a1733d57a6ffc3095f63f765d396f5d04a3a\ngit tag      : 1.0.7\ngit status   :",
+    "compute_nodes_have_zero_s3_keys": true,
+    "git_commit": "9fdb16fc",
+    "master_key_0600_rejected": true,
+    "harness_sha256": "95e5b66bceeb292f76a485347e50c036ca9f91d06b99eae1e183244c50b4a6b7",
+    "unattended_upgrade_timers_held_for_the_run": [
+      "apt-daily.timer",
+      "apt-daily-upgrade.timer"
+    ],
+    "images": [
+      {
+        "what": "kernel 6.8.0-147",
+        "pin": null,
+        "how": "reused_build",
+        "reason": "no pin names the kernel 6.8.0-147",
+        "version": "linux-6.8.0-147-generic-2f7a5fe9da1d",
+        "sha256": "2f7a5fe9da1d9c487b60b13f0253ae660aecb86dcac0a3ec30bef020e9b23190",
+        "archive_sha256": "db9954d368c630110f4e3cfbd58e69abee57d772331351b51124ef1eecebdf49",
+        "matches_pin": false,
+        "seconds": 0.1
+      },
+      {
+        "what": "kernel 6.8.0-151",
+        "pin": "deploy/artifacts/kernel.json",
+        "how": "reused",
+        "version": "linux-6.8.0-151-generic-5b908c7e9c63",
+        "sha256": "5b908c7e9c63ef1bbfb1c7ae25a6c68eae266fe7ab4f59ad4ce2688845bd31cb",
+        "archive_sha256": "282bd7ea902e474d6cff7522f7ed06e3e24c00998587d6f3ef63619739b098f3",
+        "matches_pin": true,
+        "seconds": 0.1
+      },
+      {
+        "what": "base",
+        "pin": "deploy/artifacts/base.json",
+        "how": "reused",
+        "version": "ubuntu-24.04-e6bc099fef6b",
+        "sha256": "e6bc099fef6bd1371e87910038a3640576c9428501af09af23874f2e22635384",
+        "archive_sha256": "e948117f2409f0e253cf68433246871b5dfd7969e4297980d5e7c84f55cc8145",
+        "matches_pin": true,
+        "seconds": 0.2
+      }
+    ],
+    "volume_groups_wiped_s": 1074.6,
+    "wipe_mode": {
+      "node1": "zeros",
+      "node2": "zeros",
+      "node3": null
+    }
+  },
+  "gates_requested": [
+    "14A",
+    "14O",
+    "14H",
+    "14N",
+    "14L",
+    "14M",
+    "14G",
+    "14B"
+  ],
+  "gates": {
+    "14a_node1_ssh_exec_output": {
+      "boot_ms": 1362,
+      "small_lv_gib": 20,
+      "internal_route_on_public_listener_status": 404,
+      "internal_plain_http_refused": true,
+      "internal_without_certificate_status": 401,
+      "other_nodes_execution_completion_status": 403,
+      "node_rpc_with_another_nodes_certificate_status": 403,
+      "node_rpc_without_certificate_refused": true,
+      "join_token_reuse_refused": true,
+      "split_brain_start_status": 409,
+      "async_live_streaming_before_exit_ok": true,
+      "guest_sshd_count": 0,
+      "sigkill_nonzero_exit_ok": true,
+      "pty_ok": true,
+      "sftp_ok": true,
+      "direct_tcpip_forward_ok": true,
+      "controlmaster_32_concurrent_ok": true,
+      "passed": true
+    },
+    "14o_operability": {
+      "health": {
+        "ok": true
+      },
+      "control": {
+        "database_version": "16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)",
+        "protocol": 1,
+        "version": "0.1.0"
+      },
+      "nodes": {
+        "node-1": {
+          "status": "online",
+          "heartbeat_age_secs": 2,
+          "version": "0.1.0",
+          "protocol": 1,
+          "protocol_supported": true,
+          "running_sandboxes": 1,
+          "vm_units_on_host": 1,
+          "group": {
+            "vg": "ortam_vg_n1",
+            "in_cluster_status": {
+              "total_disk_mib": 278524,
+              "free_disk_mib": 274412,
+              "lane_mib": [
+                0,
+                0
+              ],
+              "wipe_debt_mib": 0,
+              "foreign_disk_mib": 0
+            },
+            "from_vgs_and_lvs": {
+              "total_disk_mib": 278524,
+              "free_disk_mib": 274412,
+              "lane_mib": [
+                0,
+                0
+              ],
+              "wipe_debt_mib": 0,
+              "foreign_disk_mib": 0
+            },
+            "storage_fault": null
+          },
+          "certificate_expires_at": "2027-03-10T09:25:31Z",
+          "certificate_end_on_disk": "Mar 10 09:25:31 2027 GMT",
+          "lab_group": true
+        },
+        "node-2": {
+          "status": "online",
+          "heartbeat_age_secs": 2,
+          "version": "0.1.0",
+          "protocol": 1,
+          "protocol_supported": true,
+          "running_sandboxes": 0,
+          "vm_units_on_host": 0,
+          "group": {
+            "vg": "ortam_vg_n2",
+            "in_cluster_status": {
+              "total_disk_mib": 155644,
+              "free_disk_mib": 151528,
+              "lane_mib": [
+                0,
+                0
+              ],
+              "wipe_debt_mib": 0,
+              "foreign_disk_mib": 4
+            },
+            "from_vgs_and_lvs": {
+              "total_disk_mib": 155644,
+              "free_disk_mib": 151528,
+              "lane_mib": [
+                0,
+                0
+              ],
+              "wipe_debt_mib": 0,
+              "foreign_disk_mib": 4
+            },
+            "storage_fault": null
+          },
+          "certificate_expires_at": "2027-03-10T09:25:31Z",
+          "certificate_end_on_disk": "Mar 10 09:25:31 2027 GMT",
+          "lab_group": true
+        }
+      },
+      "certificates": {
+        "api_expires_at": null,
+        "cluster_ca_expires_at": "2036-12-07T09:25:15Z",
+        "control_expires_at": "2026-12-13T09:25:31Z"
+      },
+      "cluster_ca_end_on_disk": "Dec  7 09:25:15 2036 GMT",
+      "wal_archive": {
+        "archive_mode": "off",
+        "archived_count": 0,
+        "failed_count": 0,
+        "failing": false,
+        "last_archived_at": null,
+        "last_archived_wal": null,
+        "last_failed_at": null,
+        "last_failed_wal": null
+      },
+      "saves_needing_attention": 0,
+      "node_ahead_refused": {
+        "status": 412,
+        "error": "the node speaks protocol 2 and Control speaks protocol 1: upgrade Control first, then the nodes"
+      },
+      "health_while_database_refuses": {
+        "status": 503,
+        "body": {
+          "error": "Control cannot reach its database",
+          "ok": false
+        },
+        "connections_dropped": 7
+      },
+      "health_back_after_s": 0.01,
+      "passed": true
+    },
+    "14h_base_image": {
+      "version": "ubuntu-24.04-e6bc099fef6b",
+      "sha256": "e6bc099fef6bd1371e87910038a3640576c9428501af09af23874f2e22635384",
+      "image_bytes": 4294967296,
+      "archive_bytes": 286169022,
+      "apt_snapshot": "20261201T000000Z",
+      "packages_sha256": "89c86b1ce0b900ead5d643e8c0a30c22dec5e2e7ba0b2e90cec3131e3346fc6e",
+      "base_add_twice_second_uploads_nothing": true,
+      "both_nodes_fetched_and_verified": true,
+      "guest_root_fs_gib": 19.6,
+      "guest_sshd_or_postgres_packages__modules_dir__machine_id_bytes": [
+        "0",
+        "6.8.0-147-generic",
+        "33"
+      ],
+      "wiped_base_refetched_on_cold_start": true,
+      "cold_start_with_refetch_s": 12.1,
+      "guest_program": {
+        "probe": "sha256 of /run/ortam-guest/ortam-guest, running guest's exe, mount source fstype first option, ortam-guest on the Sandbox's disk, the disk's serial, blockdev --getro, root touch refused read-only, root remount rw exit code, root dd to the device refused",
+        "node_guest_sha256": "12feed55d3b2818c09534d3b1001ecf7725c118a9f803210e4a48c3789c71472",
+        "on_new_sandbox": [
+          "12feed55d3b2818c09534d3b1001ecf7725c118a9f803210e4a48c3789c71472",
+          "/run/ortam-guest/ortam-guest",
+          "/dev/vdc",
+          "ext2",
+          "ro",
+          "not-on-disk",
+          "ortam-guest",
+          "1",
+          "1",
+          "remount_rw_rc=32",
+          "1"
+        ],
+        "running_second_sandbox_after_its_node_was_upgraded": [
+          "12feed55d3b2818c09534d3b1001ecf7725c118a9f803210e4a48c3789c71472",
+          "/run/ortam-guest/ortam-guest",
+          "/dev/vdc",
+          "ext2",
+          "ro",
+          "not-on-disk",
+          "ortam-guest",
+          "1",
+          "1",
+          "remount_rw_rc=32",
+          "1"
+        ],
+        "upgraded_node_guest_sha256": "f9511d1bd9371ab61292a0684fc448b4ee994c40819811c438606a2550116d88",
+        "next_start_on_the_upgraded_node": [
+          "f9511d1bd9371ab61292a0684fc448b4ee994c40819811c438606a2550116d88",
+          "/run/ortam-guest/ortam-guest",
+          "/dev/vdc",
+          "ext2",
+          "ro",
+          "not-on-disk",
+          "ortam-guest",
+          "1",
+          "1",
+          "remount_rw_rc=32",
+          "1"
+        ]
+      },
+      "snapshot_of_running_sandbox": {
+        "status": 201,
+        "answer": {
+          "id": "2186f31b-8b6b-4bb5-99df-bd6b43ad1196",
+          "new_pack_id": "77107d47-adcf-4a52-afcd-51560eb571ef",
+          "restore_point_id": "ea22a64b-0c9f-4645-be49-202cd01ca6da",
+          "stall_ms": 4,
+          "state": "Completed"
+        },
+        "saved": true,
+        "deleted_status": 200
+      },
+      "identity": {
+        "probe": "machine-id, D-Bus machine-id path, SSH host keys, hostname, systemd-networkd state, DHCP clients installed",
+        "first": [
+          "3cf0157c940a4ccabaeacf3cd637769d",
+          "/etc/machine-id",
+          "0",
+          "ortam",
+          "networkd=inactive",
+          "dhcp_clients=0"
+        ],
+        "second_first_boot": [
+          "8e5844c776cc49a89345373d1d8bba01",
+          "/etc/machine-id",
+          "0",
+          "ortam",
+          "networkd=inactive",
+          "dhcp_clients=0"
+        ],
+        "second_warm_restart": [
+          "8e5844c776cc49a89345373d1d8bba01",
+          "/etc/machine-id",
+          "0",
+          "ortam",
+          "networkd=inactive",
+          "dhcp_clients=0"
+        ],
+        "second_cold_start_from_its_own_save": [
+          "8e5844c776cc49a89345373d1d8bba01",
+          "/etc/machine-id",
+          "0",
+          "ortam",
+          "networkd=inactive",
+          "dhcp_clients=0"
+        ],
+        "first_cold_start_from_its_own_save": [
+          "3cf0157c940a4ccabaeacf3cd637769d",
+          "/etc/machine-id",
+          "0",
+          "ortam",
+          "networkd=inactive",
+          "dhcp_clients=0"
+        ],
+        "docker_engine_id_first_and_second": [
+          "6d4107ad-3efd-4d53-abf7-72d46892efe0",
+          "40c725ca-8d38-483b-89eb-f21115f953e8"
+        ],
+        "systemd_random_seed_service_environment": "Environment="
+      },
+      "create_with_unknown_field": {
+        "status": 400,
+        "error": "Failed to deserialize the JSON body into the target type: sizee: unknown field `sizee`, expected one of `name`, `size`, `disk_gib`, `snapshot_id`, `isolated`, `protected`, `idle_stop_secs` at line 1 column 41"
+      },
+      "data_sha256_matches_after_refetch": true,
+      "local_hash_mismatch_start_status": 502,
+      "local_hash_mismatch_refused": true,
+      "wrong_archive_start_status": 502,
+      "wrong_archive_refused": true,
+      "no_volume_from_wrong_archive": true,
+      "unused_base_collected_by_gc": true,
+      "default_base_kept_by_gc": true,
+      "passed": true
+    },
+    "14n_kernel": {
+      "host_kernel": "6.8.0-149-generic",
+      "first": {
+        "version": "linux-6.8.0-147-generic-2f7a5fe9da1d",
+        "kernel_release": "6.8.0-147-generic",
+        "size_bytes": 221249536,
+        "archive_bytes": 152141800,
+        "vmlinuz_sha256": "41ba36d860aa0b0cd995f4ca8856d80249b244577e704929b55be13fbd1ebd2f"
+      },
+      "second": {
+        "version": "linux-6.8.0-151-generic-5b908c7e9c63",
+        "kernel_release": "6.8.0-151-generic",
+        "size_bytes": 221249536,
+        "archive_bytes": 152200564,
+        "vmlinuz_sha256": "fc6f2a37b8dafff46ac1ff66361503b1f6eeab0e2df680447299235b7d6453be"
+      },
+      "both_nodes_fetched_and_verified": true,
+      "guest_uname__modules_dir__wireguard_tun_netfilter_loaded__modules_read_only": [
+        "6.8.0-147-generic",
+        "6.8.0-147-generic",
+        "1",
+        "1"
+      ],
+      "guest_kernel_is_not_the_hosts": true,
+      "kernel_move": {
+        "from": "linux-6.8.0-147-generic-2f7a5fe9da1d",
+        "sandboxes_moved": 3,
+        "still_running_on_from": 3,
+        "to": "linux-6.8.0-151-generic-5b908c7e9c63"
+      },
+      "running_guest_keeps_its_kernel_after_move": "6.8.0-147-generic",
+      "after_next_start": [
+        "6.8.0-151-generic",
+        "6.8.0-151-generic",
+        "1",
+        "1"
+      ],
+      "data_intact_across_the_kernel_change": true,
+      "passed": true
+    },
+    "14l_reported_facts": {
+      "revoke": {
+        "revocation_delivered": true,
+        "processes_ended": true,
+        "answered_ms": 31,
+        "client_cut_off_ms": 31,
+        "session_processes_left": 0,
+        "passed": true
+      },
+      "revoke_resisted": {
+        "kill_files_hidden": "1",
+        "revocation_delivered": true,
+        "processes_ended": false,
+        "answered_ms": 1053,
+        "client_cut_off_ms": 1053,
+        "session_processes_left": 1,
+        "passed": true
+      },
+      "cgroup_kill_timing": {
+        "cgroup_empty_after_kill_us": {
+          "1": [
+            4395,
+            2533,
+            2804,
+            2727,
+            2511
+          ],
+          "50": [
+            7059,
+            9463,
+            5594,
+            8363,
+            5898
+          ],
+          "500": [
+            25603,
+            30013,
+            31210,
+            29768,
+            33296
+          ]
+        },
+        "slowest_us": 33296,
+        "guest_wait_us": 1000000,
+        "passed": true
+      },
+      "cancel": {
+        "running": {
+          "status": 200,
+          "outcome": "cancelled",
+          "processes_left": 0
+        },
+        "ended": {
+          "status": 200,
+          "outcome": "exited",
+          "guest_answer": {
+            "ev": "ok",
+            "detail": "no such Execution is running"
+          }
+        },
+        "racing_statuses": [
+          200
+        ],
+        "passed": true
+      },
+      "credentials": {
+        "deliver": {
+          "ev": "ok",
+          "detail": null
+        },
+        "filesystem_owner_mode": [
+          "tmpfs",
+          "1000:1000",
+          "700",
+          "1000:1000",
+          "700",
+          "1000:1000",
+          "600",
+          "1000:1000",
+          "600"
+        ],
+        "developer_reads_them": true,
+        "withdraw": {
+          "ev": "ok",
+          "detail": null
+        },
+        "withdraw_again": {
+          "ev": "ok",
+          "detail": null
+        },
+        "after_withdraw": "gone",
+        "passed": true
+      },
+      "ssh_host_certificate": {
+        "admin_socket_served_while_waiting": true,
+        "no_connection_while_waiting": true,
+        "served_after_certificate_ms": 902,
+        "exit_code_for_a_file_that_is_no_certificate": 1,
+        "it_said": [
+          "    2: invalid Base64 encoding"
+        ],
+        "passed": true
+      },
+      "snapshots_in_a_row": {
+        "first": 201,
+        "second": 201,
+        "passed": true
+      },
+      "paged_listing": {
+        "pages": 6,
+        "keys": 12,
+        "reached_the_last_page": true,
+        "bad_pages": [],
+        "passed": true
+      },
+      "signature_error": {
+        "error": "presigned GET http://127.0.0.1:9000/ortam-slice/probe/signature-error-f6e712be-0f17-4bfd-b97b-f54fa82bc327/0000000000000000?<redacted> failed (403 Forbidden): SignatureDoesNotMatch (body withheld: it repeats signing data)",
+        "names_code": true,
+        "passed": true,
+        "refused": true,
+        "shows_signing_data": false
+      },
+      "passed": true
+    },
+    "14m_host_privileges": {
+      "vm_processes": {
+        "a": {
+          "uid": [
+            "70171",
+            "70171",
+            "70171",
+            "70171"
+          ],
+          "gid": [
+            "994",
+            "994",
+            "994",
+            "994"
+          ],
+          "groups": [
+            "994"
+          ],
+          "caps": {
+            "CapInh": "0000000000000000",
+            "CapPrm": "0000000000000000",
+            "CapEff": "0000000000000000",
+            "CapBnd": "0000000000000000",
+            "CapAmb": "0000000000000000"
+          },
+          "no_new_privs": "1",
+          "seccomp": "2",
+          "own_network_namespace": true,
+          "own_mount_namespace": true,
+          "interfaces_held": [
+            "otap171"
+          ],
+          "slice": "ortam-vm.slice"
+        },
+        "b": {
+          "uid": [
+            "70172",
+            "70172",
+            "70172",
+            "70172"
+          ],
+          "gid": [
+            "994",
+            "994",
+            "994",
+            "994"
+          ],
+          "groups": [
+            "994"
+          ],
+          "caps": {
+            "CapInh": "0000000000000000",
+            "CapPrm": "0000000000000000",
+            "CapEff": "0000000000000000",
+            "CapBnd": "0000000000000000",
+            "CapAmb": "0000000000000000"
+          },
+          "no_new_privs": "1",
+          "seccomp": "2",
+          "own_network_namespace": true,
+          "own_mount_namespace": true,
+          "interfaces_held": [
+            "otap172"
+          ],
+          "slice": "ortam-vm.slice"
+        },
+        "different_users": true,
+        "passed": true
+      },
+      "vm_jail": {
+        "run_directories_are_on": [
+          [
+            "ortam-runs",
+            "/var/lib/ortam-slice/node1/runs",
+            "tmpfs",
+            "rw,relatime,size=2176k,nr_inodes=1312,mode=700,inode64",
+            "0",
+            "0"
+          ]
+        ],
+        "inside_the_jail": {
+          "uid": "70171",
+          "cap_eff": "0000000000000000",
+          "reads_own_disk": "yes",
+          "reads_other_disk": "no",
+          "reads_any_other_device": "no",
+          "reads_group_physical_volume_0": "no",
+          "reads_group_lane_0": "no",
+          "reads_group_probe": "no",
+          "reads_node_identity": "no",
+          "reads_master_key": "no",
+          "lists_node_state": "no",
+          "lists_other_run_dir": "no",
+          "connects_other_api_socket": "no",
+          "writes_own_run_dir": "yes",
+          "writes_root": "no",
+          "writes_tmp": "no",
+          "writes_dev": "no",
+          "writes_var_tmp": "no",
+          "writes_run": "no",
+          "writes_dev_shm": "no",
+          "writes_dev_mqueue": "no",
+          "writes_var_lib_ortam-slice_node1": "no",
+          "creates_interface": "no",
+          "opens_tun": "no",
+          "opens_inet_socket": "no",
+          "connects_host_abstract_socket": "no",
+          "files_it_can_add_to_its_run_dir": "12",
+          "writes_a_megabyte_to_its_run_dir": "no",
+          "interfaces": "0",
+          "root_holds": "bin dev lib lib64 proc run sbin srv sys usr var ",
+          "dev_holds": "char core fd full hugepages kvm log mqueue null ortam_vg_n1 ptmx pts random shm stderr stdin stdout tty urandom zero "
+        },
+        "as_the_vm_user_without_the_jail": {
+          "uid": "70171",
+          "cap_eff": "0000000000000000",
+          "reads_own_disk": "yes",
+          "reads_other_disk": "no",
+          "reads_any_other_device": "no",
+          "reads_group_physical_volume_0": "no",
+          "reads_group_lane_0": "no",
+          "reads_group_probe": "no",
+          "reads_node_identity": "no",
+          "reads_master_key": "no",
+          "lists_node_state": "no",
+          "lists_other_run_dir": "no",
+          "connects_other_api_socket": "no",
+          "writes_own_run_dir": "no",
+          "writes_root": "no",
+          "writes_tmp": "yes",
+          "writes_dev": "no",
+          "writes_var_tmp": "yes",
+          "writes_run": "no",
+          "writes_dev_shm": "yes",
+          "writes_dev_mqueue": "yes",
+          "writes_var_lib_ortam-slice_node1": "no",
+          "creates_interface": "no",
+          "opens_tun": "yes",
+          "opens_inet_socket": "yes",
+          "connects_host_abstract_socket": "yes"
+        },
+        "as_root_every_probe_works": {
+          "uid": "0",
+          "cap_eff": "000001ffffffffff",
+          "reads_own_disk": "yes",
+          "reads_other_disk": "yes",
+          "reads_any_other_device": "yes",
+          "reads_group_physical_volume_0": "yes",
+          "reads_group_lane_0": "yes",
+          "reads_group_probe": "yes",
+          "reads_node_identity": "yes",
+          "reads_master_key": "yes",
+          "lists_node_state": "yes",
+          "lists_other_run_dir": "yes",
+          "connects_other_api_socket": "yes",
+          "writes_own_run_dir": "yes",
+          "writes_root": "yes",
+          "writes_tmp": "yes",
+          "writes_dev": "yes",
+          "writes_var_tmp": "yes",
+          "writes_run": "yes",
+          "writes_dev_shm": "yes",
+          "writes_dev_mqueue": "yes",
+          "writes_var_lib_ortam-slice_node1": "yes",
+          "creates_interface": "yes",
+          "opens_tun": "yes",
+          "opens_inet_socket": "yes",
+          "connects_host_abstract_socket": "yes"
+        },
+        "passed": true
+      },
+      "ortam_ssh": {
+        "process": {
+          "uid": [
+            "999",
+            "999",
+            "999",
+            "999"
+          ],
+          "cap_eff": "0000000000000000",
+          "cap_bnd": "0000000000000000",
+          "no_new_privs": "1",
+          "seccomp": "2"
+        },
+        "in_its_unit": {
+          "uid": "999",
+          "reads_own_host_key": "yes",
+          "reads_node_identity": "no",
+          "reads_master_key": "no",
+          "lists_node_state": "no",
+          "reads_a_sandbox_disk": "no",
+          "lists_a_run_dir": "no",
+          "connects_a_vm_vsock_socket": "no",
+          "connects_a_vm_api_socket": "no",
+          "calls_the_node_rpc_listener": "no",
+          "node_socket_says": "{\"error\":\"not a request: unknown variant `start_sandbox`, expected one of `ssh_authorize`, `ssh_verify`, `ssh_check_key` at line 1 column 16\"}",
+          "own_admin_socket_says": "ConnectionResetError: [Errno 104] Connection reset by peer"
+        },
+        "as_its_user_without_the_unit": {
+          "uid": "999",
+          "reads_own_host_key": "yes",
+          "reads_node_identity": "no",
+          "reads_master_key": "no",
+          "lists_node_state": "no",
+          "reads_a_sandbox_disk": "no",
+          "lists_a_run_dir": "no",
+          "connects_a_vm_vsock_socket": "no",
+          "connects_a_vm_api_socket": "no",
+          "calls_the_node_rpc_listener": "no",
+          "node_socket_says": "{\"error\":\"not a request: unknown variant `start_sandbox`, expected one of `ssh_authorize`, `ssh_verify`, `ssh_check_key` at line 1 column 16\"}",
+          "own_admin_socket_says": "ConnectionResetError: [Errno 104] Connection reset by peer"
+        },
+        "node_socket": {
+          "owner": [
+            0,
+            988
+          ],
+          "mode": "0o660"
+        },
+        "nobody_at_the_node_socket": {
+          "node_socket_says": "PermissionError: [Errno 13] Permission denied"
+        },
+        "nobody_with_the_socket_mode_opened": {
+          "node_socket_says": "ConnectionResetError: [Errno 104] Connection reset by peer"
+        },
+        "root_at_the_admin_socket": "{\"connected_sandboxes\":[\"11df9a6f-cc1b-4651-bd42-aa29f10c9083\"]}",
+        "passed": true
+      },
+      "memory": {
+        "sizes": {
+          "small": {
+            "ram_mib": 2048,
+            "guest_held_mib": "1638",
+            "memory_max_mib": 2208,
+            "unit_uses_mib": 2023.8,
+            "of_that_guest_ram_mib": 2016.0,
+            "beyond_guest_ram_mib": 7.8,
+            "peak_mib": 2024.6,
+            "file_cache_mib": 0.0,
+            "kernel_mib": 6.7,
+            "swap_max": "0",
+            "oom_group": "1",
+            "threads": 16,
+            "tasks_max": "1024"
+          },
+          "medium": {
+            "ram_mib": 4096,
+            "guest_held_mib": "3510",
+            "memory_max_mib": 4288,
+            "unit_uses_mib": 4044.8,
+            "of_that_guest_ram_mib": 4032.0,
+            "beyond_guest_ram_mib": 12.8,
+            "peak_mib": 4045.3,
+            "file_cache_mib": 0.0,
+            "kernel_mib": 11.6,
+            "swap_max": "0",
+            "oom_group": "1",
+            "threads": 16,
+            "tasks_max": "1024"
+          },
+          "large": {
+            "ram_mib": 8192,
+            "guest_held_mib": "7507",
+            "memory_max_mib": 8448,
+            "unit_uses_mib": 8117.5,
+            "of_that_guest_ram_mib": 8094.0,
+            "beyond_guest_ram_mib": 23.5,
+            "peak_mib": 8118.0,
+            "file_cache_mib": 0.0,
+            "kernel_mib": 22.1,
+            "swap_max": "0",
+            "oom_group": "1",
+            "threads": 18,
+            "tasks_max": "1024"
+          }
+        },
+        "over_the_limit": {
+          "vm_process_gone": true,
+          "killed_by_the_oom_killer": true,
+          "sandbox_state_after": "Lost",
+          "neighbours": {
+            "b": "alive",
+            "c": "alive"
+          },
+          "neighbour_processes_alive": true
+        },
+        "passed": true
+      },
+      "cpu": {
+        "quota": {
+          "large": "4s",
+          "small": "2s"
+        },
+        "weight": {
+          "large": "400",
+          "small": "200"
+        },
+        "four_vcpus_eight_busy_loops_pct": 394.4,
+        "the_same_with_the_quota_lowered_to_100_pct": 100.0,
+        "on_two_cpus_pct": {
+          "large_weight_400": 127.5,
+          "small_weight_200": 63.6
+        },
+        "passed": true
+      },
+      "ksm": {
+        "exit": 1,
+        "said": [
+          "Error: KSM is on (/sys/kernel/mm/ksm/run is 1): merged memory pages let one Sandbox learn about another's memory. Turn it off (echo 0 > /sys/kernel/mm/ksm/run; deploy/host-prepare.sh makes that permanent) and start again"
+        ],
+        "passed": true
+      },
+      "speed": {
+        "scp_1_gib": [
+          {
+            "upload_mib_s": 138.5,
+            "download_mib_s": 310.2,
+            "vm_held_back_by_its_quota_ms": {
+              "upload": 28,
+              "download": 538
+            }
+          },
+          {
+            "upload_mib_s": 75.3,
+            "download_mib_s": 358.3,
+            "vm_held_back_by_its_quota_ms": {
+              "upload": 12,
+              "download": 498
+            }
+          },
+          {
+            "upload_mib_s": 106.9,
+            "download_mib_s": 377.9,
+            "vm_held_back_by_its_quota_ms": {
+              "upload": 27,
+              "download": 525
+            }
+          }
+        ],
+        "download_mib_s_without_the_cpu_ceiling": [
+          568.2,
+          575.3
+        ],
+        "same_bytes": true,
+        "warm_start_ms": [
+          1530,
+          1390,
+          1390,
+          1408,
+          1475
+        ],
+        "passed": true
+      },
+      "devices": {
+        "stopped_vm_uid": 70171,
+        "devices_it_still_owns": [],
+        "devices_of_users_without_a_vm": [],
+        "passed": true
+      },
+      "ortam_control_unit": {
+        "process": {
+          "uid": [
+            "996",
+            "996",
+            "996",
+            "996"
+          ],
+          "cap_eff": "0000000000000000",
+          "cap_bnd": "0000000000000000",
+          "no_new_privs": "1"
+        },
+        "answers_its_operator": [
+          200,
+          {
+            "nodes": []
+          }
+        ],
+        "in_its_unit": {
+          "uid": "996",
+          "reads_node_identity": "no",
+          "reads_a_sandbox_disk": "no",
+          "writes_var_lib": "no",
+          "reads_its_master_key": "yes"
+        },
+        "passed": true
+      },
+      "passed": true
+    },
+    "14g_unattended": {
+      "execute_wakes_stopped": {
+        "wake_ms": 3654,
+        "state_after": "Running",
+        "passed": true
+      },
+      "two_executes_one_start": {
+        "starts": 1,
+        "passed": true
+      },
+      "cancel": {
+        "processes_before": 3,
+        "processes_after": 0,
+        "cancel_ms": 56,
+        "answer": {
+          "exit_code": -1,
+          "finished": true,
+          "id": "4747c54b-9e64-4b19-b256-83885bae2ec9",
+          "is_live": false,
+          "learned_state": null,
+          "outcome": "cancelled",
+          "sandbox_id": "4de8e12a-109e-4b7d-877c-c7dab755b38c",
+          "stderr_bytes": 0,
+          "stderr_truncated": false,
+          "stdout_bytes": 0,
+          "stdout_truncated": false
+        },
+        "second_cancel_same_answer": true,
+        "cancel_of_ended_execution": "exited",
+        "passed": true
+      },
+      "storage_outage_at_stop": {
+        "retry_base_secs": 5,
+        "stop_answer": {
+          "final_uploaded": false,
+          "host_detail": "download presigned manifest manifests/node-1/cd0f1f2e-ad3a-4601-b0c6-07f615b12b21.bin.enc: presigned GET http://127.0.0.1:9000/ortam-slice/manifests/node-1/cd0f1f2e-ad3a-4601-b0c6-07f615b12b21.bin.enc?<redacted> transport error: error sending request: client error (Connect): tcp connect error: Connection refused (os error 111)",
+          "id": "4de8e12a-109e-4b7d-877c-c7dab755b38c",
+          "local_ahead_of_s3": true,
+          "restore_point_id": "cd0f1f2e-ad3a-4601-b0c6-07f615b12b21",
+          "save_status": "failed",
+          "state": "Stopped",
+          "sync_ok": true
+        },
+        "status_after_stop": {
+          "state": "Stopped",
+          "save_status": "failed",
+          "local_ahead_of_s3": true,
+          "save_retry": {
+            "attempts": 0,
+            "host_detail": "download presigned manifest manifests/node-1/cd0f1f2e-ad3a-4601-b0c6-07f615b12b21.bin.enc: presigned GET http://127.0.0.1:9000/ortam-slice/manifests/node-1/cd0f1f2e-ad3a-4601-b0c6-07f615b12b21.bin.enc?<redacted> transport error: error sending request: client error (Connect): tcp connect error: Connection refused (os error 111)",
+            "next_attempt_at": "2026-12-10T09:51:27.667364Z"
+          }
+        },
+        "retry_while_storage_down": {
+          "attempts": 1,
+          "host_detail": "502 Bad Gateway: node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"download presigned manifest manifests/node-1/cd0f1f2e-ad3a-4601-b0c6-07f615b12b21.bin.enc: presigned GET http://127.0.0.1:9000/ortam-slice/manifests/node-1/cd0f1f2e-ad3a-4601-b0c6-07f615b12b21.bin.enc?<redacted> transport error: error sending request: client error (Connect): tcp connect error: Connection refused (os error 111)\"}",
+          "next_attempt_at": "2026-12-10T09:51:50.134145Z"
+        },
+        "healed_after_storage_back_ms": 19801,
+        "status_after_heal": {
+          "state": "Stopped",
+          "save_status": "current",
+          "local_ahead_of_s3": false,
+          "save_retry": null,
+          "restore_point": {
+            "age_secs": 9,
+            "captured_at": "2026-12-10T09:51:50.782778Z",
+            "id": "84818057-5e2a-4bf1-9e0e-e380fdaa6673"
+          }
+        },
+        "holder_node": "node-2",
+        "cold_start_node": "node-1",
+        "cold_start_restored_from_s3": true,
+        "sha256_matches": true,
+        "passed": true
+      },
+      "passed": true
+    },
+    "14b_control_and_node_restart_survival": {
+      "ssh_survived_control_outage": true,
+      "new_ssh_failed_closed_during_outage": true,
+      "vm_survived_node_restart_and_exec_ok": true,
+      "post_restart_second_vm_no_tap_cid_collision": true,
+      "passed": true
+    }
+  },
+  "tables_kept_after_node_shutdown": [
+    "table inet ortam_170_caps",
+    "table inet ortam_188_caps",
+    "table inet ortam_188",
+    "table arp ortam_188",
+    "table inet ortam_170",
+    "table arp ortam_170"
+  ],
+  "volume_groups_left": {
+    "volume_groups": [],
+    "physical_volumes": [],
+    "loop_devices": [],
+    "files": []
+  },
+  "all_passed": true
+}

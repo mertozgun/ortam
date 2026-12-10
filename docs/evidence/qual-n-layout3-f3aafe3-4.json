@@ -1,0 +1,59 @@
+{
+ "experiment": "qual-n-layout3",
+ "git_commit": "f3aafe3f39a8a8b354d9e33539866e40f7e37f6e",
+ "harness_commit": "0bb8025d1b2fd39851d4dde8b75f0b77727f0291",
+ "attempt": 4,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "place-3",
+  "probe-3"
+ ],
+ "facts": {
+  "program_sha256": {
+   "p-l3-fresh-2-ortam-control": "f5e78f670f8d59a96107652559b87988161eaf8f38b4b9ffadfa1b77f096ee4b",
+   "p-l3-fresh-2-ortam-node": "5fd399f9661f02d9fde906ee842fda51af73cc9e2e16e11b96f4d32e7ad1189a",
+   "p-l3-fresh-2-ortam-ssh": "1e9529eebdbbd53129c2eff9ec3c248a324ea4fcd6fc93b1978a203fc9841ec8",
+   "p-l3-fresh-2-ortam-guest": "3d37a0adfff7ced7a7f7a1b2afdf7e9b393aeecfa4a8063173f5e5c34ae408c2",
+   "p-l3-fresh-2-ortam-resume": "44181373098e78cdf3afbf3cc09a7f5f8dbd4d9cd53740dadbf076f59a7e073b",
+   "p-l3-fresh-2-ortam": "55a17fcf7b542414b1312264a4a27bb6e5a99513f4b12738e1f9407a0a09a3eb"
+  },
+  "n_answer": {
+   "n3-own-8081": "no_answer",
+   "n3-gw-8081": "no_answer",
+   "n3-other-8081": "no_answer",
+   "n3-own-8443": "no_answer",
+   "n3-gw-8443": "no_answer",
+   "n3-other-8443": "served",
+   "n3-own-9101": "no_answer",
+   "n3-gw-9101": "no_answer",
+   "n3-other-9101": "refused",
+   "n3-own-2222": "no_answer",
+   "n3-gw-2222": "no_answer",
+   "n3-other-2222": "refused",
+   "n3-own-5432": "no_answer",
+   "n3-gw-5432": "no_answer",
+   "n3-other-5432": "refused"
+  },
+  "n_as_expected": {
+   "n3-own-8081": true,
+   "n3-gw-8081": true,
+   "n3-other-8081": true,
+   "n3-own-8443": true,
+   "n3-gw-8443": true,
+   "n3-other-8443": true,
+   "n3-own-9101": true,
+   "n3-gw-9101": true,
+   "n3-other-9101": true,
+   "n3-own-2222": true,
+   "n3-gw-2222": true,
+   "n3-other-2222": true,
+   "n3-own-5432": true,
+   "n3-gw-5432": true,
+   "n3-other-5432": true
+  }
+ },
+ "rejected": [],
+ "unexpected": []
+}

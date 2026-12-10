@@ -164,7 +164,7 @@ class Browser:
     def __init__(self, python, argv, token, out, err):
         self.token, self.lines = token, []
         self.proc = subprocess.Popen([str(python), *argv], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=subprocess.PIPE, text=True)
+                                     stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
         self.proc.stdin.write(token + "\n")
         self.proc.stdin.flush()
         self.threads = [threading.Thread(target=self.copy, args=(stream, path, keep), daemon=True)
@@ -279,7 +279,7 @@ def connect_and_browse(cluster, name, run_dir, python, seconds, looking):
         raise Stop("ortam ssh-config", "refused")
     config = json.loads(done.stdout)["config"]
     ssh = ["ssh", "-F", config, "-o", "BatchMode=yes", "-o", "ServerAliveInterval=15"]
-    got = subprocess.run([*ssh, f"{name}.ortam", f"cat {STATE}/token"], env=cluster.env, capture_output=True, text=True,
+    got = subprocess.run([*ssh, f"{name}.ortam", f"cat {STATE}/token"], env=cluster.env, capture_output=True, encoding="utf-8", errors="replace",
                          stdin=subprocess.DEVNULL, timeout=300)
     token = got.stdout.strip()
     if got.returncode != 0 or len(token) != 64:

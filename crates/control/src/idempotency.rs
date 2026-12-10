@@ -1,7 +1,9 @@
 //! The optional `Idempotency-Key` header on mutating `/v1` requests.
 //!
-//! A key belongs to the caller's organization and is bound to the first request sent under it
-//! for 24 hours. Per key, one row in `idempotency_keys` says which of three things holds:
+//! A key belongs to the caller's organization and to the kind of its API key: operator keys and
+//! organization keys of one organization (the bootstrap organization has both) never share a
+//! key. It is bound to the first request sent under it for 24 hours. Per key, one row in
+//! `idempotency_keys` says which of three things holds:
 //!
 //! - **running**: an attempt is under way in this Control process. The same request again
 //!   answers `409` with `Retry-After`.
@@ -173,6 +175,7 @@ fn request_hash(method: &str, target: &str, body: &[u8]) -> [u8; 32] {
 async fn claim(
     db: &PgPool,
     organization_id: Uuid,
+    operator: bool,
     key: &str,
     hash: [u8; 32],
     running: &Running,
@@ -186,15 +189,16 @@ async fn claim(
     for _ in 0..2 {
         let mut tx = db.begin().await?;
         let inserted = sqlx::query(
-            "INSERT INTO idempotency_keys(organization_id, idem_key, request_hash, object_id, attempt)
-             VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (organization_id, idem_key) DO NOTHING",
+            "INSERT INTO idempotency_keys(organization_id, idem_key, request_hash, object_id, attempt, operator)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (organization_id, operator, idem_key) DO NOTHING",
         )
         .bind(organization_id)
         .bind(key)
         .bind(hash.as_slice())
         .bind(fresh.object_id)
         .bind(running.0)
+        .bind(operator)
         .execute(&mut *tx)
         .await?
         .rows_affected();
@@ -207,12 +211,13 @@ async fn claim(
             "SELECT request_hash, object_id, attempt, status_code, response_body,
                     created_at <= now() - ($3::bigint * interval '1 second')
              FROM idempotency_keys
-             WHERE organization_id = $1 AND idem_key = $2
+             WHERE organization_id = $1 AND idem_key = $2 AND operator = $4
              FOR UPDATE",
         )
         .bind(organization_id)
         .bind(key)
         .bind(RETENTION.as_secs() as i64)
+        .bind(operator)
         .fetch_optional(&mut *tx)
         .await?;
         let Some((stored_hash, object_id, attempt, status_code, response_body, expired)) = row else {
@@ -225,13 +230,14 @@ async fn claim(
                 "UPDATE idempotency_keys
                  SET request_hash = $3, object_id = $4, attempt = $5,
                      status_code = NULL, response_body = NULL, created_at = now()
-                 WHERE organization_id = $1 AND idem_key = $2",
+                 WHERE organization_id = $1 AND idem_key = $2 AND operator = $6",
             )
             .bind(organization_id)
             .bind(key)
             .bind(hash.as_slice())
             .bind(fresh.object_id)
             .bind(running.0)
+            .bind(operator)
             .execute(&mut *tx)
             .await?;
             tx.commit().await?;
@@ -249,11 +255,12 @@ async fn claim(
         }
         sqlx::query(
             "UPDATE idempotency_keys SET attempt = $3
-             WHERE organization_id = $1 AND idem_key = $2",
+             WHERE organization_id = $1 AND idem_key = $2 AND operator = $4",
         )
         .bind(organization_id)
         .bind(key)
         .bind(running.0)
+        .bind(operator)
         .execute(&mut *tx)
         .await?;
         tx.commit().await?;
@@ -270,6 +277,7 @@ async fn claim(
 async fn settle(
     db: &PgPool,
     organization_id: Uuid,
+    operator: bool,
     key: &str,
     token: Uuid,
     answer: Option<(StatusCode, serde_json::Value)>,
@@ -278,13 +286,14 @@ async fn settle(
     let settled = sqlx::query(
         "UPDATE idempotency_keys
          SET attempt = NULL, status_code = $4, response_body = $5
-         WHERE organization_id = $1 AND idem_key = $2 AND attempt = $3",
+         WHERE organization_id = $1 AND idem_key = $2 AND attempt = $3 AND operator = $6",
     )
     .bind(organization_id)
     .bind(key)
     .bind(token)
     .bind(status_code.map(|status: StatusCode| i32::from(status.as_u16())))
     .bind(body)
+    .bind(operator)
     .execute(db)
     .await;
     if let Err(e) = settled {
@@ -307,12 +316,14 @@ fn storable(status: StatusCode, body: &[u8]) -> Option<(StatusCode, serde_json::
     (answer.get("durable_off_server") != Some(&false.into())).then_some((status, answer))
 }
 
-/// Runs the handler behind `next` for a caller of `organization_id`, at most once at a time
-/// per `Idempotency-Key`, or answers with the stored success. `Err` is a refusal by this
-/// layer itself. Without the header, and on a read, the request goes straight to the handler.
+/// Runs the handler behind `next` for a caller of `organization_id` with an operator key or
+/// not (`operator`), at most once at a time per `Idempotency-Key`, or answers with the stored
+/// success. `Err` is a refusal by this layer itself. Without the header, and on a read, the
+/// request goes straight to the handler.
 pub async fn handle(
     db: &PgPool,
     organization_id: Uuid,
+    operator: bool,
     keyed: Keyed,
     max_body_bytes: usize,
     req: Request,
@@ -356,7 +367,7 @@ pub async fn handle(
             "too many requests with an Idempotency-Key are running; try again later",
         );
     };
-    let attempt = match claim(db, organization_id, &key, hash, &running).await {
+    let attempt = match claim(db, organization_id, operator, &key, hash, &running).await {
         Ok(Claim::Run(attempt)) => attempt,
         Ok(Claim::Replay(status, body)) => {
             return Ok(Handled {
@@ -391,7 +402,7 @@ pub async fn handle(
         let running = running;
         let (parts, body) = next.run(req).await.into_parts();
         let body: Bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap_or_default();
-        settle(&db, organization_id, &key, running.0, storable(parts.status, &body)).await;
+        settle(&db, organization_id, operator, &key, running.0, storable(parts.status, &body)).await;
         (parts, body)
     });
     match task.await {
@@ -414,24 +425,25 @@ pub async fn delete_expired(db: &PgPool) -> Result<u64, sqlx::Error> {
     let mut tx = db.begin().await?;
     // The rows are locked first and the running attempts looked up after. An attempt is known
     // as running before it is written into a row, so one found in a locked row is not missed.
-    let expired: Vec<(Uuid, String, Option<Uuid>)> = sqlx::query_as(
-        "SELECT organization_id, idem_key, attempt FROM idempotency_keys
+    let expired: Vec<(Uuid, bool, String, Option<Uuid>)> = sqlx::query_as(
+        "SELECT organization_id, operator, idem_key, attempt FROM idempotency_keys
          WHERE created_at <= now() - ($1::bigint * interval '1 second')
          FOR UPDATE",
     )
     .bind(RETENTION.as_secs() as i64)
     .fetch_all(&mut *tx)
     .await?;
-    let (organizations, keys): (Vec<Uuid>, Vec<String>) = expired
+    let ((organizations, operators), keys): ((Vec<Uuid>, Vec<bool>), Vec<String>) = expired
         .into_iter()
-        .filter(|(_, _, attempt)| !attempt.is_some_and(Running::is_running))
-        .map(|(organization_id, key, _)| (organization_id, key))
+        .filter(|(.., attempt)| !attempt.is_some_and(Running::is_running))
+        .map(|(organization_id, operator, key, _)| ((organization_id, operator), key))
         .unzip();
     let deleted = sqlx::query(
         "DELETE FROM idempotency_keys
-         WHERE (organization_id, idem_key) IN (SELECT * FROM unnest($1::uuid[], $2::text[]))",
+         WHERE (organization_id, operator, idem_key) IN (SELECT * FROM unnest($1::uuid[], $2::bool[], $3::text[]))",
     )
     .bind(organizations)
+    .bind(operators)
     .bind(keys)
     .execute(&mut *tx)
     .await?;

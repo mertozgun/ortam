@@ -16,8 +16,8 @@ You need the API address and an API key. On the Control host, `ortam-control boo
 organization. [Expose Control](operations/expose-control.md) covers serving the API over TLS.
 Setup serves the API on port 8443 with a certificate of its own CA; copy that CA certificate as
 [install](operations/install.md#5-connect-from-your-computer) shows, or leave out `--ca-cert` for a public certificate.
-`ortam` trusts the public certificate authorities it carries, those of the operating system's
-trust store, and the `--ca-cert` given.
+With `--ca-cert`, `ortam` trusts that certificate authority alone for the API. Without it, `ortam`
+trusts the public certificate authorities it carries and those of the operating system's trust store.
 
 ```console
 $ ortam login --url https://ortam.example.com:8443 --ca-cert ortam-api-ca.crt
@@ -48,7 +48,7 @@ up. What a name may be is in the contract, under [Names](contract.md#names); `cr
 
 | Command | What it does |
 |---|---|
-| `login --url <URL> [--key-file <file>] [--ca-cert <file>]` | Checks the key with the API (`GET /v1/whoami`), then saves the settings. Without `--key-file`, the key is read from standard input, hidden at a terminal, and stored in a file of its own. With `--key-file`, the key is used from that file where it is. `--ca-cert` trusts a CA certificate (PEM) for the API. |
+| `login --url <URL> [--key-file <file>] [--ca-cert <file>]` | Checks the key with the API (`GET /v1/whoami`), then saves the settings. Without `--key-file`, the key is read from standard input, hidden at a terminal, and stored in a file of its own. With `--key-file`, the key is used from that file where it is. `--ca-cert` trusts that CA certificate (PEM), and no other, for the API. |
 | `status` | The API address and which key is in use: its id, name and kind (operator or organization). It fails (exit 1) when `GET /health` does not answer `200`. |
 | `create [<name>] [--size small\|medium\|large] [--disk <GiB>] [--from-snapshot <id>] [--protected] [--isolated] [--idle-stop <time>\|never] [--no-start]` | Creates a Sandbox and starts it. A name in use is refused. Without a name, Ortam picks one (`sandbox-3f9c2a1b`) and the command prints it. Without `--size`, `medium`; without `--disk`, the Snapshot's disk or the cluster's default. `--isolated` gives it no network, for good. `--no-start` leaves it Stopped; it starts with the first `exec`, `ortam ssh` or `ssh <name>.ortam`. |
 | `ls [--all]` (alias `list`) | Lists Sandboxes: name, id, state, size, disk, protection, save status, creation time, and the server for an operator key. `--all` includes deleted ones. |
@@ -80,10 +80,10 @@ These need an operator key; the API refuses them for an organization key.
 | Command | What it does |
 |---|---|
 | `nodes` | Lists the servers. |
-| `cluster status` | The cluster's state: servers, saves that need attention, the restore barrier, backups, how full the Sandboxes' bucket is, and garbage collection. [Watch a cluster](operations/monitoring.md) says what to watch. |
+| `cluster status` | The cluster's state: servers, saves that need attention, the restore barrier, servers whose requests Control refuses, backups, how full the Sandboxes' bucket is, and garbage collection. [Watch a cluster](operations/monitoring.md) says what to watch. |
 | `gc run` | Runs garbage collection now. |
-| `fence-confirm <node>` | Confirms that an unreachable server is off. Its Sandboxes can then start on other servers from their last restore point. Confirm only a server that is really off. |
-| `quarantine ls` (alias `list`), `quarantine promote <id>`, `quarantine discard <id>` | Lists quarantined disks, makes one its Sandbox's restore point, or deletes one. A promoted disk is kept on its server; `promote` prints the `discard` command that frees its room. |
+| `fence-confirm <node> [--force]` | Confirms that an unreachable server is off. Its Sandboxes can then start on other servers from their last restore point. Confirm only a server that is really off. A server that still reports (online, or heard from within `--node-timeout-secs`) is refused unless you add `--force`. |
+| `quarantine ls` (alias `list`), `quarantine promote <id> [--force]`, `quarantine discard <id>` | Lists quarantined disks, makes one its Sandbox's restore point, or deletes one. A promoted disk is kept on its server; `promote` prints the `discard` command that frees its room. `promote` refuses a disk when the Sandbox's restore point may be newer (saved or promoted after the disk's run, or that run is not known) unless you add `--force`. |
 
 The help lists these commands only for an operator key. After `ortam login`, the help knows the
 kind of key from the login. For a key from the environment, it asks the API (`GET /v1/whoami`)
@@ -121,7 +121,7 @@ For agents and CI, these replace `ortam login`. Each one overrides the matching 
 |---|---|
 | `ORTAM_API_URL` | The API address. |
 | `ORTAM_API_KEY_FILE` | The path of the key file, with the ownership and mode above. |
-| `ORTAM_CA_CERT` | A CA certificate (PEM) to trust, for a private CA. |
+| `ORTAM_CA_CERT` | A CA certificate (PEM) to trust instead of the public and the system's ones, for a private CA. |
 | `XDG_CONFIG_HOME` | Where the settings directory is (see above). |
 
 ```sh

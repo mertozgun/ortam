@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import common
 import items
 import qual
 import receipt
@@ -55,6 +56,7 @@ def inventory(directory, **changes):
         "attempt": 1,
         "ortam_cli": "/usr/local/bin/ortam",
         "artifacts_url": "https://downloads.example.invalid/rc",
+        "previous_release": {"repository": "https://git.example.invalid/ortam", "tag": "v0.0.9", "commit": "c" * 40},
         "s3": {"endpoint": "https://fsn1.example.invalid", "region": "fsn1",
                "bucket_layout3": "qual-bucket-three", "bucket_layout1": "qual-bucket-one",
                "backup_layout3": "qual-backup-three", "backup_layout1": "qual-backup-one"},
@@ -251,6 +253,7 @@ class Runner(unittest.TestCase):
                         mock.patch.object(qual, "head_is_release", lambda inv: None),
                         mock.patch.object(qual, "fresh_machines_problem", lambda inv, item: None),
                         mock.patch.object(qual, "machines_problem", lambda inv, item: None),
+                        mock.patch.object(qual, "attempt_problem", lambda inv, item: None),
                         mock.patch.object(qual, "fixed_release_problem", lambda inv: None),
                         mock.patch.object(qual, "installed_problem", lambda inv, item: None)]
         for p in self.patches:
@@ -277,23 +280,38 @@ class Runner(unittest.TestCase):
         self.assertEqual(seen, ["dr-1", "fresh-1", "fresh-2", "l3-control", "fresh-2"])
 
     def test_an_item_waits_for_every_one_it_needs(self):
+        with mock.patch.object(qual, "fresh_install_problem", lambda inv: None):
+            self.assertIsNone(qual.prerequisite_problem(self.inv, "a-fresh-fixed"))  # needs no other item
         self.assertIn("does not exist", qual.prerequisite_problem(self.inv, "d"))
-        self.receipt("b")
-        self.assertIn("does not exist", qual.prerequisite_problem(self.inv, "d"))  # e too
-        self.receipt("e", unexpected=["e_connected"])
+        self.receipt("b", unexpected=["a_doctor_ok"])
         self.assertIn("unexpected", qual.prerequisite_problem(self.inv, "d"))
-        self.receipt("e", outcome="stopped")
+        self.receipt("b", outcome="stopped")
         self.assertIn("stopped", qual.prerequisite_problem(self.inv, "d"))
-        self.receipt("e")
-        self.assertIn("does not exist", qual.prerequisite_problem(self.inv, "d"))  # g too: fresh-1 runs one at a time
-        self.receipt("g")
-        self.assertIn("does not exist", qual.prerequisite_problem(self.inv, "d"))  # n and x: on the previous build first
-        self.receipt("n")
-        self.receipt("x")
-        self.receipt("p")
+        self.receipt("b")
         self.assertIsNone(qual.prerequisite_problem(self.inv, "d"))
+        # After D, one at a time on layout 2; P powers fresh-2 off: it runs last there.
+        self.receipt("d")
+        for before, after in (("b-fixed", "n-fixed"), ("n-fixed", "x-fixed"), ("x-fixed", "g"), ("g", "e-start")):
+            self.assertIn(f"qual-{before}-", qual.prerequisite_problem(self.inv, after))
+            self.assertIn("does not exist", qual.prerequisite_problem(self.inv, "p"))
+            self.receipt(before)
+            self.assertIsNone(qual.prerequisite_problem(self.inv, after))
+        self.assertIn("does not exist", qual.prerequisite_problem(self.inv, "p"))  # e too
+        self.receipt("e")
+        self.assertIsNone(qual.prerequisite_problem(self.inv, "p"))
+        # Layout 3 is installed on the machines C leaves.
+        self.assertIn("does not exist", qual.prerequisite_problem(self.inv, "a-layout3"))
+        self.receipt("c")
+        self.assertIsNone(qual.prerequisite_problem(self.inv, "a-layout3"))
+        # The fresh install runs on dr-1's server before C, which then needs it reinstalled; its other
+        # condition, fresh-1 reinstalled in this attempt, is fresh_install_problem's.
+        with mock.patch.object(qual, "fresh_install_problem", lambda inv: None):
+            self.assertIsNone(qual.prerequisite_problem(self.inv, "a-fresh-fixed"))
+        self.receipt("p")
+        self.assertIn("qual-a-fresh-fixed-", qual.prerequisite_problem(self.inv, "c-prepare"))
+        self.receipt("a-fresh-fixed")
+        self.assertIsNone(qual.prerequisite_problem(self.inv, "c-prepare"))
         self.assertIsNone(qual.prerequisite_problem(self.inv, "a-layout1"))
-        self.assertIsNone(qual.prerequisite_problem(self.inv, "a-layout3"))  # beside a-layout1, on other machines
 
     def test_what_runs_the_fixed_release_needs_its_commit_named_and_here(self):
         self.patches.pop(-2).stop()  # the real fixed_release_problem
@@ -306,40 +324,113 @@ class Runner(unittest.TestCase):
         self.assertIn("does not exist", qual.prerequisite_problem(self.inv, "n-fixed"))  # now only d is missing
         self.assertIsNone(qual.fixed_release_problem(self.inv))
 
-    def test_the_fresh_install_waits_for_its_buckets_and_for_the_old_machines_power_off(self):
+    def test_a_command_whose_output_is_not_utf8_is_read(self):
+        self.inv.prepare()
+        done = subprocess.CompletedProcess([], 0, stdout=b"setup \xbb done\n", stderr=b"")
+        seen = {}
+        def fake(*a, **k):
+            seen.update(k)
+            return done
+        with mock.patch.object(common.subprocess, "run", fake):
+            self.assertEqual(self.inv.machine("fresh-1").run("true"), "setup \ufffd done\n")
+            self.inv.machine("fresh-1").run("cat", stdin="answer\n")
+        self.assertEqual(seen["input"], b"answer\n")
+        self.assertNotIn("text", seen)
+
+    def test_an_item_refuses_what_one_shot_asks_before_it(self):
+        real = [x for x in self.patches if getattr(x, "attribute", "") == "attempt_problem"][0]
+        real.stop()
+        self.patches.remove(real)
+        self.inv.prepare()
+        cli, key = Path(self.dir.name) / "ortam", Path(self.dir.name) / "id"
+        self.inv.cli, self.inv.identity = cli, key
+        delayed = "md1 : active raid1 nvme1n1p3[0] nvme0n1p3[1]\n      465370432 blocks [2/2] [UU]\n      \tresync=DELAYED\n\n"
+        answers = {"mdstat": (0, delayed), "test -s": (1, ""), "empty": (1, "")}
+        def run(machine, script, **k):
+            return next(v for needle, v in answers.items() if needle in script)
+        with mock.patch("common.Machine.run", run):
+            found = qual.attempt_problem(self.inv, "a-layout1")
+            self.assertIn("ortam_cli does not exist", found)
+            self.assertIn("ssh_identity does not exist", found)
+            self.assertIn("fresh-1 is not marked reinstalled in this attempt", found)
+            self.assertIn("not empty", found)
+            cli.write_text(""), key.write_text("")
+            (self.inv.run_dir / qual.REINSTALLED.format(label="fresh-1")).write_text("x\n")
+            found = qual.attempt_problem(self.inv, "a-layout1")
+            self.assertIn("/dev/md1 resync DELAYED", found)
+            self.assertIn("c-prepare" and "holds no /root/qual-keys-layout1.env", qual.attempt_problem(self.inv, "c-prepare"))
+            running = "md1 : active raid1 nvme1n1p3[0] nvme0n1p3[1]\n      [=>....]  resync =  5.1% (1/2) finish=35.7min\n"
+            answers.update({"mdstat": (0, running), "test -s": (0, ""), "empty": (0, "")})
+            self.assertIsNone(qual.attempt_problem(self.inv, "a-layout1"))
+            self.assertIsNone(qual.attempt_problem(self.inv, "d"))
+
+    def test_only_a_waiting_resync_holds_the_take_out(self):
+        mdstat = ("md0 : active raid1 nvme1n1p1[0] nvme0n1p1[1]\n      33520640 blocks [2/2] [UU]\n      \tresync=DELAYED\n\n"
+                  "md2 : active raid1 nvme0n1p3[1] nvme1n1p3[0]\n      [=>...]  resync =  5.1% (24007552/465370432)\n\n")
+        self.assertIsNone(qual.resync_waits(mdstat, "md2"))  # running: failing the member ends it
+        self.assertEqual(qual.resync_waits(mdstat, "md0"), "DELAYED")
+        self.assertEqual(qual.resync_waits(mdstat.replace("DELAYED", "PENDING"), "md0"), "PENDING")
+        self.assertIsNone(qual.resync_waits("md2 : active raid1 a[0] b[1]\n      1 blocks [2/2] [UU]\n", "md2"))
+        self.assertIsNone(qual.resync_waits(mdstat, "md20"))
+
+    def test_b_fixed_reads_the_revoked_node_from_the_node_list(self):
+        # Cluster status leaves revoked servers out (monitoring.md): b-fixed follows node-2 in /v1/nodes.
+        states = iter(["online", "unreachable", "unreachable", "online"])
+        cluster = mock.Mock()
+        cluster.node_status.return_value = None  # as cluster status answers for a revoked node
+        cluster.api.side_effect = lambda method, path, *a, **k: (200, {"nodes": [{"id": "node-2", "status": next(states, "online"),
+                                                                              "rejoin_quarantine_pending": False}]})
+        ctx = mock.Mock(inv=self.inv)
+        ctx.step.side_effect = lambda name: None if name != "move" else (_ for _ in ()).throw(StopIteration)
+        with mock.patch.object(items, "Cluster", lambda inv, name: cluster), mock.patch.object(items, "record_installed"), \
+                mock.patch.object(items, "pipe"), mock.patch("common.Machine.run", lambda *a, **k: ""):
+            with self.assertRaises(StopIteration):  # it got past the revoke and the join to the moves
+                items.b_fixed(ctx)
+        facts = {c.args[0]: c.args[1] for c in ctx.fact.call_args_list}
+        self.assertTrue(facts["b_revoked_unreachable"])
+        self.assertTrue(facts["b_online_after_rejoin"])
+
+    def test_a_rerun_after_a_harness_void_says_so_in_its_receipt(self):
+        def ends(ctx):
+            pass
+        self.receipt("d")
+        with mock.patch.dict(items.ITEMS, {"b-fixed": ends}):
+            self.assertEqual(qual.run_item(self.inv, "b-fixed", "f" * 40), 0)
+        body = json.loads((self.evidence / f"qual-b-fixed-{COMMIT[:7]}-1.json").read_text())
+        self.assertEqual(body["facts"]["rerun_after_harness_void"], "f" * 40)
+        with mock.patch.object(qual, "Inventory", lambda path: self.inv), self.assertRaises(SystemExit):
+            qual.main(["b-fixed", "--inventory", "x", "--rerun-after-void", "abc"])
+
+    def test_reinstalled_marks_the_machine_in_this_attempt(self):
+        self.inv.prepare()
+        done = mock.Mock(returncode=0, stdout="")
+        with mock.patch.object(qual.subprocess, "run", lambda *a, **k: done):
+            qual.reinstalled(self.inv, "fresh-1")
+        self.assertTrue((self.inv.run_dir / qual.REINSTALLED.format(label="fresh-1")).exists())
+
+    def test_the_fresh_install_waits_for_its_buckets_and_fresh_1(self):
         self.assertIn("no bucket_fresh", qual.fresh_install_problem(self.inv))
         self.inv.buckets["fresh"], self.inv.backup_buckets["fresh"] = "qual-sbxf-1", "qual-bakf-1"
         self.inv.prepare()
-        self.assertIn("powered off yet", qual.fresh_install_problem(self.inv))
-        (self.inv.run_dir / items.FRESH1_OFF).write_text("2026-12-09T21:40:00Z\n")
-        self.assertIsNone(qual.fresh_install_problem(self.inv))
-
-    def test_the_finals_run_only_once_fixed_commit_moved_after_d(self):
-        self.inv.fixed_commit = "a" * 40
-        for name in items.NEEDS["c-prepare"]:
-            self.receipt(name)
-        (self.evidence / f"qual-d-{COMMIT[:7]}-1.json").write_text(
-            json.dumps({"outcome": "completed", "unexpected": [], "facts": {"fixed_commit": "a" * 40}}))
-        self.assertIn("runs only once it has moved", qual.prerequisite_problem(self.inv, "d-final"))
-        for name in qual.FINAL_ITEMS:
-            (self.evidence / f"qual-{name}-{COMMIT[:7]}-1.json").unlink()
-        self.assertIsNone(qual.prerequisite_problem(self.inv, "c-prepare"))  # not moved: C needs no finals
-        self.inv.fixed_commit = "b" * 40
-        self.assertIsNone(qual.prerequisite_problem(self.inv, "d-final"))
-        self.assertIn("does not exist", qual.prerequisite_problem(self.inv, "c-prepare"))  # moved: it needs them
+        self.assertIn("not marked reinstalled in this attempt", qual.fresh_install_problem(self.inv))
+        (self.inv.run_dir / qual.REINSTALLED.format(label="fresh-1")).write_text("2026-12-10T10:00:00Z\n")
+        with mock.patch.object(self.inv.machine("fresh-1"), "run", lambda *a, **k: (255, "")):
+            self.assertIn("does not answer", qual.fresh_install_problem(self.inv))
+        with mock.patch.object(self.inv.machine("fresh-1"), "run", lambda *a, **k: (0, "")):
+            self.assertIsNone(qual.fresh_install_problem(self.inv))
 
     def test_what_runs_on_the_fixed_release_names_the_commit_layout_2_runs(self):
         self.patches.pop(-1).stop()  # the real installed_problem
         (self.evidence / f"qual-d-{COMMIT[:7]}-1.json").write_text(json.dumps({"facts": {"fixed_commit": "a" * 40}}))
         self.inv.fixed_commit = "b" * 40
         self.assertIn("layout 2 runs aaaaaaaaaaaa", qual.installed_problem(self.inv, "n-fixed"))
-        self.assertIsNone(qual.installed_problem(self.inv, "d-final"))  # the upgrade to it
-        (self.evidence / f"qual-d-final-{COMMIT[:7]}-1.json").write_text(json.dumps({"facts": {"fixed_commit": "b" * 40}}))
-        self.assertIsNone(qual.installed_problem(self.inv, "x-final"))
+        self.assertIsNone(qual.installed_problem(self.inv, "d"))  # the upgrade to it
+        self.inv.fixed_commit = "a" * 40
+        self.assertIsNone(qual.installed_problem(self.inv, "x-fixed"))
         self.inv.prepare()
-        (self.inv.run_dir / "layout1-releases.json").write_text(json.dumps({"fixed": "ortam-" + "a" * 12 + "-x86_64-linux"}))
-        self.assertIn("built last is not", qual.installed_problem(self.inv, "c-prepare"))
         (self.inv.run_dir / "layout1-releases.json").write_text(json.dumps({"fixed": "ortam-" + "b" * 12 + "-x86_64-linux"}))
+        self.assertIn("built last is not", qual.installed_problem(self.inv, "c-prepare"))
+        (self.inv.run_dir / "layout1-releases.json").write_text(json.dumps({"fixed": "ortam-" + "a" * 12 + "-x86_64-linux"}))
         self.assertIsNone(qual.installed_problem(self.inv, "c-prepare"))
 
     def test_an_install_names_what_an_earlier_install_left_on_its_machines(self):
@@ -388,8 +479,8 @@ class Runner(unittest.TestCase):
         def interrupted(ctx):
             ctx.step("build")
             raise KeyboardInterrupt
-        with mock.patch.dict(items.ITEMS, {"a-layout3": interrupted}), mock.patch.object(qual, "Inventory", lambda path: self.inv):
-            self.assertEqual(qual.main(["a-layout3", "--inventory", "x"]), 2)
+        with mock.patch.dict(items.ITEMS, {"a-layout1": interrupted}), mock.patch.object(qual, "Inventory", lambda path: self.inv):
+            self.assertEqual(qual.main(["a-layout1", "--inventory", "x"]), 2)
         self.assertEqual(list(self.evidence.iterdir()), [])
 
     def test_run_item_refuses_an_item_whose_receipt_exists_or_whose_predecessor_did_not_end_well(self):
@@ -400,7 +491,7 @@ class Runner(unittest.TestCase):
             self.receipt("g")
             with self.assertRaises(qual.Blocked):
                 qual.run_item(self.inv, "g")
-            self.receipt("g", unexpected=["g_probe_passed"])
+            self.receipt("b", unexpected=["a_doctor_ok"])
             with self.assertRaises(qual.Blocked):
                 qual.run_item(self.inv, "d")
 
@@ -592,6 +683,10 @@ class Inventories(unittest.TestCase):
                            {"machines": {"fresh-1": {"ssh": "u@a"}, "fresh-2": {"ssh": "u@b", "pool_devices": ["sdb"]},
                                          "dr-1": {"ssh": "u@c"}, "l3-control": {"ssh": "u@c"}}},
                            {"artifacts_url": "http://example.invalid"},
+                           # layout 3 runs the release commit after C: it must be the release shipped
+                           {"fixed_commit": "a" * 40},
+                           {"previous_release": {"repository": "https://git.example.invalid/ortam", "tag": "0.0.9", "commit": "c" * 40}},
+                           {"previous_release": {"repository": "https://git.example.invalid/ortam", "tag": "v0.0.9", "commit": "c"}},
                            {"machines": {"fresh-1": {"ssh": "u@a", "pool_devices": ["/dev/nvme1n1p3"],
                                                      "raid": {"array": "/dev/md1", "member": "/dev/nvme0n1p4"}},
                                          "fresh-2": {"ssh": "u@b"}, "dr-1": {"ssh": "u@c"}, "l3-control": {"ssh": "u@c"}}},
@@ -605,47 +700,41 @@ class Inventories(unittest.TestCase):
 class NetProbe(unittest.TestCase):
     def test_what_each_port_should_answer_from_a_sandbox(self):
         own, other = mock.Mock(address="198.51.100.8"), mock.Mock(address="198.51.100.7")
-        apart = {p["name"]: (e, d) for p, e, d in items.n_probes("n3", own, other, {"control"})}
-        self.assertEqual(apart["n3-own-8443"], (("no_answer",), ()))
-        self.assertEqual(apart["n3-own-8081"], (("no_answer",), ()))  # its own host: never the known defect
-        self.assertEqual(apart["n3-gw-5432"], (("no_answer",), ()))
-        self.assertEqual(apart["n3-other-8443"], (("served",), ()))
-        # Control's internal port must not be reached; its heartbeat's 401 is the defect on 273ffaf4.
-        self.assertEqual(apart["n3-other-8081"], (items.NOT_REACHED, ("http_401",)))
-        self.assertEqual(apart["n3-other-9101"], (items.NOT_REACHED, ()))  # a Control machine alone runs no node
-        self.assertEqual(apart["n3-other-2222"], (items.NOT_REACHED, ()))
-        self.assertEqual(apart["n3-other-5432"], (items.NOT_REACHED, ()))
-        node = {p["name"]: (e, d) for p, e, d in items.n_probes("n2-1", own, other, {"node"})}
-        self.assertEqual(node["n2-1-other-9101"], (items.NOT_REACHED, ("tls_refused",)))
-        self.assertEqual(node["n2-1-other-2222"], (("ssh",), ()))
-        self.assertEqual(node["n2-1-other-8443"], (items.NOT_REACHED, ()))
-        both = {p["name"]: p for p, _, _ in items.n_probes("n2-2", own, other, {"control", "node"})}
+        apart = {p["name"]: e for p, e in items.n_probes("n3", own, other, {"control"})}
+        self.assertEqual(apart["n3-own-8443"], ("no_answer",))
+        self.assertEqual(apart["n3-own-8081"], ("no_answer",))
+        self.assertEqual(apart["n3-gw-5432"], ("no_answer",))
+        self.assertEqual(apart["n3-other-8443"], ("served",))
+        # The cluster's internal endpoints must not be reached, also where they run.
+        self.assertEqual(apart["n3-other-8081"], items.NOT_REACHED)
+        self.assertEqual(apart["n3-other-9101"], items.NOT_REACHED)
+        self.assertEqual(apart["n3-other-2222"], items.NOT_REACHED)
+        self.assertEqual(apart["n3-other-5432"], items.NOT_REACHED)
+        node = {p["name"]: e for p, e in items.n_probes("n2-1", own, other, {"node"})}
+        self.assertEqual(node["n2-1-other-9101"], items.NOT_REACHED)
+        self.assertEqual(node["n2-1-other-2222"], ("ssh",))
+        self.assertEqual(node["n2-1-other-8443"], items.NOT_REACHED)
+        both = {p["name"]: p for p, _ in items.n_probes("n2-2", own, other, {"control", "node"})}
         self.assertEqual(both["n2-2-other-8081"]["kind"], "heartbeat")
         self.assertEqual(len(both), 15)
         for name in list(both) + list(node) + list(apart):
             self.assertTrue(receipt.QUALIFIER.match(name), name)
 
-    def test_the_known_defect_is_recorded_as_such_only_before_the_fix(self):
+    def test_an_internal_port_that_answers_is_unexpected(self):
         own, other = mock.Mock(address="198.51.100.8"), mock.Mock(address="198.51.100.7")
-        answers = {p["name"]: "no_answer" for p, _, _ in items.n_probes("n2-2", own, other, {"control", "node"})}
+        answers = {p["name"]: "no_answer" for p, _ in items.n_probes("n2-2", own, other, {"control", "node"})}
         answers.update({"n2-2-other-8081": "http_401", "n2-2-other-9101": "tls_refused", "n2-2-other-8443": "served",
                         "n2-2-other-2222": "ssh", "n2-2-own-9101": "tls_refused"})
-        for strict in (False, True):
-            ctx = mock.Mock(inv=mock.Mock(fixed_commit="0123456789ab" + "c" * 28))
-            cluster = mock.Mock()
-            cluster.sh.return_value = json.dumps(answers)
-            items.n_probe(ctx, cluster, "n-22", "n2-2", own, other, {"control", "node"}, strict)
-            facts = {(c.args[0], c.kwargs["of"]): c.args[1] for c in ctx.fact.call_args_list}
-            self.assertEqual(facts[("n_as_expected", "n2-2-own-9101")], False)  # own host reached: never excused
-            self.assertEqual(facts[("n_as_expected", "n2-2-other-8443")], True)
-            if strict:
-                self.assertEqual(facts[("n_as_expected", "n2-2-other-8081")], False)
-                self.assertNotIn(("n_known_defect", "n2-2-other-8081"), facts)
-            else:
-                self.assertEqual(facts[("n_known_defect", "n2-2-other-8081")], "reachable (defect, fixed in 0123456789ab)")
-                self.assertEqual(facts[("n_known_defect", "n2-2-other-9101")], "reachable (defect, fixed in 0123456789ab)")
-                self.assertNotIn(("n_as_expected", "n2-2-other-8081"), facts)
-                self.assertTrue(receipt.PATTERNS["defect"].match(facts[("n_known_defect", "n2-2-other-8081")]))
+        ctx, cluster = mock.Mock(), mock.Mock()
+        cluster.sh.return_value = json.dumps(answers)
+        items.n_probe(ctx, cluster, "n-22", "n2-2", own, other, {"control", "node"})
+        facts = {(c.args[0], c.kwargs["of"]): c.args[1] for c in ctx.fact.call_args_list}
+        self.assertEqual(facts[("n_as_expected", "n2-2-own-9101")], False)
+        self.assertEqual(facts[("n_as_expected", "n2-2-other-8443")], True)
+        self.assertEqual(facts[("n_as_expected", "n2-2-other-2222")], True)
+        self.assertEqual(facts[("n_as_expected", "n2-2-other-8081")], False)
+        self.assertEqual(facts[("n_as_expected", "n2-2-other-9101")], False)
+        self.assertEqual(facts[("n_answer", "n2-2-other-8081")], "http_401")
 
     def test_the_probe_tells_refused_ssh_and_tls_apart(self):
         import socket

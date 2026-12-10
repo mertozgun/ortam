@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds a release: target/ortam-<commit>-x86_64-linux.tar.gz, which holds the binaries, the
-# setup and doctor scripts, the unit files and the image build. Copy it to each server and
-# run setup from it (docs/operations/install.md).
+# setup and doctor scripts, the unit files, the image build and the documentation their
+# messages point to (without the receipts of docs/evidence). Copy it to each server and run setup from it (docs/operations/install.md).
 #
 #   deploy/build-release.sh
 #
@@ -53,7 +53,7 @@ umask 022
 export LC_ALL=C
 rm -rf "${STAGE:?}" "$STAGE.tar.gz"
 mkdir -p "$STAGE/bin"
-git -c tar.umask=0022 archive HEAD deploy images LICENSE NOTICE README.md | tar -x --no-same-permissions -C "$STAGE"
+git -c tar.umask=0022 archive HEAD deploy docs ':(exclude)docs/evidence' images LICENSE NOTICE README.md | tar -x --no-same-permissions -C "$STAGE"
 for binary in "${BINARIES[@]}"; do install -m 0755 "target/release/$binary" "$STAGE/bin/$binary"; done
 install -m 0755 "target/$GUEST_TARGET/release/ortam-guest" "$STAGE/bin/ortam-guest"
 install -m 0755 "target/$GUEST_TARGET/release/ortam-resume" "$STAGE/bin/ortam-resume"

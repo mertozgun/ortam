@@ -8,10 +8,13 @@
                                                     and prints its fingerprint
     qual.py <item>      --inventory <file> [--dry-run]
 
-Commands, in two lanes until b: a-layout3, n-layout3, f on l3-control and fresh-2; a-layout1,
-e-start, e-finish on fresh-1 beside them; then (fresh-2 reinstalled) b, g, n-layout2, x, p, d (to
-the fixed release), n-fixed, x-fixed (and d-final, n-final, x-final if fixed_commit moved); then (dr-1 reinstalled) c-prepare (disaster-recovery.md steps 1 to 8),
-c-login (step 9), c-verify (steps 10 and 11, then the checks); docs/qualification.md, Order.
+Commands, in order: a-layout1 on fresh-1 (the previous release), b (fresh-2 joins: layout 2), d
+(layout 2 upgraded to the fixed release), b-fixed, n-fixed, x-fixed, g, e-start, e-finish, p; then
+(dr-1 reinstalled) c-prepare (disaster-recovery.md steps 1 to 8), c-login (step 9), c-verify
+(steps 10 and 11, then the checks); then (l3-control and fresh-2 reinstalled) a-layout3,
+n-layout3, f; a-fresh-fixed on dr-1's server, once fresh-1 is reinstalled and before C (dr-1
+reinstalled after it);
+docs/qualification.md, Order.
 `--dry-run` prints the item's steps and touches nothing. Each runs once, by one operator, after
 what it needs (items.NEEDS); commands on different machines may run at the same time.
 
@@ -31,7 +34,9 @@ import json
 import re
 import subprocess
 import sys
+import time
 import traceback
+from pathlib import Path
 
 import items
 import reinstall
@@ -143,11 +148,7 @@ def prerequisite_problem(inv, item):
         problem = fixed_release_problem(inv)
         if problem:
             return problem
-    if item == "d-final" and not fixed_moved(inv):
-        return "fixed_commit is the commit D installed: d-final runs only once it has moved"
     for need in items.NEEDS.get(item, ()):
-        if need in FINAL_ITEMS and item not in FINAL_ITEMS and not fixed_moved(inv):
-            continue  # fixed_commit never moved after D: nothing for the finals to do
         if need in items.CARRIES:
             if need not in load_carry(carry_path(inv, items.CARRIES[need]))["commands"]:
                 return f"{need} has not run to its end in this attempt"
@@ -162,27 +163,20 @@ def prerequisite_problem(inv, item):
     if problem:
         return problem
     if item == "a-fresh-fixed":
-        c = receipt_path(inv, "c")  # beside c-verify, but not after it failed
-        if c.exists() and (lambda body: body.get("outcome") != "completed" or body.get("unexpected"))(json.loads(c.read_text())):
-            return f"{c.name} stopped or holds unexpected facts: start over (docs/qualification.md, One shot)"
         return fresh_install_problem(inv)
     return None
 
 
 def installed_fixed(inv):
-    """The fixed release layout 2 runs, as the last upgrade's receipt names it (d-final's, else
-    D's), or None before D."""
-    for name in ("d-final", "d"):
-        path = receipt_path(inv, name)
-        if path.exists():
-            return json.loads(path.read_text()).get("facts", {}).get("fixed_commit")
-    return None
+    """The fixed release layout 2 runs, as D's receipt names it, or None before D."""
+    path = receipt_path(inv, "d")
+    return json.loads(path.read_text()).get("facts", {}).get("fixed_commit") if path.exists() else None
 
 
 def installed_problem(inv, item):
     """What runs on layout 2's fixed release, or restores or installs it, must name the commit
     layout 2 runs: a receipt never names a commit other than the one that ran."""
-    if item not in FIXED_ITEMS or item in ("d", "d-final"):
+    if item not in FIXED_ITEMS or item == "d":
         return None
     running = installed_fixed(inv)
     if running and running != inv.fixed_commit:
@@ -197,36 +191,29 @@ def installed_problem(inv, item):
     return None
 
 
-FINAL_ITEMS = ("d-final", "n-final", "x-final", "p-final", "f-final", "f-final2", "f-final3", "f-final4")
-
-
-def fixed_moved(inv):
-    """fixed_commit is no longer the commit D installed (D's receipt names it)."""
-    path = receipt_path(inv, "d")
-    return path.exists() and json.loads(path.read_text()).get("facts", {}).get("fixed_commit") != inv.fixed_commit
-
-
 # The commands that run the fixed release (inventory fixed_commit).
-FIXED_ITEMS = ("d", "n-fixed", "x-fixed", "d-final", "n-final", "x-final", "p-final", "f-final", "f-final2", "f-final3", "f-final4", "c-prepare",
-               "a-fresh-fixed")
+FIXED_ITEMS = ("d", "b-fixed", "n-fixed", "x-fixed", "g", "e-start", "e-finish", "p", "c-prepare", "a-fresh-fixed")
 
 
 def fixed_release_problem(inv):
     """Why the fixed release cannot be built from this repository, or None."""
     if not inv.fixed_commit:
-        return "the inventory names no fixed_commit (the release that fixes N's defect)"
+        return "the inventory names no fixed_commit (the release shipped, which D upgrades layout 2 to)"
     if not items.refs_holding(inv.fixed_commit):
         return "no branch or tag of this repository holds fixed_commit: fetch the branch that has it"
     return None
 
 
 def fresh_install_problem(inv):
-    """Why a-fresh-fixed cannot start yet, or None: its two buckets, and c-prepare's confirmation
-    that fresh-1, the old Control machine, is powered off."""
+    """Why a-fresh-fixed cannot start yet, or None: its two buckets, and fresh-1, where it keeps its
+    keys' copy, reinstalled with its host key learned."""
     if "fresh" not in inv.buckets:
         return "the inventory names no bucket_fresh and backup_fresh (a-fresh-fixed's own buckets)"
-    if not (inv.run_dir / items.FRESH1_OFF).exists():
-        return "c-prepare has not confirmed fresh-1 powered off yet (step lose): fresh-1 is C's old Control machine until then"
+    if not (inv.run_dir / REINSTALLED.format(label="fresh-1")).exists():
+        return ("fresh-1, where a-fresh-fixed keeps its keys' copy, is not marked reinstalled in this attempt: once it is "
+                "reinstalled, run qual.py reinstalled fresh-1")
+    if inv.machine("fresh-1").run("sudo -n true", check=False, timeout=60)[0] != 0:
+        return "fresh-1, where a-fresh-fixed keeps its keys' copy, does not answer over SSH"
     return None
 
 
@@ -265,6 +252,64 @@ def fresh_machines_problem(inv, item):
             raise Void(f"{label} could not be checked for an earlier install (exit {code}; see run.log)")
         found += [f"{label}: {line.strip()}" for line in out.splitlines() if line.strip()]
     return f"not as reinstalled, reinstall: {'; '.join(found)}" if found else None
+
+
+# The buckets an install item installs with: each must be empty (a new attempt empties them).
+INSTALL_BUCKETS = {"a-layout1": "layout1", "a-layout3": "layout3", "a-fresh-fixed": "fresh"}
+
+
+def buckets_problem(inv, item):
+    """For an install item: which of its two buckets holds something, or None. Asked from the
+    install's machine, with the storage keys there; s3.py goes on the command's input."""
+    layout = INSTALL_BUCKETS.get(item)
+    if layout is None or layout not in inv.buckets:
+        return None
+    machine, script = inv.machine(items.CLEAN[item][0]), (items.HERE / "remote" / "s3.py").read_text()
+    full = [kind for kind, bucket in (("the Sandboxes' bucket", inv.buckets[layout]), ("the backup bucket", inv.backup_buckets[layout]))
+            if machine.run(f"python3 - empty {q(bucket)}", sudo=True, stdin=script, check=False, timeout=600)[0] != 0]
+    return f"{' and '.join(full)} of {layout} not empty: empty them for a new attempt (docs/qualification.md, One shot)" if full else None
+
+
+def resync_waits(mdstat, array):
+    """`DELAYED` or `PENDING` when the array's resync waits to run, else None. A waiting resync
+    keeps a failed member busy; a running one ends when the member fails (install.md step 2)."""
+    lines, inside = [], False
+    for line in mdstat.splitlines():
+        if re.match(r"^md\S* :", line):
+            inside = line.startswith(f"{array} :")
+        elif inside:
+            lines.append(line)
+    found = re.search(r"resync=(DELAYED|PENDING)", "\n".join(lines))
+    return found.group(1) if found else None
+
+
+def attempt_problem(inv, item):
+    """What One shot asks before an item, checked as it starts, or None: an install's machines
+    reinstalled in this attempt (`reinstalled` marks them), their mirror's resync over (install.md
+    step 2 cannot take the partition out before), its buckets empty, the keys' copy C restores
+    with, and this computer's CLI and SSH key."""
+    problems = []
+    if not inv.cli.is_file():
+        problems.append("ortam_cli does not exist")
+    if not inv.identity.is_file():
+        problems.append("ssh_identity does not exist")
+    for label in items.CLEAN.get(item, ()):
+        if not (inv.run_dir / REINSTALLED.format(label=label)).exists():
+            problems.append(f"{label} is not marked reinstalled in this attempt: reinstall it, then qual.py reinstalled {label}")
+            continue
+        m = inv.machine(label)
+        if m.raid:
+            code, out = m.run("cat /proc/mdstat", check=False, timeout=60)
+            waiting = resync_waits(out, Path(m.raid["array"]).name) if code == 0 else "unreadable"
+            if waiting:
+                problems.append(f"{label}: {m.raid['array']} resync {waiting}: the take-out is refused until it runs "
+                                "(install.md step 2; /proc/mdstat)")
+    if item == "c-prepare":
+        copy = items.KEYS_COPY.format(layout="layout1")
+        if inv.machine("fresh-2").run(f"sudo test -s {copy}", check=False, timeout=60)[0] != 0:
+            problems.append(f"fresh-2 holds no {copy}: C restores with it (B keeps it there)")
+    problem = buckets_problem(inv, item)
+    return "\n  ".join(problems + ([problem] if problem else [])) or None
 
 
 def machines_problem(inv, item):
@@ -339,7 +384,7 @@ def machine_problems(inv, label):
     code, out = m.run(". /etc/os-release && echo \"$VERSION_ID $(uname -m)\" && sudo -n true", check=False, timeout=60)
     if code != 0 or out.split()[:2] != ["24.04", "x86_64"]:
         return [f"{label}: needs Ubuntu 24.04 on x86-64 and sudo without a password, and its host key (qual.py reinstalled {label})"]
-    if label not in ("dr-1", "l3-control") and not m.pool_devices:  # Control alone: no group
+    if label != "l3-control" and not m.pool_devices:  # Control alone: no group (dr-1 has one for a-fresh-fixed)
         problems.append(f"{label}: the inventory names no pool_devices")
     for device in m.pool_devices:
         if m.run(f"test -b {device}", check=False, timeout=60)[0] != 0:
@@ -355,12 +400,17 @@ def machine_problems(inv, label):
     return problems
 
 
+# Written by `reinstalled` in the attempt's directory: the machine was reinstalled in this attempt.
+REINSTALLED = "reinstalled-{label}"
+
+
 def reinstalled(inv, label):
     """After the provider reinstalled the machine: its new host key, shown to compare."""
     m = inv.machine(label)
     subprocess.run(["ssh-keygen", "-R", m.address, "-f", str(inv.known_hosts)], capture_output=True)
     if subprocess.run(m.ssh_command(accept_new=True) + ["true"], stdin=subprocess.DEVNULL).returncode != 0:
         raise Blocked(f"{label} does not answer over SSH")
+    (inv.run_dir / REINSTALLED.format(label=label)).write_text(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()) + "\n")
     found = subprocess.run(["ssh-keygen", "-l", "-F", m.address, "-f", str(inv.known_hosts)], capture_output=True, text=True).stdout
     print("\n".join(line for line in found.splitlines() if line and not line.startswith("#")))
     print("Compare it with the machine's console before you go on.")
@@ -373,19 +423,24 @@ def print_steps(item, inv=None):
         print(f"  {i}. {name} [{where}]: {what}")
 
 
-def run_item(inv, item):
+def run_item(inv, item, rerun_after_void=None):
     """Runs the item. It ends with its receipt, or (a carried command that ended well) with its
-    carry file; anything else that leaves it, an interruption or a crash, makes it void."""
+    carry file; anything else that leaves it, an interruption or a crash, makes it void.
+    `rerun_after_void`: the item runs again in this attempt after a void the harness alone caused
+    (docs/qualification.md, One shot); the receipt says so and names the harness fix."""
     receipt_name = items.RECEIPT[item] or items.CARRIES[item]
     rec = Receipt(receipt_name, inv.commit, inv.attempt, inv.private_values())
     if rec.path.exists():
         raise Blocked(f"{rec.path.name} exists: this attempt ran it. Start over (docs/qualification.md, One shot)")
     rec.harness = head_is_release(inv)
     inv.prepare()  # first: the checks' output goes to run.log too
-    problem = prerequisite_problem(inv, item) or machines_problem(inv, item) or fresh_machines_problem(inv, item)
+    problem = (prerequisite_problem(inv, item) or machines_problem(inv, item) or fresh_machines_problem(inv, item)
+               or attempt_problem(inv, item))
     if problem:
         raise Blocked(problem)
     ctx = Ctx(inv, item, rec)
+    if rerun_after_void:
+        ctx.fact("rerun_after_harness_void", rerun_after_void)
     try:
         items.ITEMS[item](ctx)
         if items.RECEIPT[item] is None and not rec.unexpected():
@@ -420,6 +475,9 @@ def main(argv=None):
     parser.add_argument("machine", nargs="?", help="reinstalled: fresh-1, fresh-2, l3-control or dr-1")
     parser.add_argument("--inventory", help="the inventory JSON, outside the repository")
     parser.add_argument("--dry-run", action="store_true", help="print the item's steps; touch nothing")
+    parser.add_argument("--rerun-after-void", metavar="FIX_COMMIT",
+                        help="run the item again in this attempt after a void the harness alone caused, after a step that is "
+                             "idempotent and was verified; the commit of the harness fix goes into the receipt (One shot)")
     args = parser.parse_args(argv)
     if args.command == "plan":
         for item in items.ORDER:
@@ -449,7 +507,9 @@ def main(argv=None):
             inv.prepare()
             reinstalled(inv, args.machine)
             return 0
-        return run_item(inv, args.command)
+        if args.rerun_after_void and not re.fullmatch(r"[0-9a-f]{40}", args.rerun_after_void):
+            parser.error("--rerun-after-void: the harness fix's full commit")
+        return run_item(inv, args.command, args.rerun_after_void)
     except Blocked as e:
         say(f"BLOCKED: {e}")
         return 3

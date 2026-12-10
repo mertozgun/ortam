@@ -192,18 +192,18 @@ pub(crate) fn route_access<A: Copy>(table: &[(Method, &'static str, A)], req: &R
 /// Every route of the internal listener, the one nodes call over mutual TLS. The router is
 /// built from this table alone and `require_node` refuses whatever is not in it.
 pub fn internal_routes() -> Vec<InternalRoute> {
-    use InternalAccess::{Join, Node};
+    use InternalAccess::{AlsoFenced, Join, Node};
     const POST: Method = Method::POST;
     vec![
         route(POST, "/internal/v1/nodes/join", Join, api_node_join),
-        route(POST, "/internal/v1/nodes/heartbeat", Node, api_node_heartbeat),
+        route(POST, "/internal/v1/nodes/heartbeat", AlsoFenced, api_node_heartbeat),
         route(POST, "/internal/v1/bases/link", Node, bases::api_base_link),
         route(POST, "/internal/v1/uploads/presign-batch", Node, api_presign_upload_batch),
         route(POST, "/internal/v1/uploads/presign-manifest", Node, api_presign_manifest_put),
         route(POST, "/internal/v1/restores/presign-objects", Node, api_presign_restore),
         route(POST, "/internal/v1/executions/{id}/complete", Node, api_complete_exec),
         route(POST, "/internal/v1/ssh/authorize", Node, api_ssh_authorize),
-        route(POST, "/internal/v1/ssh/verify", Node, api_ssh_verify),
+        route(POST, "/internal/v1/ssh/verify", AlsoFenced, api_ssh_verify),
     ]
 }
 
@@ -217,19 +217,19 @@ pub fn build_internal_router(st: ControlState, db: sqlx::PgPool) -> Router {
         .iter()
         .map(|r| (r.method.clone(), r.path, r.access))
         .collect();
-    let (db, throttle) = (st.db.clone(), st.throttle.clone());
+    let (db, throttle, contacts) = (st.db.clone(), st.throttle.clone(), st.refused_contacts.clone());
     routes
         .into_iter()
         .fold(Router::new(), |router, r| {
             let handler = match r.access {
                 InternalAccess::Join => r.handler.layer(DefaultBodyLimit::max(JOIN_BODY_BYTES)),
-                InternalAccess::Node => r.handler,
+                InternalAccess::AlsoFenced | InternalAccess::Node => r.handler,
             };
             router.route(r.path, handler)
         })
         .route_layer(middleware::from_fn(move |req: Request, next: Next| {
-            let (db, throttle, table) = (db.clone(), throttle.clone(), table.clone());
-            async move { require_node(&db, &throttle, &table, req, next).await }
+            let (db, throttle, contacts, table) = (db.clone(), throttle.clone(), contacts.clone(), table.clone());
+            async move { require_node(&db, &throttle, &contacts, &table, req, next).await }
         }))
         .with_state(st)
 }

@@ -72,7 +72,7 @@ impl World {
     fn start(&self) -> Result<Volumes> {
         let process = File::create(self.dir.path().join("lock"))?;
         let volumes = Volumes::open(Arc::new(LvmGroup::find(&self.vg)?), &self.state(), process, 2, Arc::default())?;
-        volumes.reconcile(&self.records(), &BTreeMap::new(), &|_| (0, 0))?;
+        volumes.reconcile(&self.records(), &BTreeMap::new())?;
         volumes.take_new_extents()?;
         Ok(volumes)
     }

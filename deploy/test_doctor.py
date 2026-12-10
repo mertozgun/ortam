@@ -17,6 +17,7 @@ set -uo pipefail
 . "$1"
 NODE_ENV=$2/node.env
 CONTROL_ENV=$2/no-control.env
+UDEV_RULES_DIR=$2/udev
 read_node_env() { NODE_TAP_BASE=170 NODE_GUEST_BIN=/usr/local/bin/ortam-guest NODE_STATE_DIR=${NODE_ENV%/*}/state; }
 check() { record "$OTHERS" "$1" "" "$2"; }
 release_checks() { :; }
@@ -45,9 +46,9 @@ class NewestKernel(unittest.TestCase):
             f.write(f"#!/bin/sh\n{body}\n")
         os.chmod(path, stat.S_IRWXU)
 
-    def doctor(self, *args, installed, others_pass=True):
+    def doctor(self, *args, installed, others_pass=True, **extra):
         self.stub("find", "printf '%s\\n' " + " ".join(f"vmlinuz-{kernel}" for kernel in installed))
-        env = {**os.environ, "PATH": f"{self.dir}:{os.environ['PATH']}", "OTHERS": "1" if others_pass else "0"}
+        env = {**os.environ, "PATH": f"{self.dir}:{os.environ['PATH']}", "OTHERS": "1" if others_pass else "0", **extra}
         return subprocess.run(["bash", "-c", NODE, "doctor", DOCTOR, self.dir, *args], env=env, text=True, capture_output=True)
 
     def test_a_kernel_that_waits_for_a_reboot_is_a_warning(self):
@@ -86,6 +87,32 @@ class NewestKernel(unittest.TestCase):
         helper = [check for check in report["checks"] if check["check"] == "ortam-resume@ortam_vg is enabled and running"]
         self.assertEqual(len(helper), 1, report["checks"])
         self.assertIn("systemctl enable --now ortam-resume@ortam_vg.service", helper[0]["fix"])
+
+    def test_a_missing_udev_rule_fails_unless_an_upgrade_finds_release_0_1_0s(self):
+        rule = f"{self.dir}/udev/59-ortam-ortam_vg.rules keeps udev off the node's volumes"
+        os.makedirs(os.path.join(self.dir, "udev"))
+
+        def checked(**extra):
+            # `check` here records every check as failed: what matters is whether the rule's is one.
+            report = json.loads(self.doctor("--json", installed=["6.8.0-9-generic"], others_pass=False, **extra).stdout)
+            return [check for check in report["checks"] if check["check"] == rule]
+
+        # Neither file: the check, which fails without the rule, also before an upgrade.
+        for extra in ({}, {"OLD_UDEV_RULE_WARNS": "1"}):
+            self.assertEqual([c.get("warning", False) for c in checked(**extra)], [False], extra)
+        # Release 0.1.0's file alone: the check for ortam-doctor and setup.sh node, where the node
+        # has a storage fault without the rule; before an upgrade, a warning that it writes the rule.
+        old = os.path.join(self.dir, "udev/12-ortam-ortam_vg.rules")
+        open(old, "w").close()
+        self.assertEqual([c.get("warning", False) for c in checked()], [False])
+        [warning] = checked(OLD_UDEV_RULE_WARNS="1")
+        self.assertTrue(warning["warning"], warning)
+        self.assertIn("12-ortam-ortam_vg.rules is there instead", warning["detail"])
+        self.assertIn("sudo deploy/setup.sh upgrade", warning["fix"])
+        # The new rule in place: the check again, which passes with it.
+        subprocess.run(["bash", "-c", '. "$1"; VG=ortam_vg; udev_rule ortam_vg >"$2"', "-", DOCTOR,
+                        os.path.join(self.dir, "udev/59-ortam-ortam_vg.rules")], check=True)
+        self.assertEqual([c.get("warning", False) for c in checked(OLD_UDEV_RULE_WARNS="1")], [False])
 
 
 # doctor.sh's facts, with the files they read put elsewhere: fact <function> <variable=path>...

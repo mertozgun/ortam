@@ -407,6 +407,13 @@
             },
             "type": "array"
           },
+          "refused_nodes": {
+            "description": "Servers that presented a certificate of the cluster CA and were refused within\n`--node-timeout-secs`: they run, though no heartbeat of theirs is recorded. A\n`fence-confirm` of one is refused unless forced. Since this Control started.",
+            "items": {
+              "$ref": "#/components/schemas/RefusedNode"
+            },
+            "type": "array"
+          },
           "restore_barrier_active": {
             "description": "A database restore is being completed: Starts are refused until every server has\ncleared the barrier.",
             "type": "boolean"
@@ -450,6 +457,7 @@
           "restore_barrier_active",
           "restored_at",
           "waiting_nodes",
+          "refused_nodes",
           "quarantined_disks",
           "gc_paused_reason",
           "gc_interval_secs",
@@ -779,7 +787,7 @@
         "description": "A refusal or failure.",
         "properties": {
           "error": {
-            "description": "What is wrong. Some refusals start with a fixed word a client can match:\n`sandbox_protected`, `sandbox_not_stopped`, `disk_cannot_shrink`,\n`execution_limit_reached`, `ssh_key_limit_reached`, `post_restore_barrier_active`, and\n`execution_output_gone` (`410`). Only operator keys get these: `sandbox_deleted` (a\npromote); the `503` words `insufficient_cpu_capacity`, `insufficient_ram_capacity`,\n`insufficient_vm_slots`, `space_being_cleared`, `disk_being_settled` and\n`cluster_endpoints_not_known`; and the `507`\nword `insufficient_disk_capacity`. An organization key gets every `500`, `502`, `503`,\n`504` and `507` with a fixed message instead, but for the `503` of too many requests with\nan `Idempotency-Key`.",
+            "description": "What is wrong. Some refusals start with a fixed word a client can match:\n`sandbox_protected`, `sandbox_not_stopped`, `disk_cannot_shrink`,\n`execution_limit_reached`, `ssh_key_limit_reached`, `post_restore_barrier_active`, and\n`execution_output_gone` (`410`). Only operator keys get these: `sandbox_deleted` and\n`newer_restore_point_exists` (a promote), `node_online` (a fence-confirm); the `503` words `insufficient_cpu_capacity`, `insufficient_ram_capacity`,\n`insufficient_vm_slots`, `space_being_cleared`, `disk_being_settled` and\n`cluster_endpoints_not_known`; and the `507`\nword `insufficient_disk_capacity`. An organization key gets every `500`, `502`, `503`,\n`504` and `507` with a fixed message instead, but for the `503` of too many requests with\nan `Idempotency-Key`.",
             "type": "string"
           },
           "host_detail": {
@@ -932,6 +940,17 @@
           "unknown"
         ],
         "type": "string"
+      },
+      "FenceConfirmReq": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "default": false,
+            "description": "Fence a server that still reports: its heartbeats arrive, but the operator knows it runs\nnothing of what Control counts on there.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
       },
       "Fenced": {
         "properties": {
@@ -1287,9 +1306,11 @@
           },
           "public_key": {
             "description": "One OpenSSH public key line.",
+            "maxLength": 8192,
             "type": "string"
           },
           "user_id": {
+            "maxLength": 255,
             "type": "string"
           }
         },
@@ -1471,6 +1492,7 @@
             "type": "array"
           },
           "last_heartbeat_at": {
+            "description": "1970-01-01 for a server that never reported.",
             "format": "date-time",
             "type": "string"
           },
@@ -1632,6 +1654,17 @@
           "not_kept"
         ],
         "type": "string"
+      },
+      "PromoteReq": {
+        "additionalProperties": false,
+        "properties": {
+          "force": {
+            "default": false,
+            "description": "Promote the disk even though the Sandbox's restore point may be newer (saved or promoted\nafter the run the disk is from, or that run is not known): that restore point is\nreplaced, and garbage collection deletes it.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
       },
       "Promoted": {
         "properties": {
@@ -1796,6 +1829,29 @@
           "rollback_to_restore_point"
         ],
         "type": "string"
+      },
+      "RefusedNode": {
+        "description": "A server whose request Control refused, the last time it did.",
+        "properties": {
+          "node_id": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why: `not_the_enrolled_key` (a key the database does not know, such as one of an\nenrollment a database restore lost), `unknown_node`, `revoked_node`,\n`fenced_or_returning_node`, `protocol_not_served`, `epoch_ahead_of_control`,\n`node_changed` (revoked, fenced or enrolled again while its request ran),\n`stale_heartbeat` (a report older than one already taken), or\n`expired_certificate` (only a connection opened before the certificate expired: a later\none is refused at the TLS handshake and not listed).",
+            "type": "string"
+          },
+          "refused_age_secs": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "node_id",
+          "reason",
+          "refused_age_secs"
+        ],
+        "type": "object"
       },
       "RestorePoint": {
         "description": "The Sandbox's restore point: what a Start restores from object storage.",
@@ -2647,9 +2703,11 @@
         "properties": {
           "public_key": {
             "description": "One OpenSSH public key line.",
+            "maxLength": 8192,
             "type": "string"
           },
           "user_id": {
+            "maxLength": 255,
             "type": "string"
           }
         },
@@ -3046,7 +3104,7 @@
       "name": "AGPL-3.0-only"
     },
     "title": "Ortam API",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -4480,7 +4538,7 @@
     },
     "/v1/nodes/{id}/fence-confirm": {
       "post": {
-        "description": "Its Sandboxes become `Lost` and its Executions are lost. During a database restore, this also counts as the server's check-in.",
+        "description": "Its Sandboxes become `Lost` and its Executions are lost. During a database restore, this also counts as the server's check-in, also for a server that was fenced already. A server that still reports is refused unless the request says `\"force\": true`: one that is `online`, one that sent a heartbeat within `--node-timeout-secs` (a fenced server, or one on its way back after a fence or a revocation, keeps its status while it reports), or one whose requests with a certificate of the cluster's CA Control refused within that time (cluster status lists those in `refused_nodes`). Every server counts as still reporting for `--node-timeout-secs` after Control started.",
         "operationId": "confirm_node_fenced",
         "parameters": [
           {
@@ -4496,6 +4554,17 @@
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FenceConfirmReq"
+              }
+            }
+          },
+          "description": "May be left out: send no body, or an empty one, with or without `Content-Type`.",
+          "required": false
+        },
         "responses": {
           "200": {
             "content": {
@@ -4530,7 +4599,7 @@
                 }
               }
             },
-            "description": "A path or query parameter does not parse: a path that is not UTF-8, an `{id}` that is not a UUID where one is expected, a query value of the wrong type or given twice. The answer is plain text. The `Idempotency-Key` is not 1 to 255 visible ASCII characters."
+            "description": "A path or query parameter does not parse: a path that is not UTF-8, an `{id}` that is not a UUID where one is expected, a query value of the wrong type or given twice. The answer is plain text. The body is not JSON, lacks a field, has a field of the wrong type, or has a field the request does not know. The `Idempotency-Key` is not 1 to 255 visible ASCII characters."
           },
           "401": {
             "content": {
@@ -4600,11 +4669,11 @@
                 }
               }
             },
-            "description": "A request with this `Idempotency-Key` is still running; send it again for its result.",
+            "description": "`node_online`: the server still reports, and the request did not say `force`. A request with this `Idempotency-Key` is still running; send it again for its result.",
             "headers": {
               "Retry-After": {
-                "description": "Seconds to wait before trying again",
-                "required": true,
+                "description": "Seconds to wait before trying again, sent when a request with this `Idempotency-Key` is still running",
+                "required": false,
                 "schema": {
                   "minimum": 1,
                   "type": "integer"
@@ -4621,6 +4690,16 @@
               }
             },
             "description": "The request body is larger than 2 MiB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not declared `Content-Type: application/json`."
           },
           "422": {
             "content": {
@@ -4999,7 +5078,7 @@
     },
     "/v1/quarantined-disks/{id}/promote": {
       "post": {
-        "description": "The server uploads the disk, unchanged, and Control verifies the upload and records it as the Sandbox's restore point. Refused while a restore barrier is active, while the disk's server is not online, while the Sandbox is `Deleted` or has a run that is not over.",
+        "description": "The server uploads the disk, unchanged, and Control verifies the upload and records it as the Sandbox's restore point. Refused while a restore barrier is active, while the disk's server is not online, while the Sandbox is `Deleted` or has a run that is not over, and when the Sandbox's restore point was saved or promoted after the run the disk is from, or the disk's server no longer knows that run and the restore point is one of this Sandbox, unless the request says `\"force\": true`. Which is newer is judged by the database's clock: if it went backwards across a database restore, an older restore point can be taken for a newer one, and `force` promotes the disk anyway. Garbage collection deletes the restore point a promotion replaces. A promotion counts for nothing if its server is fenced, revoked or enrolled again after a fence or a revocation while it uploads.",
         "operationId": "promote_quarantined_disk",
         "parameters": [
           {
@@ -5016,6 +5095,17 @@
             "$ref": "#/components/parameters/IdempotencyKey"
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoteReq"
+              }
+            }
+          },
+          "description": "May be left out: send no body, or an empty one, with or without `Content-Type`.",
+          "required": false
+        },
         "responses": {
           "200": {
             "content": {
@@ -5050,7 +5140,7 @@
                 }
               }
             },
-            "description": "A path or query parameter does not parse: a path that is not UTF-8, an `{id}` that is not a UUID where one is expected, a query value of the wrong type or given twice. The answer is plain text. The `Idempotency-Key` is not 1 to 255 visible ASCII characters."
+            "description": "A path or query parameter does not parse: a path that is not UTF-8, an `{id}` that is not a UUID where one is expected, a query value of the wrong type or given twice. The answer is plain text. The body is not JSON, lacks a field, has a field of the wrong type, or has a field the request does not know. The `Idempotency-Key` is not 1 to 255 visible ASCII characters."
           },
           "401": {
             "content": {
@@ -5120,7 +5210,7 @@
                 }
               }
             },
-            "description": "A restore barrier is active, the server is not online, or the disk or its Sandbox is not in a state to promote. A request with this `Idempotency-Key` is still running; send it again for its result.",
+            "description": "A restore barrier is active, the server is not online or no longer trusted, the disk or its Sandbox is not in a state to promote, or `newer_restore_point_exists`: the Sandbox's restore point may be newer than the disk and the request did not say `force`. A request with this `Idempotency-Key` is still running; send it again for its result.",
             "headers": {
               "Retry-After": {
                 "description": "Seconds to wait before trying again, sent when a request with this `Idempotency-Key` is still running",
@@ -5141,6 +5231,16 @@
               }
             },
             "description": "The request body is larger than 2 MiB."
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The body is not declared `Content-Type: application/json`."
           },
           "422": {
             "content": {
@@ -6737,7 +6837,7 @@
                 }
               }
             },
-            "description": "More than 100 keys, or a key that is not an OpenSSH public key. A path or query parameter does not parse: a path that is not UTF-8, an `{id}` that is not a UUID where one is expected, a query value of the wrong type or given twice. The answer is plain text. The body is not JSON, lacks a field, has a field of the wrong type, or has a field the request does not know. The `Idempotency-Key` is not 1 to 255 visible ASCII characters."
+            "description": "More than 100 keys, a key that is not an OpenSSH public key, a key line over 8,192 characters or a `user_id` over 255. A path or query parameter does not parse: a path that is not UTF-8, an `{id}` that is not a UUID where one is expected, a query value of the wrong type or given twice. The answer is plain text. The body is not JSON, lacks a field, has a field of the wrong type, or has a field the request does not know. The `Idempotency-Key` is not 1 to 255 visible ASCII characters."
           },
           "401": {
             "content": {
@@ -6984,7 +7084,7 @@
                 }
               }
             },
-            "description": "The key is not an OpenSSH public key. A path or query parameter does not parse: a path that is not UTF-8, an `{id}` that is not a UUID where one is expected, a query value of the wrong type or given twice. The answer is plain text. The body is not JSON, lacks a field, has a field of the wrong type, or has a field the request does not know. The `Idempotency-Key` is not 1 to 255 visible ASCII characters."
+            "description": "The key is not an OpenSSH public key, its line is over 8,192 characters or the `user_id` over 255. A path or query parameter does not parse: a path that is not UTF-8, an `{id}` that is not a UUID where one is expected, a query value of the wrong type or given twice. The answer is plain text. The body is not JSON, lacks a field, has a field of the wrong type, or has a field the request does not know. The `Idempotency-Key` is not 1 to 255 visible ASCII characters."
           },
           "401": {
             "content": {

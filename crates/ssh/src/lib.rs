@@ -8,7 +8,7 @@ use anyhow::{Context, Result, bail};
 use async_trait::async_trait;
 use ortam_proto::slots::Slots;
 use ortam_proto::vsock::{
-    Frame, FrameKind, GuestReq, GuestResp, PtySpec, SshSessionMode, read_frame, write_frame,
+    Frame, FrameKind, GuestReq, GuestResp, PtySpec, SshSessionMode, read_frame_within, write_frame,
 };
 use ortam_proto::{
     RevokeSshReq, RevokeSshResp, SshAuthorizeReq, SshVerifySessionReq, SshVerifySessionResp, local,
@@ -39,23 +39,70 @@ pub const MAX_CONCURRENT_SSH_CONNS: usize = 256;
 pub const MAX_SSH_CONNS_PER_SOURCE: usize = 64;
 /// A connection that has not authenticated after this long is closed.
 pub const LOGIN_GRACE: Duration = Duration::from_secs(30);
+/// What a client may send before it has logged in. Key exchange and a login with a few keys
+/// take a few KiB. A connection that sends more is ended, so a client that never logs in
+/// cannot make the kernel grow a large receive buffer for it and keep it full.
+pub const PRE_LOGIN_BYTES: usize = 256 * 1024;
+/// Signed logins a connection may have refused; the client is then disconnected.
+pub const MAX_REFUSED_LOGINS: usize = 3;
+/// Keys a connection may offer, before signing with one, and have refused; the client is then
+/// disconnected. Enough for an agent with many keys.
+pub const MAX_REFUSED_OFFERS: usize = 32;
+/// How long the answer to a refused signed login waits. A refused offer is answered at once.
+const REFUSED_LOGIN_DELAY: Duration = Duration::from_millis(500);
+/// Refusals of any kind a connection may have, also those `russh` gives on its own (a bad
+/// signature or certificate, another method, the `none` request); the client is then
+/// disconnected.
+const MAX_REFUSALS: usize = MAX_REFUSED_OFFERS + MAX_REFUSED_LOGINS + 8;
 pub const MAX_CHANNELS_PER_CONN: usize = 32;
 pub const MAX_PENDING_ENV_COUNT: usize = 64;
 /// The most bytes of environment (names and values) a channel may set before it starts.
 pub const MAX_PENDING_ENV_BYTES: usize = 16 * 1024;
 pub const GUEST_CTRL_QUEUE_CAP: usize = 128;
-pub const GUEST_DATA_QUEUE_CAP: usize = 512;
+/// Client input frames (up to [`MAX_CLIENT_DATA_BYTES`] each) queued for the guest: a burst
+/// buffer only, since each channel's window bounds its input.
+pub const GUEST_DATA_QUEUE_CAP: usize = 16;
+/// The most data a client may send in one packet. A larger one ends the connection.
+pub const MAX_CLIENT_DATA_BYTES: usize = 32 * 1024;
 /// The output a guest may send on one channel before this host grants more. It equals the
 /// guest's `SSH_OUTPUT_WINDOW_INIT`, and this host enforces it.
 pub const GUEST_OUTPUT_WINDOW_BYTES: usize = 256 * 1024;
 pub const MAX_GUEST_DATA_FRAME_BYTES: usize = 64 * 1024;
+/// Queued output for a connection's client that never waits for other connections: one
+/// channel's whole credit, with what its queued events cost.
+pub const OUTPUT_FLOOR_BYTES: usize = GUEST_OUTPUT_WINDOW_BYTES + (FLOOR_OUT_EVENTS + 2) * OUT_EVENT_COST;
+/// Queued output the connections of a server share above their floors.
+pub const OUTPUT_POOL_BYTES: usize = 64 * 1024 * 1024;
+/// The input window a channel has of its own. All channels of a connection together have at
+/// most `MAX_CHANNELS_PER_CONN` times this: 1 MiB.
+pub const INPUT_WINDOW_FLOOR: u32 = MIN_WINDOW_RETURN;
+/// Input window the channels of a server share above their floors.
+pub const INPUT_POOL_BYTES: usize = 64 * 1024 * 1024;
 /// The SSH receive window of a channel. It is reopened by hand, as the guest consumes input.
 pub const CHANNEL_WINDOW_BYTES: u32 = 1024 * 1024;
+/// The least window reopened at once, or half the channel's window if that is less. Once the
+/// guest has consumed its input the client has at least half its window, and a guest that
+/// reports its input consumed byte by byte costs no more SSH messages than one that reports
+/// it in large steps.
+pub const MIN_WINDOW_RETURN: u32 = CHANNEL_WINDOW_BYTES / 32;
+/// How long client input may wait for the guest to take it before the connection ends: only
+/// a guest that stopped reading its connection takes none.
+const GUEST_INPUT_WAIT: Duration = Duration::from_secs(60);
 pub const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(30);
 pub const KEEPALIVE_MAX: usize = 4;
-/// The most data events queued for one channel, after adjacent data is merged. It bounds
-/// what alternating one-byte stdout and stderr frames, which do not merge, can cost.
-const MAX_QUEUED_OUT_EVENTS: usize = 1024;
+/// Data events a connection's floor has room for beside a channel's whole credit (and the
+/// event being written, and the frame being added). More events (alternating small stdout and
+/// stderr frames do not merge) are not refused: what they cost is counted (`OUT_EVENT_COST`),
+/// so the connection waits for room like for any output. A channel ends instead only when it
+/// would have more than this many events queued without room ([`ConnOutput::reserve`]).
+const FLOOR_OUT_EVENTS: usize = 1024;
+/// What a queued data event costs beyond its bytes, counted against the connection's output
+/// floor and the pool: its place in the queue (32 bytes; the queue keeps at most twice its
+/// length) and its allocation (at least 32 bytes), so at most 1.5 times this.
+const OUT_EVENT_COST: usize = 64;
+const _: () = assert!(std::mem::size_of::<ChanOutEvent>() <= OUT_EVENT_COST / 2);
+/// The longest signal name kept from a guest's exit report.
+const MAX_SIGNAL_NAME_CHARS: usize = 32;
 /// The opcode that ends a list of PTY modes (RFC 4254 section 8).
 const TTY_OP_END: u8 = 0;
 /// How long a recorded revocation refuses connections that were authorized before it. Far
@@ -66,10 +113,142 @@ const REVOCATION_MEMORY: Duration = Duration::from_secs(600);
 /// connection is shut down regardless.
 const DISCONNECT_GRACE: Duration = Duration::from_millis(500);
 
+/// The output for a connection's client: up to [`OUTPUT_FLOOR_BYTES`] queued of its own, more
+/// borrowed from the server's pool ([`ActiveConnections`]). A connection within its floor
+/// waits only for its own client; above it, its guest is read once the pool has room. What
+/// the client takes goes back to the pool, and all of it when the connection ends.
+struct ConnOutput {
+    pool: Arc<tokio::sync::Semaphore>,
+    /// Bytes queued, and bytes borrowed from the pool: what is queued above the floor.
+    held: Mutex<(usize, usize)>,
+    /// Signalled when this connection's client took some of its output.
+    taken: Notify,
+    /// The connection is being revoked: its guest is read without waiting, so that its
+    /// answer to the revocation is read; the connection ends right after.
+    ending: std::sync::atomic::AtomicBool,
+    /// Requests whose answers the connection waits for. While there are any, the guest is read
+    /// without waiting for room, up to its channels' credit: the answer may come after output
+    /// that waits for room, and the SSH session, which takes output from the queues, waits for
+    /// the answer.
+    awaited_replies: std::sync::atomic::AtomicUsize,
+}
+
+/// A reply the connection waits for from its guest ([`ConnOutput::awaiting_reply`]).
+struct AwaitingReply(Arc<ConnOutput>);
+
+impl Drop for AwaitingReply {
+    fn drop(&mut self) {
+        self.0.awaited_replies.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl ConnOutput {
+    fn new(pool: Arc<tokio::sync::Semaphore>) -> Arc<Self> {
+        Arc::new(Self {
+            pool,
+            held: Mutex::new((0, 0)),
+            taken: Notify::new(),
+            ending: std::sync::atomic::AtomicBool::new(false),
+            awaited_replies: std::sync::atomic::AtomicUsize::new(0),
+        })
+    }
+
+    /// Room for `len` more bytes: within the floor at once, above it once the pool has room
+    /// or the connection's own client has taken enough to bring it back within the floor.
+    /// The connection's guest reader alone calls it, one frame at a time. While an answer
+    /// is awaited or the connection ends it does not wait: when neither the floor nor the
+    /// pool has room, the bytes are taken without it and it returns false. What is queued
+    /// that way is bounded by the channels' credit and by `FLOOR_OUT_EVENTS` events per
+    /// channel. Later frames borrow at most their own size, never the whole excess at once:
+    /// the excess is borrowed a frame at a time while the pool has room, and goes as the
+    /// client takes output.
+    async fn reserve(&self, len: usize) -> bool {
+        loop {
+            let taken = self.taken.notified();
+            tokio::pin!(taken);
+            taken.as_mut().enable();
+            let without_room = self.ending.load(Ordering::SeqCst) || self.awaited_replies.load(Ordering::SeqCst) > 0;
+            let need = {
+                let held = self.held.lock().unwrap();
+                (held.0 + len).saturating_sub(OUTPUT_FLOOR_BYTES).saturating_sub(held.1).min(len)
+            };
+            let borrowed = if need == 0 {
+                Some(need)
+            } else if without_room {
+                match self.pool.try_acquire_many(need as u32) {
+                    Ok(borrowed) => {
+                        borrowed.forget();
+                        Some(need)
+                    }
+                    Err(_) => None,
+                }
+            } else {
+                tokio::select! {
+                    borrowed = self.pool.acquire_many(need as u32) => {
+                        borrowed.expect("the output pool is never closed").forget();
+                        Some(need)
+                    }
+                    () = &mut taken => continue,
+                }
+            };
+            let mut held = self.held.lock().unwrap();
+            held.0 += len;
+            held.1 += borrowed.unwrap_or(0);
+            self.give_back_unneeded(&mut held);
+            return borrowed.is_some();
+        }
+    }
+
+    /// The connection waits for a reply from its guest until the returned value is dropped.
+    fn awaiting_reply(self: &Arc<Self>) -> AwaitingReply {
+        self.awaited_replies.fetch_add(1, Ordering::SeqCst);
+        self.taken.notify_waiters();
+        AwaitingReply(self.clone())
+    }
+
+    /// The connection is being revoked: no wait for room from now on.
+    fn end(&self) {
+        self.ending.store(true, Ordering::SeqCst);
+        self.taken.notify_waiters();
+    }
+
+    fn release(&self, len: usize) {
+        let mut held = self.held.lock().unwrap();
+        held.0 = held.0.saturating_sub(len);
+        self.give_back_unneeded(&mut held);
+        drop(held);
+        self.taken.notify_waiters();
+    }
+
+    fn give_back_unneeded(&self, held: &mut (usize, usize)) {
+        let needed = held.0.saturating_sub(OUTPUT_FLOOR_BYTES);
+        if held.1 > needed {
+            self.pool.add_permits(held.1 - needed);
+            held.1 = needed;
+        }
+    }
+}
+
+impl Drop for ConnOutput {
+    fn drop(&mut self) {
+        let borrowed = self.held.get_mut().unwrap().1;
+        self.pool.add_permits(borrowed);
+    }
+}
+
 struct ChanOutQueueInner {
     events: std::collections::VecDeque<ChanOutEvent>,
     /// Bytes queued here or being written to SSH; at most `GUEST_OUTPUT_WINDOW_BYTES`.
     in_flight_bytes: usize,
+    /// Data events queued or being written, each charged `OUT_EVENT_COST` to the connection.
+    charged_events: usize,
+    /// The places in the queue, counted from the channel's first event, of the events queued
+    /// without room and not yet taken out.
+    unpaid: std::collections::VecDeque<u64>,
+    /// Events queued and taken out since the channel opened: an event's place is `pushed`
+    /// when it is queued.
+    pushed: u64,
+    popped: u64,
     eof_seen: bool,
     exit_seen: bool,
     closed: bool,
@@ -84,29 +263,40 @@ struct ChanOutQueueInner {
 struct ChanOutQueue {
     inner: Mutex<ChanOutQueueInner>,
     notify: Notify,
+    /// The connection's account of queued output, which this channel's bytes are part of.
+    output: Arc<ConnOutput>,
 }
 
 impl ChanOutQueue {
-    fn new() -> Arc<Self> {
+    fn new(output: Arc<ConnOutput>) -> Arc<Self> {
         Arc::new(Self {
             inner: Mutex::new(ChanOutQueueInner {
                 events: std::collections::VecDeque::new(),
                 in_flight_bytes: 0,
+                charged_events: 0,
+                unpaid: std::collections::VecDeque::new(),
+                pushed: 0,
+                popped: 0,
                 eof_seen: false,
                 exit_seen: false,
                 closed: false,
             }),
             notify: Notify::new(),
+            output,
         })
     }
 
-    /// `Err` carries the bytes already in flight when `payload` is refused: it is larger than
-    /// a frame may be, would exceed the channel's credit, or would be one event too many.
-    fn push_data(&self, is_err: bool, payload: Vec<u8>) -> Result<(), usize> {
+    /// Whether `payload` was queued: not when the channel has ended or it is empty. `Err`
+    /// carries the bytes already in flight when `payload` is refused: it is larger than a
+    /// frame may be, would exceed the channel's credit, or (taken without room: `accounted`
+    /// false) would be one event more than `FLOOR_OUT_EVENTS` queued that way. The
+    /// caller has reserved its length and `OUT_EVENT_COST` on the connection's account; when
+    /// it joins the event before it, the event's cost goes back.
+    fn push_data(&self, is_err: bool, payload: Vec<u8>, accounted: bool) -> Result<bool, usize> {
         let len = payload.len();
         let mut g = self.inner.lock().unwrap();
         if g.closed || g.exit_seen {
-            return Ok(());
+            return Ok(false);
         }
         if len > MAX_GUEST_DATA_FRAME_BYTES
             || g.in_flight_bytes.saturating_add(len) > GUEST_OUTPUT_WINDOW_BYTES
@@ -114,7 +304,7 @@ impl ChanOutQueue {
             return Err(g.in_flight_bytes);
         }
         if len == 0 {
-            return Ok(());
+            return Ok(false);
         }
         g.in_flight_bytes += len;
         let coalesced = match g.events.back_mut() {
@@ -132,20 +322,29 @@ impl ChanOutQueue {
             }
             _ => false,
         };
-        if !coalesced {
-            if g.events.len() >= MAX_QUEUED_OUT_EVENTS {
-                g.in_flight_bytes = g.in_flight_bytes.saturating_sub(len);
-                return Err(g.in_flight_bytes);
+        if coalesced {
+            drop(g);
+            self.output.release(OUT_EVENT_COST);
+        } else {
+            if !accounted {
+                if g.unpaid.len() >= FLOOR_OUT_EVENTS {
+                    g.in_flight_bytes = g.in_flight_bytes.saturating_sub(len);
+                    return Err(g.in_flight_bytes);
+                }
+                let place = g.pushed;
+                g.unpaid.push_back(place);
             }
+            g.charged_events += 1;
+            g.pushed += 1;
             g.events.push_back(if is_err {
                 ChanOutEvent::DataErr(payload)
             } else {
                 ChanOutEvent::DataOut(payload)
             });
+            drop(g);
         }
-        drop(g);
         self.notify.notify_one();
-        Ok(())
+        Ok(true)
     }
 
     fn push_eof(&self) {
@@ -154,6 +353,7 @@ impl ChanOutQueue {
             return;
         }
         g.eof_seen = true;
+        g.pushed += 1;
         g.events.push_back(ChanOutEvent::Eof);
         drop(g);
         self.notify.notify_one();
@@ -165,6 +365,9 @@ impl ChanOutQueue {
             return;
         }
         g.exit_seen = true;
+        // A signal's name is a few letters; a guest's longer text is cut.
+        let signal = signal.map(|name| name.chars().take(MAX_SIGNAL_NAME_CHARS).collect());
+        g.pushed += 1;
         g.events.push_back(ChanOutEvent::Exit { exit_code, signal });
         drop(g);
         self.notify.notify_one();
@@ -177,9 +380,19 @@ impl ChanOutQueue {
         self.notify.notify_waiters();
     }
 
-    fn release_bytes(&self, len: usize) {
+    /// A data event of `len` bytes was written to the client: its credit and its cost are free.
+    fn release_event(&self, len: usize) {
         let mut g = self.inner.lock().unwrap();
-        g.in_flight_bytes = g.in_flight_bytes.saturating_sub(len);
+        let released = len.min(g.in_flight_bytes);
+        g.in_flight_bytes -= released;
+        let cost = if g.charged_events > 0 {
+            g.charged_events -= 1;
+            OUT_EVENT_COST
+        } else {
+            0
+        };
+        drop(g);
+        self.output.release(released + cost);
     }
 
     async fn pop(&self) -> Option<ChanOutEvent> {
@@ -190,6 +403,16 @@ impl ChanOutQueue {
             {
                 let mut g = self.inner.lock().unwrap();
                 if let Some(ev) = g.events.pop_front() {
+                    if g.unpaid.front() == Some(&g.popped) {
+                        g.unpaid.pop_front();
+                    }
+                    g.popped += 1;
+                    // The queue's room follows its length (at most twice it), so a queue that
+                    // once held many events does not keep their room while it holds few.
+                    let len = g.events.len();
+                    if g.events.capacity() > 64 && 2 * len < g.events.capacity() {
+                        g.events.shrink_to((len + len / 2).max(16));
+                    }
                     return Some(ev);
                 }
                 if g.closed {
@@ -198,6 +421,15 @@ impl ChanOutQueue {
             }
             notified.await;
         }
+    }
+}
+
+/// What a channel still had queued when it ended, also a write cut short, leaves the
+/// connection's account.
+impl Drop for ChanOutQueue {
+    fn drop(&mut self) {
+        let inner = self.inner.get_mut().unwrap();
+        self.output.release(inner.in_flight_bytes + inner.charged_events * OUT_EVENT_COST);
     }
 }
 
@@ -319,6 +551,12 @@ pub trait SshAuthorizer: Send + Sync + 'static {
     /// allowed, `Ok(false)` when it is not (the key was revoked, or the Sandbox is deleted or
     /// no longer on this node), `Err` when Control could not be asked.
     async fn verify_session(&self, sandbox_id: Uuid, key_fingerprint: &str) -> Result<bool>;
+
+    /// Whether a key a client offers, before it signs with it, may log in: the same question
+    /// as `verify_session`. A yes grants nothing; the signed login is authorized as ever.
+    async fn check_key(&self, sandbox_id: Uuid, key_fingerprint: &str) -> Result<bool> {
+        self.verify_session(sandbox_id, key_fingerprint).await
+    }
 }
 
 /// The production authorizer: asks the local `ortam-node` over its Unix socket, which asks
@@ -375,6 +613,12 @@ impl SshAuthorizer for NodeSocketAuthorizer {
         let (ans, _): (SshVerifySessionResp, _) = self.ask(local::NodeRequest::SshVerify(req)).await?;
         Ok(ans.valid)
     }
+
+    async fn check_key(&self, sandbox_id: Uuid, key_fingerprint: &str) -> Result<bool> {
+        let req = SshVerifySessionReq { sandbox_id, key_fingerprint: key_fingerprint.to_owned() };
+        let (ans, _): (SshVerifySessionResp, _) = self.ask(local::NodeRequest::SshCheckKey(req)).await?;
+        Ok(ans.valid)
+    }
 }
 
 /// `ortam-ssh`'s Unix socket as `axum` serves it: only connections of the socket's
@@ -425,10 +669,41 @@ pub fn admin_router(active: Arc<ActiveConnections>) -> axum::Router {
         .with_state(active)
 }
 
-/// The open SSH connections of this node, so that a revocation can close them at once.
-#[derive(Default)]
+/// The open SSH connections of this node, so that a revocation can close them at once, and
+/// the output and input window they share above their floors ([`OUTPUT_POOL_BYTES`],
+/// [`INPUT_POOL_BYTES`]).
 pub struct ActiveConnections {
     inner: Mutex<ActiveState>,
+    output_pool: Arc<tokio::sync::Semaphore>,
+    input_pool: Arc<tokio::sync::Semaphore>,
+}
+
+impl Default for ActiveConnections {
+    fn default() -> Self {
+        Self::with_pools(OUTPUT_POOL_BYTES, INPUT_POOL_BYTES)
+    }
+}
+
+impl ActiveConnections {
+    /// Connections that share `output` bytes of queued output and `input` bytes of input
+    /// window above their floors.
+    pub fn with_pools(output: usize, input: usize) -> Self {
+        Self {
+            inner: Mutex::default(),
+            output_pool: Arc::new(tokio::sync::Semaphore::new(output)),
+            input_pool: Arc::new(tokio::sync::Semaphore::new(input)),
+        }
+    }
+
+    /// The bytes of the output pool no connection has borrowed.
+    pub fn output_pool_free(&self) -> usize {
+        self.output_pool.available_permits()
+    }
+
+    /// The bytes of the input pool no channel has borrowed.
+    pub fn input_pool_free(&self) -> usize {
+        self.input_pool.available_permits()
+    }
 }
 
 #[derive(Default)]
@@ -456,10 +731,35 @@ struct AbortableStream {
     inner: TcpStream,
     abort_rx: oneshot::Receiver<()>,
     aborted: bool,
+    /// Until the client has logged in, what it has sent is counted against `PRE_LOGIN_BYTES`.
+    pre_login: Option<PreLogin>,
+}
+
+struct PreLogin {
+    login: watch::Receiver<Login>,
+    read: usize,
+    peer: SocketAddr,
+    conn_id: String,
+}
+
+impl PreLogin {
+    /// Counts `n` more bytes read; false once the client has sent more than it may before
+    /// logging in. True for good once it has logged in.
+    fn count(&mut self, n: usize) -> bool {
+        if *self.login.borrow() == Login::Authenticated {
+            return true;
+        }
+        self.read += n;
+        if self.read <= PRE_LOGIN_BYTES {
+            return true;
+        }
+        warn!(event = "pre_login_bytes_exceeded", peer = %self.peer, conn_id = %self.conn_id, bytes = self.read);
+        false
+    }
 }
 
 impl AbortableStream {
-    fn new(inner: TcpStream) -> std::io::Result<(Self, Arc<Mutex<TransportAbortHandle>>)> {
+    fn new(inner: TcpStream, pre_login: Option<PreLogin>) -> std::io::Result<(Self, Arc<Mutex<TransportAbortHandle>>)> {
         let std_sock = inner.into_std()?;
         std_sock.set_nonblocking(true)?;
         let shutdown_clone = std_sock.try_clone()?;
@@ -470,6 +770,7 @@ impl AbortableStream {
                 inner: tokio_sock,
                 abort_rx: rx,
                 aborted: false,
+                pre_login,
             },
             Arc::new(Mutex::new(TransportAbortHandle {
                 std_sock: Some(shutdown_clone),
@@ -503,7 +804,23 @@ impl AsyncRead for AbortableStream {
                 "SSH transport aborted by revocation",
             )));
         }
-        Pin::new(&mut self.inner).poll_read(cx, buf)
+        let this = self.get_mut();
+        let before = buf.filled().len();
+        let read = Pin::new(&mut this.inner).poll_read(cx, buf);
+        if let (Poll::Ready(Ok(())), Some(pre_login)) = (&read, this.pre_login.as_mut()) {
+            if !pre_login.count(buf.filled().len() - before) {
+                this.aborted = true;
+                let _ = Pin::new(&mut this.inner).poll_shutdown(cx);
+                return Poll::Ready(Err(std::io::Error::new(
+                    std::io::ErrorKind::BrokenPipe,
+                    "the client sent too much before logging in",
+                )));
+            }
+            if *pre_login.login.borrow() == Login::Authenticated {
+                this.pre_login = None;
+            }
+        }
+        read
     }
 }
 
@@ -588,6 +905,7 @@ struct ActiveConnEntry {
     ctrl_tx: mpsc::UnboundedSender<Frame>,
     pending_replies: Arc<Mutex<BTreeMap<u32, oneshot::Sender<GuestResp>>>>,
     next_stream_id: Arc<AtomicU32>,
+    output: Arc<ConnOutput>,
 }
 
 impl ActiveConnections {
@@ -634,6 +952,7 @@ impl ActiveConnections {
         ctrl_tx: mpsc::UnboundedSender<Frame>,
         pending_replies: Arc<Mutex<BTreeMap<u32, oneshot::Sender<GuestResp>>>>,
         next_stream_id: Arc<AtomicU32>,
+        output: Arc<ConnOutput>,
     ) -> bool {
         let mut guard = self.inner.lock().unwrap();
         if Self::matches_revocation_locked(&guard, epoch_before, sandbox_id, &key_fingerprint) {
@@ -650,6 +969,7 @@ impl ActiveConnections {
                 ctrl_tx,
                 pending_replies,
                 next_stream_id,
+                output,
             },
         );
         true
@@ -719,6 +1039,8 @@ impl ActiveConnections {
         let guests_ended = futures_util::future::join_all(targets.into_iter().map(
             |(conn_id, entry)| async move {
                 let _end_reader = EndGuestReader(entry.guest_reader.clone());
+                // A reader waiting for output room would not read the guest's answer.
+                entry.output.end();
                 let sid = entry.next_stream_id.fetch_add(1, Ordering::Relaxed);
                 let (rtx, rrx) = oneshot::channel();
                 entry.pending_replies.lock().unwrap().insert(sid, rtx);
@@ -838,12 +1160,16 @@ pub fn build_russh_config(host_key: PrivateKey, cert: Option<Certificate>) -> Ar
     let mut cfg = server::Config {
         keys: vec![host_key],
         certificates: cert.into_iter().collect(),
-        auth_rejection_time: Duration::from_millis(500),
-        auth_rejection_time_initial: Some(Duration::from_secs(0)),
-        max_auth_attempts: 3,
+        // The handler counts refused offers and logins and delays refused logins itself
+        // (`MAX_REFUSED_OFFERS`, `MAX_REFUSED_LOGINS`, `REFUSED_LOGIN_DELAY`): an offered key
+        // that is refused costs no signed attempt. `russh` bounds refusals of every kind.
+        auth_rejection_time: Duration::ZERO,
+        auth_rejection_time_initial: Some(Duration::ZERO),
+        max_auth_attempts: MAX_REFUSALS,
         max_kex_before_auth: Some(2),
         automatic_window_adjustment: false,
         window_size: CHANNEL_WINDOW_BYTES,
+        maximum_packet_size: MAX_CLIENT_DATA_BYTES as u32,
         keepalive_interval: Some(KEEPALIVE_INTERVAL),
         keepalive_max: KEEPALIVE_MAX,
         // Longer than a login may wait for its Sandbox to start: nothing is sent meanwhile.
@@ -856,6 +1182,8 @@ pub fn build_russh_config(host_key: PrivateKey, cert: Option<Certificate>) -> Ar
         ..Default::default()
     };
     cfg.nodelay = true;
+    // Keys only: no client is invited to try a password.
+    cfg.methods = russh::MethodSet::from(&[russh::MethodKind::PublicKey][..]);
     Arc::new(cfg)
 }
 
@@ -888,6 +1216,9 @@ pub async fn serve_listener_dynamic(
                 continue;
             }
         };
+        if let Err(e) = set_socket_option(&socket, libc::IPPROTO_TCP, libc::TCP_NOTSENT_LOWAT, UNSENT_BYTES) {
+            warn!("could not bound an SSH connection's unsent output: {e}");
+        }
         let slot = match slots.take(peer.ip()) {
             Ok(slot) => slot,
             Err(refused) => {
@@ -898,16 +1229,20 @@ pub async fn serve_listener_dynamic(
             }
         };
         let cfg = config.current();
-        let (abortable, abort_tx) = match AbortableStream::new(socket) {
+        let (login_tx, login) = watch::channel(Login::Pending);
+        let (too_many_tx, mut too_many) = watch::channel(TooMany::No);
+        let mut handler = factory.new_client(Some(peer));
+        handler.too_many = Some(too_many_tx);
+        let session_slot = handler.session.clone();
+        let pre_login = PreLogin { login: login.clone(), read: 0, peer, conn_id: handler.conn_id.clone() };
+        let (abortable, abort_tx) = match AbortableStream::new(socket, Some(pre_login)) {
             Ok(pair) => pair,
             Err(e) => {
                 warn!("failed to wrap accepted SSH socket: {e}");
                 continue;
             }
         };
-        let (login_tx, login) = watch::channel(Login::Pending);
         let (closing_tx, closing) = watch::channel(false);
-        let mut handler = factory.new_client(Some(peer));
         handler.abort_tx = abort_tx.clone();
         handler.login = Some(login_tx);
         handler.closing = Some(closing);
@@ -915,6 +1250,28 @@ pub async fn serve_listener_dynamic(
             let _slot = slot;
             let session = async {
                 if let Ok(running) = russh::server::run_stream(cfg, abortable, handler).await {
+                    let handle = running.handle();
+                    *session_slot.lock().unwrap() = Some(handle.clone());
+                    tokio::pin!(running);
+                    let refused_too_often = async { too_many.wait_for(|too_many| *too_many != TooMany::No).await.map(|too_many| *too_many) };
+                    tokio::select! {
+                        _ = &mut running => return,
+                        Ok(too_many) = refused_too_often => {
+                            debug!(%peer, "disconnecting an SSH client refused too often");
+                            if too_many == TooMany::NotTold {
+                                // The handler had no handle yet (the session had only just
+                                // started): the Disconnect is sent from here.
+                                let disconnect = handle.disconnect(Disconnect::NoMoreAuthMethodsAvailable, "Too many authentication attempts".into(), String::new());
+                                let _ = tokio::time::timeout(DISCONNECT_GRACE, disconnect).await;
+                            }
+                            // A client that does not leave, or holds the Disconnect up with a
+                            // key exchange, is cut off.
+                            if tokio::time::timeout(DISCONNECT_GRACE, &mut running).await.is_ok() {
+                                return;
+                            }
+                            trigger_transport_abort(&abort_tx);
+                        }
+                    }
                     let _ = running.await;
                 }
             };
@@ -931,6 +1288,34 @@ pub async fn serve_listener_dynamic(
             session.await;
         });
     }
+}
+
+/// Output the kernel queues for a connection beyond what is in flight to its client: data
+/// sent and not yet acknowledged is not counted, so a reading client's speed is untouched,
+/// and a client that stops reading holds no more than this in the kernel.
+pub const UNSENT_BYTES: libc::c_int = 256 * 1024;
+
+fn set_socket_option(socket: &impl std::os::fd::AsRawFd, level: libc::c_int, name: libc::c_int, value: libc::c_int) -> std::io::Result<()> {
+    // SAFETY: setsockopt on a descriptor the caller owns, with a value of the size given.
+    let set = unsafe {
+        libc::setsockopt(
+            socket.as_raw_fd(),
+            level,
+            name,
+            (&raw const value).cast(),
+            std::mem::size_of::<libc::c_int>() as libc::socklen_t,
+        )
+    };
+    if set == 0 { Ok(()) } else { Err(std::io::Error::last_os_error()) }
+}
+
+/// Whether a connection's client has had its last refusal, and whether the handler queued the
+/// Disconnect for it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TooMany {
+    No,
+    Told,
+    NotTold,
 }
 
 /// Where a connection is on its way to being authenticated.
@@ -988,6 +1373,12 @@ impl server::Server for SshFactory {
         SshConnHandler {
             state: self.state.clone(),
             conn_id: Uuid::new_v4().to_string(),
+            peer: peer_addr,
+            offered: BTreeMap::new(),
+            refused_offers: 0,
+            refused_logins: 0,
+            too_many: None,
+            session: Arc::default(),
             abort_tx: Arc::new(Mutex::new(TransportAbortHandle::default())),
             guest_reader: Arc::default(),
             login: None,
@@ -1014,6 +1405,7 @@ impl server::Server for SshFactory {
             chan_out_txs: Arc::new(Mutex::new(BTreeMap::new())),
             fwd_handles: Arc::new(Mutex::new(BTreeMap::new())),
             uncredited_bytes: Arc::new(Mutex::new(BTreeMap::new())),
+            output: ConnOutput::new(self.state.active.output_pool.clone()),
             pending_pty: BTreeMap::new(),
             pending_env: BTreeMap::new(),
             pending_replies: Arc::new(Mutex::new(BTreeMap::new())),
@@ -1025,6 +1417,18 @@ impl server::Server for SshFactory {
 pub struct SshConnHandler {
     state: Arc<SshServerState>,
     conn_id: String,
+    /// The client's address, for the log.
+    peer: Option<SocketAddr>,
+    /// What this connection was told about the keys its client offered: whether each may log
+    /// in to a Sandbox. Kept for the connection only.
+    offered: BTreeMap<(Uuid, String), bool>,
+    refused_offers: usize,
+    refused_logins: usize,
+    /// Set once the client has had its last refusal; the accept loop then sends the Disconnect
+    /// if the handler could not queue it, and cuts off a client that does not leave.
+    too_many: Option<watch::Sender<TooMany>>,
+    /// The session's handle, which the accept loop puts here once `russh` runs the session.
+    session: Arc<Mutex<Option<server::Handle>>>,
     abort_tx: Arc<Mutex<TransportAbortHandle>>,
     guest_reader: Arc<GuestReader>,
     /// Tells the accept loop where the login is, for its deadline ([`authenticated_in_time`]).
@@ -1063,9 +1467,10 @@ pub struct SshConnHandler {
     chan_out_txs: Arc<Mutex<BTreeMap<u32, Arc<ChanOutQueue>>>>,
     /// The task forwarding each stream's output to SSH, removed when the channel ends.
     fwd_handles: Arc<Mutex<BTreeMap<u32, tokio::task::AbortHandle>>>,
-    /// Per stream, the input bytes sent to the guest for which the SSH window has not been
-    /// reopened yet. A guest's `WindowAdjust` reopens at most this much.
-    uncredited_bytes: Arc<Mutex<BTreeMap<u32, u32>>>,
+    /// Per stream, the input the guest has not consumed and the window not reopened yet.
+    uncredited_bytes: Arc<Mutex<BTreeMap<u32, InputCredit>>>,
+    /// The output queued for this connection's client, over all its channels.
+    output: Arc<ConnOutput>,
     pending_pty: BTreeMap<ChannelId, PtySpec>,
     pending_env: BTreeMap<ChannelId, BTreeMap<String, String>>,
     pending_replies: Arc<Mutex<BTreeMap<u32, oneshot::Sender<GuestResp>>>>,
@@ -1106,6 +1511,79 @@ fn try_insert_pending_env(env_map: &mut BTreeMap<String, String>, name: &str, va
     }
     env_map.insert(name.to_owned(), value.to_owned());
     true
+}
+
+/// The SSH window of one stream's input, as the guest consumes it. A channel opens with
+/// [`INPUT_WINDOW_FLOOR`] of window, its own. Each time the guest has consumed a whole window
+/// of its input since the window last grew, the window doubles, borrowed from the server's
+/// input pool while the pool has room, up to [`CHANNEL_WINDOW_BYTES`]: a stream of input
+/// grows it within a few round trips, a few keystrokes never do. A window granted cannot be taken back under SSH, so
+/// what a channel borrowed goes back to the pool when the channel ends. What a client can have
+/// sent and the guest not consumed is at most its channels' windows, wherever it waits.
+struct InputCredit {
+    /// Input bytes sent to the guest that it has not reported consumed. A guest's
+    /// `WindowAdjust` counts at most this much.
+    unconsumed: u32,
+    /// Bytes the guest consumed whose window has not been reopened yet.
+    unreturned: u32,
+    /// The window borrowed from `pool` above the floor.
+    borrowed: u32,
+    /// Input consumed since the window last grew.
+    since_growth: u32,
+    pool: Arc<tokio::sync::Semaphore>,
+}
+
+impl InputCredit {
+    fn new(pool: Arc<tokio::sync::Semaphore>) -> Self {
+        Self { unconsumed: 0, unreturned: 0, borrowed: 0, since_growth: 0, pool }
+    }
+
+    fn window(&self) -> u32 {
+        INPUT_WINDOW_FLOOR + self.borrowed
+    }
+
+    fn sent(&mut self, n: u32) {
+        self.unconsumed = self.unconsumed.saturating_add(n);
+    }
+
+    /// Input the client sent that is dropped, never seen by the guest: its window is reopened
+    /// like consumed input's, and it does not grow the window.
+    fn discarded(&mut self, n: u32) -> Option<u32> {
+        self.unreturned = self.unreturned.saturating_add(n);
+        (self.unreturned >= MIN_WINDOW_RETURN.min(self.window() / 2)).then(|| std::mem::take(&mut self.unreturned))
+    }
+
+    /// The guest reports `requested` bytes consumed. Returns the window to reopen now, once at
+    /// least [`MIN_WINDOW_RETURN`] bytes (or half the window) are owed, so however small the
+    /// guest's reports, few SSH messages are sent: what the guest consumed, and double the
+    /// window once a whole window was consumed since it last grew.
+    fn consumed(&mut self, requested: u32) -> Option<u32> {
+        let take = requested.min(self.unconsumed);
+        self.unconsumed -= take;
+        self.unreturned += take;
+        self.since_growth = self.since_growth.saturating_add(take);
+        if self.unreturned < MIN_WINDOW_RETURN.min(self.window() / 2) {
+            return None;
+        }
+        let mut back = std::mem::take(&mut self.unreturned);
+        if self.since_growth >= self.window() {
+            self.since_growth = 0;
+            let room = CHANNEL_WINDOW_BYTES - self.window();
+            let want = self.window().min(room).min(u32::try_from(self.pool.available_permits()).unwrap_or(u32::MAX));
+            if want > 0 && let Ok(borrowed) = self.pool.try_acquire_many(want) {
+                borrowed.forget();
+                self.borrowed += want;
+                back += want;
+            }
+        }
+        (back > 0).then_some(back)
+    }
+}
+
+impl Drop for InputCredit {
+    fn drop(&mut self) {
+        self.pool.add_permits(self.borrowed as usize);
+    }
 }
 
 /// Adds `n` to the count kept for `sid`.
@@ -1156,7 +1634,7 @@ impl SshConnHandler {
         self.stream_to_chan.lock().unwrap().insert(sid, chan_id);
 
         if let Some(r_handle) = self.ssh_handle.clone() {
-            let out_q = ChanOutQueue::new();
+            let out_q = ChanOutQueue::new(self.output.clone());
             self.chan_out_txs.lock().unwrap().insert(sid, out_q.clone());
             let out_credits = self.pending_out_credits.clone();
             let out_notify = self.out_credit_notify.clone();
@@ -1179,7 +1657,7 @@ impl SshConnHandler {
                             // before it queues anything on the session, so a channel whose
                             // client does not read holds up no other channel.
                             let res = write_half.data(bytes.as_slice()).await;
-                            out_q.release_bytes(bytes.len());
+                            out_q.release_event(bytes.len());
                             if res.is_err() {
                                 break;
                             }
@@ -1187,7 +1665,7 @@ impl SshConnHandler {
                         }
                         ChanOutEvent::DataErr(bytes) => {
                             let res = write_half.extended_data(1, bytes.as_slice()).await;
-                            out_q.release_bytes(bytes.len());
+                            out_q.release_event(bytes.len());
                             if res.is_err() {
                                 break;
                             }
@@ -1238,6 +1716,7 @@ impl SshConnHandler {
             .ctrl_tx
             .as_ref()
             .context("guest stream not connected")?;
+        let _awaiting = self.output.awaiting_reply();
         let (rtx, rrx) = oneshot::channel();
         self.pending_replies.lock().unwrap().insert(sid, rtx);
         let send_res =
@@ -1280,9 +1759,10 @@ impl SshConnHandler {
             Ok(GuestResp::Ok { .. }) => {
                 self.launched_channels.insert(channel);
                 session.channel_success(channel)?;
+                self.uncredited_bytes.lock().unwrap().insert(sid, InputCredit::new(self.state.active.input_pool.clone()));
                 let h = session.handle();
                 tokio::spawn(async move {
-                    let _ = h.channel_consumed(channel, CHANNEL_WINDOW_BYTES).await;
+                    let _ = h.channel_consumed(channel, INPUT_WINDOW_FLOOR).await;
                 });
                 if !self.banner_sent
                     && let Some(b) = self.banner.as_ref()
@@ -1322,16 +1802,73 @@ impl SshConnHandler {
             let _ = login.send(now);
         }
     }
-}
 
-impl server::Handler for SshConnHandler {
-    type Error = anyhow::Error;
+    /// Whether the client had its last refusal: then nothing more is asked or authorized while
+    /// the disconnect is on its way, also for requests it sent before it got it.
+    fn refused_too_often(&self) -> bool {
+        self.too_many.as_ref().is_some_and(|too_many| *too_many.borrow() != TooMany::No)
+    }
 
-    async fn auth_publickey(
-        &mut self,
-        user: &str,
-        key: server::VerifiedPublicKey<'_>,
-    ) -> Result<server::Auth> {
+    /// Counts a refusal of a login (or else of an offered key); at the cap the client is
+    /// disconnected. The Disconnect is queued before the refusal is answered, so `russh` sends
+    /// it before it reads the client's next request.
+    async fn refused(&mut self, login: bool) -> server::Auth {
+        let (count, cap) = if login {
+            (&mut self.refused_logins, MAX_REFUSED_LOGINS)
+        } else {
+            (&mut self.refused_offers, MAX_REFUSED_OFFERS)
+        };
+        *count += 1;
+        if *count >= cap {
+            let session = self.session.lock().unwrap().clone();
+            let told = match session {
+                Some(session) => {
+                    // Bounded: the session reads its queue only once this handler returns.
+                    let disconnect = session.disconnect(Disconnect::NoMoreAuthMethodsAvailable, "Too many authentication attempts".into(), String::new());
+                    match tokio::time::timeout(DISCONNECT_GRACE, disconnect).await {
+                        Ok(Ok(())) => TooMany::Told,
+                        _ => TooMany::NotTold,
+                    }
+                }
+                None => TooMany::NotTold,
+            };
+            if let Some(too_many) = &self.too_many {
+                let _ = too_many.send(told);
+            }
+        }
+        server::Auth::reject()
+    }
+
+    /// Whether the key offered may log in to `user`'s Sandbox, as Control answers on the
+    /// node's login turns, asked once per key and Sandbox on a connection.
+    async fn key_is_listed(&mut self, user: &str, key: &PublicKey) -> bool {
+        let Ok(sandbox_id) = Uuid::parse_str(user) else {
+            return false;
+        };
+        let fp = key.fingerprint(HashAlg::Sha256).to_string();
+        if let Some(&listed) = self.offered.get(&(sandbox_id, fp.clone())) {
+            return listed;
+        }
+        // Like a login, the wait for the node's answer does not count toward the login grace.
+        self.login_is(Login::Asking);
+        let checked = tokio::select! {
+            checked = self.state.authorizer.check_key(sandbox_id, &fp) => checked,
+            () = closed(self.closing.clone()) => Err(anyhow::anyhow!("the connection ran out of time to authenticate")),
+        };
+        self.login_is(Login::Pending);
+        match checked {
+            Ok(listed) => {
+                self.offered.insert((sandbox_id, fp), listed);
+                listed
+            }
+            Err(e) => {
+                warn!("Control unavailable during SSH auth: {e:#}");
+                false
+            }
+        }
+    }
+
+    async fn authorize_login(&mut self, user: &str, key: server::VerifiedPublicKey<'_>) -> Result<server::Auth> {
         let Ok(sandbox_id) = Uuid::parse_str(user) else {
             return Ok(server::Auth::reject());
         };
@@ -1370,6 +1907,41 @@ impl server::Handler for SshConnHandler {
             }
         }
     }
+}
+
+impl server::Handler for SshConnHandler {
+    type Error = anyhow::Error;
+
+    async fn auth_publickey_offered(&mut self, user: &str, offer: server::PublicKeyOffer<'_>) -> Result<server::Auth> {
+        if self.refused_too_often() {
+            return Ok(server::Auth::reject());
+        }
+        if self.key_is_listed(user, offer.public_key).await {
+            return Ok(server::Auth::Accept);
+        }
+        Ok(self.refused(false).await)
+    }
+
+    async fn auth_publickey(&mut self, user: &str, key: server::VerifiedPublicKey<'_>) -> Result<server::Auth> {
+        if self.refused_too_often() {
+            return Ok(server::Auth::reject());
+        }
+        let auth = self.authorize_login(user, key).await?;
+        if auth == server::Auth::Accept {
+            return Ok(auth);
+        }
+        tokio::time::sleep(REFUSED_LOGIN_DELAY).await;
+        Ok(self.refused(true).await)
+    }
+
+    /// User certificates are not taken; one is refused like a key that is not listed, also when
+    /// its key is (an agent may offer certificates of the listed key before the key itself).
+    async fn auth_openssh_certificate(&mut self, _user: &str, _certificate: &Certificate) -> Result<server::Auth> {
+        if self.refused_too_often() {
+            return Ok(server::Auth::reject());
+        }
+        Ok(self.refused(false).await)
+    }
 
     async fn auth_succeeded(&mut self, session: &mut Session) -> Result<()> {
         self.login_is(Login::Authenticated);
@@ -1404,18 +1976,30 @@ impl server::Handler for SshConnHandler {
             revoke_tx,
             self.pending_replies.clone(),
             self.next_stream_id.clone(),
+            self.output.clone(),
         );
         if !registered {
             trigger_transport_abort(&self.abort_tx);
             anyhow::bail!("SSH key revoked during connection admission");
         }
+        // Who logged in, so that an operator can find a key and take it off the list.
+        info!(
+            event = "ssh_login",
+            %sandbox_id,
+            key_fingerprint = %key_fp,
+            peer = %self.peer.map_or_else(String::new, |peer| peer.to_string()),
+            conn_id = %self.conn_id,
+        );
 
         // Flow control for the client's input, end to end:
         // - the writer counts in `uncredited_bytes` every input byte it sends to the guest;
         // - the reader reopens the SSH window only when the guest reports input consumed
         //   (`WindowAdjust`), and by no more than that count. A slow consumer in the Sandbox
         //   therefore slows its client down, and a guest cannot claim credit for input it
-        //   was never sent.
+        //   was never sent;
+        // - the window is reopened in steps of at least `MIN_WINDOW_RETURN` (or half the
+        //   window, if that is less), so a guest that reports input consumed in tiny steps
+        //   cannot queue one SSH message per step.
         let uncred_w = self.uncredited_bytes.clone();
         let closes_w = self.pending_closes.clone();
         let close_notify_w = self.close_notify.clone();
@@ -1464,9 +2048,11 @@ impl server::Handler for SshConnHandler {
                     maybe_data = data_rx.recv() => {
                         let Some(frame) = maybe_data else { break; };
                         let n = frame.payload.len() as u32;
-                        if frame.kind == FrameKind::DataIn && n > 0 {
-                            add_for_stream(&uncred_w, frame.stream_id, n);
+                        if frame.kind == FrameKind::DataIn && n > 0
+                            && let Some(credit) = uncred_w.lock().unwrap().get_mut(&frame.stream_id) {
+                                credit.sent(n);
                         }
+
                         if write_frame(&mut gw, &frame).await.is_err() {
                             break;
                         }
@@ -1496,8 +2082,12 @@ impl server::Handler for SshConnHandler {
         let pending = self.pending_replies.clone();
         let r_handle = handle.clone();
         let r_abort = self.abort_tx.clone();
+        let output_r = self.output.clone();
+        let fwd_r = self.fwd_handles.clone();
         let r_task = tokio::spawn(async move {
-            while let Ok(Some(frame)) = read_frame(&mut gr).await {
+            // No guest frame for SSH is larger than a data frame: a larger one ends the connection
+            // before it is allocated.
+            while let Ok(Some(frame)) = read_frame_within(&mut gr, MAX_GUEST_DATA_FRAME_BYTES).await {
                 match frame.kind {
                     FrameKind::Control => {
                         if let Ok(resp) = frame.decode_control::<GuestResp>() {
@@ -1528,10 +2118,23 @@ impl server::Handler for SshConnHandler {
                     FrameKind::DataOut | FrameKind::DataErr => {
                         let is_err = frame.kind == FrameKind::DataErr;
                         let len = frame.payload.len();
+                        if !chan_out_r.lock().unwrap().contains_key(&frame.stream_id) {
+                            continue;
+                        }
+                        // Above its floor the connection reads its guest only as the pool has
+                        // room or its own client takes output. The channel is looked up only
+                        // after: one that ends meanwhile gives its account back.
+                        let accounted = output_r.reserve(len + OUT_EVENT_COST).await;
                         let entry_opt = chan_out_r.lock().unwrap().get(&frame.stream_id).cloned();
-                        if let Some(q) = entry_opt
-                            && let Err(prev_bytes) = q.push_data(is_err, frame.payload)
-                        {
+                        let Some(q) = entry_opt else {
+                            output_r.release(len + OUT_EVENT_COST);
+                            continue;
+                        };
+                        let pushed = q.push_data(is_err, frame.payload, accounted);
+                        if pushed != Ok(true) {
+                            output_r.release(len + OUT_EVENT_COST);
+                        }
+                        if let Err(prev_bytes) = pushed {
                             warn!(
                                 stream_id = frame.stream_id,
                                 frame_bytes = len,
@@ -1540,6 +2143,10 @@ impl server::Handler for SshConnHandler {
                             );
                             q.close();
                             chan_out_r.lock().unwrap().remove(&frame.stream_id);
+                            if let Some(fwd) = fwd_r.lock().unwrap().remove(&frame.stream_id) {
+                                fwd.abort();
+                            }
+                            uncred_r.lock().unwrap().remove(&frame.stream_id);
                             {
                                 let mut cg = closes_r.lock().unwrap();
                                 cg.insert(frame.stream_id, true);
@@ -1560,34 +2167,17 @@ impl server::Handler for SshConnHandler {
                         }
                     }
                     FrameKind::WindowAdjust => {
-                        if frame.payload.len() == 4 {
-                            let requested = u32::from_be_bytes([
-                                frame.payload[0],
-                                frame.payload[1],
-                                frame.payload[2],
-                                frame.payload[3],
-                            ]);
-                            let grant = {
-                                let mut g = uncred_r.lock().unwrap();
-                                if let Some(uncred) = g.get_mut(&frame.stream_id) {
-                                    let take = requested.min(*uncred);
-                                    *uncred -= take;
-                                    take
-                                } else {
-                                    0
-                                }
-                            };
-                            if grant > 0 {
-                                let ch_opt = s2c.lock().unwrap().get(&frame.stream_id).copied();
-                                if let Some(ch) = ch_opt {
-                                    // In its own task: the reader must never wait on the SSH
-                                    // session.
-                                    let h = r_handle.clone();
-                                    tokio::spawn(async move {
-                                        let _ = h.channel_consumed(ch, grant).await;
-                                    });
-                                }
-                            }
+                        let Ok(requested) = frame.decode_window_adjust() else {
+                            continue;
+                        };
+                        let grant = uncred_r.lock().unwrap().get_mut(&frame.stream_id).and_then(|credit| credit.consumed(requested));
+                        let ch_opt = grant.and_then(|_| s2c.lock().unwrap().get(&frame.stream_id).copied());
+                        if let (Some(grant), Some(ch)) = (grant, ch_opt) {
+                            // `channel_consumed` puts the message on the session's unbounded
+                            // priority queue (vendor/russh credit-wakeup.patch) and returns:
+                            // the reader never waits on the SSH session. `MIN_WINDOW_RETURN`
+                            // bounds what waits in that queue.
+                            let _ = r_handle.channel_consumed(ch, grant).await;
                         }
                     }
                     FrameKind::DataIn | FrameKind::OutputWindowAdjust => {}
@@ -1645,7 +2235,9 @@ impl server::Handler for SshConnHandler {
         reply: ChannelOpenHandle,
         _session: &mut Session,
     ) -> Result<()> {
-        if self.chan_to_stream.len() >= MAX_CHANNELS_PER_CONN {
+        // Closes not yet sent to the guest count too, so opening and closing channels in
+        // a loop cannot pile them up.
+        if self.chan_to_stream.len() + self.pending_closes.lock().unwrap().len() >= MAX_CHANNELS_PER_CONN {
             reply.reject(ChannelOpenFailure::ResourceShortage).await;
             return Ok(());
         }
@@ -1664,7 +2256,9 @@ impl server::Handler for SshConnHandler {
         reply: ChannelOpenHandle,
         session: &mut Session,
     ) -> Result<()> {
-        if self.chan_to_stream.len() >= MAX_CHANNELS_PER_CONN {
+        // Closes not yet sent to the guest count too, so opening and closing channels in
+        // a loop cannot pile them up.
+        if self.chan_to_stream.len() + self.pending_closes.lock().unwrap().len() >= MAX_CHANNELS_PER_CONN {
             reply.reject(ChannelOpenFailure::ResourceShortage).await;
             return Ok(());
         }
@@ -1682,10 +2276,11 @@ impl server::Handler for SshConnHandler {
         match self.send_control_and_wait(sid, &req).await {
             Ok(GuestResp::Ok { .. }) => {
                 self.launched_channels.insert(cid);
+                self.uncredited_bytes.lock().unwrap().insert(sid, InputCredit::new(self.state.active.input_pool.clone()));
                 reply.accept().await;
                 let h = session.handle();
                 tokio::spawn(async move {
-                    let _ = h.channel_consumed(cid, CHANNEL_WINDOW_BYTES).await;
+                    let _ = h.channel_consumed(cid, INPUT_WINDOW_FLOOR).await;
                 });
             }
             Ok(GuestResp::Error { message }) => {
@@ -1822,18 +2417,44 @@ impl server::Handler for SshConnHandler {
     }
 
     async fn data(&mut self, channel: ChannelId, data: &[u8], _: &mut Session) -> Result<()> {
+        // `russh` holds a client to the window but not to the packet size it was told: a
+        // larger packet would make the input queued for the guest larger than counted.
+        if data.len() > MAX_CLIENT_DATA_BYTES {
+            bail!("the client sent {} bytes in one packet, more than the {MAX_CLIENT_DATA_BYTES} it was allowed", data.len());
+        }
         if let (Some(&sid), Some(tx)) = (self.chan_to_stream.get(&channel), &self.data_tx) {
-            let _ = tx
-                .send(Frame::data(FrameKind::DataIn, sid, data.to_vec()))
-                .await;
+            let send = tx.send(Frame::data(FrameKind::DataIn, sid, data.to_vec()));
+            if tokio::time::timeout(GUEST_INPUT_WAIT, send).await.is_err() {
+                bail!("the guest took no input for {GUEST_INPUT_WAIT:?}");
+            }
+        }
+        Ok(())
+    }
+
+    /// Input on a channel's extended stream means nothing to a Sandbox and is dropped. Its
+    /// window is reopened as if the guest had consumed it, so it never closes the channel's
+    /// window.
+    async fn extended_data(&mut self, channel: ChannelId, _code: u32, data: &[u8], session: &mut Session) -> Result<()> {
+        if data.len() > MAX_CLIENT_DATA_BYTES {
+            bail!("the client sent {} bytes in one packet, more than the {MAX_CLIENT_DATA_BYTES} it was allowed", data.len());
+        }
+        let Some(&sid) = self.chan_to_stream.get(&channel) else {
+            return Ok(());
+        };
+        let n = data.len() as u32;
+        let reopen = self.uncredited_bytes.lock().unwrap().get_mut(&sid).and_then(|credit| credit.discarded(n));
+        if let Some(reopen) = reopen {
+            let _ = session.handle().channel_consumed(channel, reopen).await;
         }
         Ok(())
     }
 
     async fn channel_eof(&mut self, channel: ChannelId, _: &mut Session) -> Result<()> {
-        if let (Some(&sid), Some(tx)) = (self.chan_to_stream.get(&channel), &self.data_tx) {
-            let _ = tx.send(Frame::eof(sid)).await;
+        if let (Some(&sid), Some(tx)) = (self.chan_to_stream.get(&channel), &self.data_tx)
+            && tokio::time::timeout(GUEST_INPUT_WAIT, tx.send(Frame::eof(sid))).await.is_err() {
+                bail!("the guest took no input for {GUEST_INPUT_WAIT:?}");
         }
+
         Ok(())
     }
 
@@ -1965,7 +2586,7 @@ mod tests {
         let (server_sock, _) = listener.accept().await.unwrap();
 
         // `_abortable` is never polled, like the stream of a russh task that waits in a handler.
-        let (_abortable, abort_handle) = AbortableStream::new(server_sock).unwrap();
+        let (_abortable, abort_handle) = AbortableStream::new(server_sock, None).unwrap();
 
         trigger_transport_abort(&abort_handle);
 
@@ -1979,6 +2600,54 @@ mod tests {
             n, 0,
             "expected immediate EOF after out-of-band TCP shutdown"
         );
+    }
+
+    #[tokio::test]
+    async fn a_client_is_ended_once_it_sends_more_than_it_may_before_logging_in() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        for logged_in in [false, true] {
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let mut client = TcpStream::connect(listener.local_addr().unwrap()).await.unwrap();
+            let (server_sock, peer) = listener.accept().await.unwrap();
+            let (login_tx, login) = watch::channel(Login::Pending);
+            let pre_login = PreLogin { login, read: 0, peer, conn_id: "c".into() };
+            let (mut stream, _abort) = AbortableStream::new(server_sock, Some(pre_login)).unwrap();
+            let sending = tokio::spawn(async move {
+                let _ = client.write_all(&vec![0u8; 2 * PRE_LOGIN_BYTES]).await;
+                client
+            });
+            let mut buf = vec![0u8; 1024];
+            let mut read = 0;
+            // What a key exchange and a login send are taken.
+            while read < 16 * 1024 {
+                read += stream.read(&mut buf).await.unwrap();
+            }
+            if logged_in {
+                login_tx.send(Login::Authenticated).unwrap();
+            }
+            let ended = loop {
+                match stream.read(&mut buf).await {
+                    Ok(0) => break None,
+                    Ok(n) => read += n,
+                    Err(e) => break Some(e.kind()),
+                }
+                if read >= 2 * PRE_LOGIN_BYTES {
+                    break None;
+                }
+            };
+            if logged_in {
+                assert_eq!((ended, read), (None, 2 * PRE_LOGIN_BYTES), "a logged-in client sends what it likes");
+            } else {
+                assert_eq!(ended, Some(std::io::ErrorKind::BrokenPipe));
+                assert!(read <= PRE_LOGIN_BYTES, "{read} bytes were taken before the end");
+                // The client sees the end too.
+                drop(stream);
+                let mut client = sending.await.unwrap();
+                let mut end = [0u8; 1];
+                assert!(matches!(client.read(&mut end).await, Ok(0) | Err(_)));
+            }
+        }
     }
 
     #[test]
@@ -2005,10 +2674,10 @@ mod tests {
 
     #[tokio::test]
     async fn chan_out_queue_coalesces_small_writes_deduplicates_eof_and_enforces_credit() {
-        let q = ChanOutQueue::new();
+        let q = ChanOutQueue::new(ConnOutput::new(Arc::new(tokio::sync::Semaphore::new(OUTPUT_POOL_BYTES))));
         // 5000 one-byte writes are within the credit and merge into one event.
         for _ in 0..5000 {
-            q.push_data(false, vec![b'a']).unwrap();
+            q.push_data(false, vec![b'a'], true).unwrap();
         }
         assert_eq!(q.inner.lock().unwrap().events.len(), 1);
         assert_eq!(q.inner.lock().unwrap().in_flight_bytes, 5000);
@@ -2023,18 +2692,165 @@ mod tests {
         match q.pop().await.unwrap() {
             ChanOutEvent::DataOut(b) => {
                 assert_eq!(b.len(), 5000);
-                q.release_bytes(b.len());
+                q.release_event(b.len());
             }
             _ => panic!("expected DataOut"),
         }
         assert!(matches!(q.pop().await.unwrap(), ChanOutEvent::Eof));
 
         // One byte beyond GUEST_OUTPUT_WINDOW_BYTES is an error.
-        let q2 = ChanOutQueue::new();
+        let q2 = ChanOutQueue::new(ConnOutput::new(Arc::new(tokio::sync::Semaphore::new(OUTPUT_POOL_BYTES))));
         for _ in 0..4 {
-            q2.push_data(false, vec![0u8; 64 * 1024]).unwrap();
+            q2.push_data(false, vec![0u8; 64 * 1024], true).unwrap();
         }
-        assert!(q2.push_data(false, vec![1u8]).is_err());
+        assert!(q2.push_data(false, vec![1u8], true).is_err());
+    }
+
+    #[test]
+    fn a_channel_borrows_input_window_as_its_input_streams() {
+        let pool = Arc::new(tokio::sync::Semaphore::new(100_000));
+        let mut credit = InputCredit::new(pool.clone());
+        // Reported consumption of input never sent reopens nothing.
+        assert_eq!(credit.consumed(10), None);
+        // A whole window consumed: reopened, and doubled from the pool.
+        credit.sent(INPUT_WINDOW_FLOOR);
+        assert_eq!(credit.consumed(INPUT_WINDOW_FLOOR), Some(2 * INPUT_WINDOW_FLOOR));
+        assert_eq!(pool.available_permits(), 100_000 - INPUT_WINDOW_FLOOR as usize);
+        // Less than the window since: the window stays as it is.
+        credit.sent(MIN_WINDOW_RETURN);
+        assert_eq!(credit.consumed(MIN_WINDOW_RETURN), Some(MIN_WINDOW_RETURN));
+        assert_eq!(credit.window(), 2 * INPUT_WINDOW_FLOOR);
+        // A whole window since it grew: doubled again, as far as the pool has room.
+        credit.sent(2 * INPUT_WINDOW_FLOOR);
+        assert_eq!(credit.consumed(2 * INPUT_WINDOW_FLOOR), Some(4 * INPUT_WINDOW_FLOOR));
+        assert_eq!(pool.available_permits(), 100_000 - 3 * INPUT_WINDOW_FLOOR as usize);
+        // A few keystrokes borrow nothing.
+        let mut typing = InputCredit::new(pool.clone());
+        for _ in 0..1000 {
+            typing.sent(1);
+            let _ = typing.consumed(1);
+        }
+        assert_eq!(typing.window(), INPUT_WINDOW_FLOOR);
+        // What a channel borrowed goes back when it ends.
+        drop(credit);
+        assert_eq!(pool.available_permits(), 100_000);
+    }
+
+    /// A program that interleaves small writes to stdout and stderr, which do not merge, to a
+    /// client that has stopped reading: every write within the channel's credit is queued.
+    #[test]
+    fn interleaved_stdout_and_stderr_within_the_credit_are_all_queued() {
+        let queue = ChanOutQueue::new(ConnOutput::new(Arc::new(tokio::sync::Semaphore::new(OUTPUT_POOL_BYTES))));
+        for n in 0..100 * 1024 {
+            assert_eq!(queue.push_data(n % 2 == 1, vec![b'x'], true), Ok(true), "write {n}");
+        }
+        assert_eq!(queue.inner.lock().unwrap().events.len(), 100 * 1024);
+        // Taken without room (an answer awaited, the pool taken), the events queued that way
+        // are bounded, not those queued before.
+        for n in 0..FLOOR_OUT_EVENTS {
+            assert_eq!(queue.push_data(n % 2 == 1, vec![b'x'], false), Ok(true), "unaccounted write {n}");
+        }
+        assert_eq!(queue.inner.lock().unwrap().events.len(), 100 * 1024 + FLOOR_OUT_EVENTS);
+        assert!(queue.push_data(FLOOR_OUT_EVENTS % 2 == 1, vec![b'x'], false).is_err());
+    }
+
+    #[tokio::test]
+    async fn events_queued_without_room_stop_counting_once_taken_out() {
+        let queue = ChanOutQueue::new(ConnOutput::new(Arc::new(tokio::sync::Semaphore::new(OUTPUT_POOL_BYTES))));
+        let mut n = 0;
+        let mut push = |accounted: bool| {
+            n += 1;
+            queue.push_data(n % 2 == 1, vec![b'x'], accounted)
+        };
+        for _ in 0..FLOOR_OUT_EVENTS {
+            push(false).unwrap();
+        }
+        // Paid events behind them, and the client takes out those queued without room.
+        for _ in 0..2 * FLOOR_OUT_EVENTS {
+            push(true).unwrap();
+        }
+        for _ in 0..FLOOR_OUT_EVENTS {
+            queue.pop().await.unwrap();
+            queue.release_event(1);
+        }
+        // Two thousand paid events are still queued; a new burst without room is taken.
+        for burst in 0..FLOOR_OUT_EVENTS {
+            assert_eq!(push(false), Ok(true), "unpaid event {burst} of the next burst");
+        }
+        assert!(push(false).is_err());
+    }
+
+    #[tokio::test]
+    async fn output_is_taken_without_room_only_when_neither_floor_nor_pool_has_it() {
+        let pool = Arc::new(tokio::sync::Semaphore::new(MAX_GUEST_DATA_FRAME_BYTES));
+        let output = ConnOutput::new(pool.clone());
+        let _awaiting = output.awaiting_reply();
+        // Within the floor.
+        assert!(output.reserve(OUTPUT_FLOOR_BYTES).await);
+        // Above it, from the pool.
+        assert!(output.reserve(MAX_GUEST_DATA_FRAME_BYTES).await);
+        assert_eq!(pool.available_permits(), 0);
+        // Neither has room: taken without it, and nothing more is borrowed.
+        assert!(!output.reserve(2 * MAX_GUEST_DATA_FRAME_BYTES).await);
+        assert_eq!(output.held.lock().unwrap().1, MAX_GUEST_DATA_FRAME_BYTES);
+        // Once the answer is in, a frame waits for room for itself only, not for the excess,
+        // which is more than the whole pool.
+        drop(_awaiting);
+        pool.add_permits(1000);
+        let room = tokio::time::timeout(Duration::from_secs(5), output.reserve(1000)).await;
+        assert_eq!(room, Ok(true), "a frame after the excess gets room");
+    }
+
+    #[tokio::test]
+    async fn a_queue_keeps_room_for_at_most_twice_its_events() {
+        let queue = ChanOutQueue::new(ConnOutput::new(Arc::new(tokio::sync::Semaphore::new(OUTPUT_POOL_BYTES))));
+        for n in 0..100_000 {
+            queue.push_data(n % 2 == 1, vec![b'x'], true).unwrap();
+        }
+        // The client takes output while the guest keeps a few events ahead.
+        for n in 0..100_000 - 100 {
+            queue.pop().await.unwrap();
+            queue.release_event(1);
+            let (capacity, len) = {
+                let g = queue.inner.lock().unwrap();
+                (g.events.capacity(), g.events.len())
+            };
+            assert!(capacity <= 64 || capacity <= 2 * len, "pop {n}: room for {capacity} events with {len} queued");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_connection_borrows_from_the_pool_only_above_its_floor_and_gives_it_all_back() {
+        let pool = Arc::new(tokio::sync::Semaphore::new(100_000));
+        let output = ConnOutput::new(pool.clone());
+        output.reserve(OUTPUT_FLOOR_BYTES).await;
+        assert_eq!(pool.available_permits(), 100_000);
+        output.reserve(60_000).await;
+        assert_eq!(pool.available_permits(), 40_000);
+        // The pool has too little for the next frame: the guest is not read until the client
+        // takes some output.
+        let waiting = tokio::spawn({
+            let output = output.clone();
+            async move { output.reserve(50_000).await }
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(!waiting.is_finished());
+        output.release(OUTPUT_FLOOR_BYTES);
+        tokio::time::timeout(Duration::from_secs(5), waiting).await.unwrap().unwrap();
+        // 110,000 bytes are queued, within the floor: nothing is borrowed.
+        assert_eq!(pool.available_permits(), 100_000);
+        // A channel that ends with output queued gives it back, and so does a connection that
+        // ends with some borrowed.
+        output.reserve(OUTPUT_FLOOR_BYTES - 110_000 + 30_000).await;
+        assert_eq!(pool.available_permits(), 70_000);
+        let queue = ChanOutQueue::new(output.clone());
+        output.reserve(1000 + OUT_EVENT_COST).await;
+        assert!(queue.push_data(false, vec![0u8; 1000], true).unwrap());
+        assert_eq!(pool.available_permits(), 69_000 - OUT_EVENT_COST);
+        drop(queue);
+        assert_eq!(pool.available_permits(), 70_000);
+        drop(output);
+        assert_eq!(pool.available_permits(), 100_000);
     }
 
     #[tokio::test]

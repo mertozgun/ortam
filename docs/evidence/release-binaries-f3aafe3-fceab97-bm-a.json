@@ -1,0 +1,30 @@
+{
+  "kind": "release-binaries-compare",
+  "date": "2026-12-10",
+  "host": "bm-a",
+  "question": "Do f3aafe3f (qualified) and fceab973 (two nested ifs in crates/ssh/src/lib.rs written as let chains for clippy::collapsible_if, line and column positions kept) build to the same release binaries?",
+  "method": "Each commit extracted with git archive to the same path, built in a fresh target directory with deploy/build-release.sh's command (toolchain 1.100.1, --release --locked --workspace --exclude ortam-guest, RUSTFLAGS --remap-path-prefix as build-release.sh); sha256 of every ortam* executable in target/release. ortam-guest is unchanged and not built.",
+  "commits": {
+    "f3aafe3f": "f3aafe3f",
+    "fceab973": "fceab973"
+  },
+  "sha256": {
+    "f3aafe3f": {
+      "ortam": "55a17fcf7b542414b1312264a4a27bb6e5a99513f4b12738e1f9407a0a09a3eb",
+      "ortam-control": "f5e78f670f8d59a96107652559b87988161eaf8f38b4b9ffadfa1b77f096ee4b",
+      "ortam-node": "5fd399f9661f02d9fde906ee842fda51af73cc9e2e16e11b96f4d32e7ad1189a",
+      "ortam-resume": "ab93cf29bc8bacff961396802e97ea75bfd64d76fd9c013ce3775fa3672935d0",
+      "ortam-ssh": "1e9529eebdbbd53129c2eff9ec3c248a324ea4fcd6fc93b1978a203fc9841ec8"
+    },
+    "fceab973": {
+      "ortam": "55a17fcf7b542414b1312264a4a27bb6e5a99513f4b12738e1f9407a0a09a3eb",
+      "ortam-control": "f5e78f670f8d59a96107652559b87988161eaf8f38b4b9ffadfa1b77f096ee4b",
+      "ortam-node": "5fd399f9661f02d9fde906ee842fda51af73cc9e2e16e11b96f4d32e7ad1189a",
+      "ortam-resume": "ab93cf29bc8bacff961396802e97ea75bfd64d76fd9c013ce3775fa3672935d0",
+      "ortam-ssh": "1e9529eebdbbd53129c2eff9ec3c248a324ea4fcd6fc93b1978a203fc9841ec8"
+    }
+  },
+  "identical": true,
+  "also": "ortam-ssh's sha256 equals program_sha256 p-fixed-ortam-ssh in qual-d-f3aafe3-4.json, the binary the qualification ran.",
+  "passed": true
+}

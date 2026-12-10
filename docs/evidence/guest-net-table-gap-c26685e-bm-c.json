@@ -1,0 +1,54 @@
+{
+  "experiment": "ICMP errors about the guest's own connection, a foreign NAT chain, connections begun while the node's table is missing",
+  "host_label": "bm-c",
+  "host_kernel": "6.8.0-149-generic",
+  "guest_kernel": "linux-6.8.0-151-generic-5b908c7e9c63",
+  "base_image": "ubuntu-24.04-e6bc099fef6b",
+  "stack": "spike/lab_stack.py (one Control, one node at --tap-base-idx 170, 18 slots on a 12-thread host) and spike/lab_responder.py (203.0.113.80 answers from a namespace behind the egress interface); the probe script itself is not in the repository, its steps are under method",
+  "observation_point": "a counting nftables table in the responder's namespace sees every packet for 203.0.113.80 as it leaves the egress interface: 'private source' counts packets with a 10.200.0.0/16 source (not NATed)",
+  "commit": "c26685e",
+  "date": "2026-12-10",
+  "method": [
+    "guest A sends an ICMP port unreachable about its own UDP connection to 203.0.113.80:4444",
+    "with a host nat chain at postrouting priority 50 that NATs only 192.0.2.99, guest A opens a UDP connection; conntrack shows whether it was masqueraded",
+    "guest A opens a new UDP connection every 2 ms while the host runs nft delete table inet ortam_170 and waits for the node to load it again; then it sends again from every port used (inconclusive for the connections begun in the gap: the caps' rate limit dropped most of the resends)"
+  ],
+  "results": {
+    "label": "v2-c26685e2",
+    "own_flow_icmp": {
+      "conntrack": "udp      17 29 src=10.200.2.170 dst=203.0.113.80 sport=40300 dport=4444 [UNREPLIED] src=203.0.113.80 dst=<host public address> sport=4444 dport=40300 mark=0 use=1",
+      "seen": {
+        "private source": 0,
+        "icmp error from the host": 1
+      }
+    },
+    "foreign_nat_chain_priority_50": {
+      "conntrack": "udp      17 29 src=10.200.2.170 dst=203.0.113.80 sport=40500 dport=4444 [UNREPLIED] src=203.0.113.80 dst=<host public address> sport=4444 dport=40500 mark=0 use=1",
+      "seen": {
+        "private source": 0,
+        "icmp error from the host": 0
+      }
+    },
+    "table_missing_window": {
+      "table_back_after_ms": 66,
+      "seen_in_gap": {
+        "private source": 3,
+        "icmp error from the host": 0
+      },
+      "seen_after_reload": {
+        "private source": 0,
+        "icmp error from the host": 0
+      },
+      "conntrack_entries_without_nat": "3",
+      "guard_drops": 0
+    },
+    "pmtu_via_dnat": "1400",
+    "fragments": {
+      "sender": "sent 6000",
+      "dropped": 6000,
+      "sockstat": [
+        "FRAG: inuse 0 memory 0"
+      ]
+    }
+  }
+}

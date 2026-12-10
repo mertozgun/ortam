@@ -8,27 +8,26 @@ The scripts are in [`qualification/`](../qualification/qual.py). They run on the
 
 | Item | What it shows | Receipt |
 |---|---|---|
-| A | [Install](operations/install.md) as written on fresh machines: Control on its own machine with a server apart (layout 3, the release), and Control with a node on one server (layout 1, the previous build). A stopped Sandbox, started with no server named, starts from its own disk. At the end, once C has powered it off, `fresh-1` is reinstalled and installed again with the fixed release only (layout 1, its own buckets and keys): the run's fresh install of the release shipped, Control and node | `qual-a-layout3`, `qual-a-layout1`, `qual-a-fresh-fixed` |
+| A | [Install](operations/install.md) as written on fresh machines: Control with a node on one server (layout 1, the previous release), and, after C, Control on its own machine with a server apart (layout 3, the release, which must be the fixed release). A stopped Sandbox, started with no server named, starts from its own disk. Before C, the server that becomes `dr-1` is installed with the fixed release only (layout 1, its own buckets and keys), then reinstalled for C: the run's fresh install of the release shipped, Control and node | `qual-a-layout1`, `qual-a-layout3`, `qual-a-fresh-fixed` |
 | H | On each fresh server: the pool partition taken out of the root mirror (install.md step 2) and wiped, `host-prepare.sh`, the node taking and wiping its volume group. A marker written on the drive before is found neither on the drive nor in a Sandbox's disk | in A's and B's receipts |
-| B | A second server joins layout 1, which is then layout 2; a stopped Sandbox on the server with less free memory starts there, from its own disk, with no server named; after the upgrade, each Sandbox is stopped and started on the other server from storage with the same bytes | join in `qual-b`; move in `qual-d` |
-| G | Control's bucket has the policy the docs ask for on Hetzner (deny `PutObject` with `x-amz-copy-source`), and `exp15_s3_probe decision3-links` passes with Control's own key | `qual-g` |
-| D | [Upgrade](operations/upgrade.md) from the previous build to the fixed release (`fixed_commit`, the release shipped; built here as install.md's step 1) with `setup.sh upgrade` from its tarball, on the Control machine (also `node-1`) first, then on `fresh-2`: each exits 0, then Control and every server report the release and `ortam-doctor` passes on each machine; a Sandbox running on each server, and an SSH session and an Execution on `node-2` open across the Control upgrade (the session for 7 minutes, past the 5 minutes `ortam-ssh` keeps a session open without answers from Control); after each server's upgrade the release reported, doctor passing and `ortam-resume` running, and after both the same VMs and bytes and every program the build's; a Snapshot of each running disk, then B's move. When `fixed_commit` moves after D, `d-final` upgrades layout 2 again, from the fixed release D installed to the new one, with the same checks (both builds may carry one version: the programs' SHA-256 tell them apart), and N and X run again on it (`n-final`, `x-final`). When it moves, P and F run again on it too (`p-final`, `f-final`, `f-final2`, `f-final3`) | `qual-d`, `qual-d-final`, `qual-n-final`, `qual-x-final` |
-| F | A server set up by the scripts is rebooted. A Sandbox left running is `Lost` once the server reports (`rollback_to_restore_point` while the server is away longer than `--node-timeout-secs`; `local_disk_intact` at its first heartbeat back after such an absence, its second after a shorter one), and `Stopped` with `stop_reason` `vm_lost` once the background save ends. F reads the Sandbox after the server is back, and through the whole reboot for a save retry error (from `qual-f-final4`; `qual-f-final3` read it after the return only); the receipt holds the first `Lost` read's recovery state after the return, whether any read carried a save retry error, and the stop reason and save status it ended with; F waits for that save before it starts the Sandbox, and fails if a save retry reports an error or the Sandbox stays `Lost`. A plain Start boots its local disk. What cluster status shows while it does not report (how long until `unreachable`, the largest gap between two heartbeats Control recorded, `/health`; a reboot shorter than Control's node timeout plus its sweep is not marked `unreachable`, as in `f-final`, `f-final2` and `f-final3`, whose largest gap between heartbeats was 66.6 s against a 60 s timeout swept every 10 s), and after it ([install](operations/install.md#after-a-reboot)): the Sandbox starts from its own disk with its bytes, a Snapshot of it succeeds, `ortam-resume` runs, doctor (once the clock is synchronized) and status are clean | `qual-f`, `qual-f-final`, `qual-f-final2`, `qual-f-final3`, `qual-f-final4` |
-| E | VS Code in a `large` Sandbox (the size the API gives VS Code with an agent), driven by the exp33 driver over an SSH tunnel ([`vscode.py`](../qualification/vscode.py)): a repository opened, a file edited and saved, go to definition, a terminal, a build; only a memory sampler runs beside it | `qual-e` |
-| N | From a Sandbox on layout 3's server, and before D on each server of layout 2 (the previous build, which has the release's code): one connection to each port of [networking](operations/networking.md) on the other machine and on its own host (its address and the Sandbox's gateway). `8081` gets TLS without a client certificate and then a node's heartbeat (`POST /internal/v1/nodes/heartbeat`), `9101` a TLS handshake. Its own host answers nothing; on the other machine `8443` and `2222` answer where they run, `5432` is not reached, and Control's internal port `8081` and the node port `9101` must not be reached. On the previous build they answered (`8081` the heartbeat with 401, `9101` with a refused TLS handshake): `qual-n` records that as the known defect (`reachable (defect, fix pending)`), not as a failure. With the fix, those connections are dropped and give no answer: N runs again, strict, once layout 2 runs the fixed release (`n-fixed`), and again on the final one (`n-final`) | `qual-n`, `qual-n-fixed`, `qual-n-final` |
-| X | On layout 2, on the previous build: `node-1`'s certificate calling `node-2`'s RPC, and `node-2`'s calling `node-1`'s exec, are each answered 403; an SSH key revoked while a session into a Sandbox on `node-2` is open ends that session. Again on the fixed release, after N's second run | `qual-x`, `qual-x-fixed`, `qual-x-final` |
-| P | On layout 2, on the previous build, before D (the fix changes neither this failover path nor what it checks): traffic between Control and `node-2` dropped on `node-2` (an nftables table of the drill's own, on that host only). `node-2` goes `unreachable`, a Start with no server named lands on `node-1`, `fresh-2` is then powered off (an operator confirms only a server that is off), `fence-confirm` and `start --recover` bring a Sandbox of `node-2` up on `node-1` from storage; powered on, without the drop, `node-2` comes back through quarantine and promotion as [add a server](operations/add-a-server.md) says. Again on the final fixed release, whose node start and readiness changed | `qual-p`, `qual-p-final` |
+| B | A second server joins layout 1, at the previous release, which is then layout 2; a stopped Sandbox on the server with less free memory starts there, from its own disk, with no server named. After D, on the fixed release, [add a server](operations/add-a-server.md) again: `node-2` revoked ("Remove a node's access") and enrolled again with a new token ("Enroll a node again"), which runs the fixed release's join; then a Sandbox on each server is stopped and started on the other server from storage with the same bytes | `qual-b`; `qual-b-fixed` |
+| D | [Upgrade](operations/upgrade.md) from the previous release to the fixed release (`fixed_commit`, the release shipped; built here as install.md's step 1) with `setup.sh upgrade` from its tarball, on the Control machine (also `node-1`) first, then on `fresh-2`: each exits 0, then Control and every server report the release and `ortam-doctor` passes on each machine; a Sandbox running on each server, and an SSH session and an Execution on `node-2` open across the Control upgrade (the session for 7 minutes, past the 5 minutes `ortam-ssh` keeps a session open without answers from Control); after each server's upgrade the release reported, doctor passing and `ortam-resume` running, and after both the same VMs and bytes and every program the build's; a Snapshot of each running disk, then B's move | `qual-d` |
+| F | A server set up by the scripts is rebooted: layout 3's, which runs only a node. A Sandbox left running is `Lost` once the server reports (`rollback_to_restore_point` while the server is away longer than `--node-timeout-secs`; `local_disk_intact` at its first heartbeat back after such an absence, its second after a shorter one), and `Stopped` with `stop_reason` `vm_lost` once the background save ends. F reads the Sandbox through the whole reboot; the receipt holds the first `Lost` read's recovery state after the return, whether any read carried a save retry error, and the stop reason and save status it ended with; F waits for that save before it starts the Sandbox, and fails if a save retry reports an error or the Sandbox stays `Lost`. A plain Start boots its local disk. What cluster status shows while it does not report (how long until `unreachable`, the largest gap between two heartbeats Control recorded, `/health`; a reboot shorter than Control's node timeout plus its sweep is not marked `unreachable`), and after it ([install](operations/install.md#after-a-reboot)): the Sandbox starts from its own disk with its bytes, a Snapshot of it succeeds, `ortam-resume` runs, doctor (once the clock is synchronized) and status are clean | `qual-f` |
+| E | On layout 2 at the fixed release: VS Code in a `large` Sandbox (the size the API gives VS Code with an agent), driven by the exp33 driver over an SSH tunnel ([`vscode.py`](../qualification/vscode.py)): a repository opened, a file edited and saved, go to definition, a terminal, a build; only a memory sampler runs beside it | `qual-e` |
+| N | From a Sandbox on each server of layout 2 at the fixed release, and from one on layout 3's server: one connection to each port of [networking](operations/networking.md) on the other machine and on its own host (its address and the Sandbox's gateway). `8081` gets TLS without a client certificate and then a node's heartbeat (`POST /internal/v1/nodes/heartbeat`), `9101` a TLS handshake. Its own host answers nothing; on the other machine `8443` and `2222` answer where they run, `5432` is not reached, and Control's internal port `8081` and the node port `9101` give no answer | `qual-n-fixed`, `qual-n-layout3` |
+| X | On layout 2 at the fixed release: `node-1`'s certificate calling `node-2`'s RPC, and `node-2`'s calling `node-1`'s exec, are each answered 403; an SSH key revoked while a session into a Sandbox on `node-2` is open ends that session | `qual-x-fixed` |
+| P | On layout 2 at the fixed release, the last item there: traffic between Control and `node-2` dropped on `node-2` (an nftables table of the drill's own, on that host only). `node-2` goes `unreachable`, a Start with no server named lands on `node-1`, `fresh-2` is then powered off (an operator confirms only a server that is off), `fence-confirm` and `start --recover` bring a Sandbox of `node-2` up on `node-1` from storage; powered on, without the drop, `node-2` comes back through quarantine, a new join and promotion as [add a server](operations/add-a-server.md) says | `qual-p` |
 | C | The Control machine is powered off; [disaster recovery](operations/disaster-recovery.md) onto a machine that never held an install: steps 1 to 11 of the page run by the scripts in the page's order, with no person at the terminal, steps 10 and 11 through the API the `ortam` commands call. Then one garbage collection run on the restored database, and every Sandbox starts with the bytes it had: stopped, running (its disk promoted from quarantine), and a clone of a Snapshot; SSH into one works | `qual-c` |
 
 Every step the plan once had a person do (setup's prompts at install and at the restore, VS Code, disaster recovery) runs from a script that follows the page; the receipts say `operator_steps: scripted from the docs`.
 
-"The previous build" is the release commit with its version set to `<version>-previous` ([`remote/previous.sh`](../qualification/remote/previous.sh)): the first release has no release before it, and an earlier commit's database schema could not be upgraded from. The protocol stays the same.
+"The previous release" is the release before this one as a person gets it: a clone of the public repository at its tag (the inventory's `previous_release`: the repository, the tag and the commit the tag names), built with its own `deploy/build-release.sh`. Layout 1 is installed with it, B joins at it, and D upgrades from it, across whatever the release changed in the database, the node's records and the protocol.
 
 ## Receipts
 
 A receipt holds facts and nothing else: each has a name listed in [`receipt.py`](../qualification/receipt.py) and a value of a fixed kind (a number, yes or no, one of a few words, a version), per machine or Sandbox where it says (`fresh-2`, `d-1`). No command, output, error message or stderr reaches it. Where a fact has an expected value, a different one, or one that could not be kept, is listed under `unexpected`; where a person must judge (E's answers and memory, the times), the receipt holds the fact and no verdict. Times are wall time on this computer, SSH included. Before a receipt is written it passes the repository's check for private details and is searched for every value of the inventory. Everything the commands print goes to `run.log` in the state directory, outside the repository; setup's terminal in step 3, which shows the Master Key, is not recorded at all.
 
-Each receipt records the SHA-256 of the programs and tarballs it built or ran, per build (`p-release-<program>`, `t-release`) and per machine (`p-fresh-2-<program>`), so a later commit that differs from the release only in the scripts can be shown to hold the same bytes. `qual-a-layout1` of attempt 1 ran with scripts from before the per-build qualifiers: it holds both tarballs' SHA-256 but only the previous build's programs, which overwrote the release's; `qual-a-layout3` holds the release's programs at the release commit, and that is what the comparison uses.
+Each receipt records the SHA-256 of the programs and tarballs it built or ran, per build (`p-release-<program>`, `t-release`) and per machine (`p-fresh-2-<program>`), so a later commit that differs from the release only in the scripts can be shown to hold the same bytes. `qual-a-layout1` also holds the previous release's commit (`previous_commit`).
 
 ## Machines
 
@@ -36,14 +35,14 @@ Three Hetzner servers and no other machine, each reinstalled from scratch by [`r
 
 | Label | Server | Used |
 |---|---|---|
-| `fresh-1` | the Intel Xeon E-2176G (12 threads), 64 GB, 2 × 960 GB Samsung PM983 | Control and `node-1` of layout 1, then of layout 2; lost in C; reinstalled: the fresh install of the fixed release |
-| `fresh-2` | an AMD Ryzen 5 3600 (12 threads), 64 GB, 2 × 512 GB Samsung client NVMe | `node-1` of layout 3, rebooted in F; reinstalled: `node-2` of layout 2, the server that stays in C |
-| `l3-control` | the other AMD Ryzen 5 3600 | Control of layout 3 |
-| `dr-1` | the same server as `l3-control`, reinstalled right before C | C's new Control machine |
+| `fresh-1` | an AMD Ryzen 5 3600 (12 threads), 64 GB, 2 × 512 GB Samsung client NVMe | Control and `node-1` of layout 1, then of layout 2; lost in C |
+| `fresh-2` | the other AMD Ryzen 5 3600 | `node-2` of layout 2, the server that stays in C; reinstalled: `node-1` of layout 3, rebooted in F |
+| `dr-1` | the Intel Xeon E-2176G (12 threads), 64 GB, 2 × 960 GB Samsung PM983 | the fresh install of the fixed release (layout 1); reinstalled: C's new Control machine |
+| `l3-control` | the same server as `dr-1`, reinstalled after C | Control of layout 3 |
 
-The Intel server runs Control and Sandboxes beside an AMD one in layout 2, so B's moves and D's upgrade go between both makes of CPU and both kinds of drive, and C restores an Intel Control machine's database onto an AMD one. `reinstall.py` leaves each with the login user `qual` with `sudo` without a password and root's SSH keys (install.md builds as a normal user; a name starting `ortam` would be taken for one of Ortam's users by the check for an earlier install), the qualification's object storage keys in a file of root's alone (`/etc/ortam-qual/s3.env`), and the lab's egress guard (`ortam-lab-egress-guard.service`, which that check accepts). The volume group takes the second drive's partition 3, a member of the root mirror, which install.md's step 2 takes out of it (`raid` in the inventory). `reinstall.py --dry-run` changes nothing and says what it would do.
+C restores an AMD Control machine's database onto the Intel one. `reinstall.py` leaves each with the login user `qual` with `sudo` without a password and root's SSH keys (install.md builds as a normal user; a name starting `ortam` would be taken for one of Ortam's users by the check for an earlier install), the qualification's object storage keys in a file of root's alone (`/etc/ortam-qual/s3.env`), and the lab's egress guard (`ortam-lab-egress-guard.service`, which that check accepts). The volume group takes the second drive's partition 3, a member of the root mirror, which install.md's step 2 takes out of it (`raid` in the inventory). `reinstall.py --dry-run` changes nothing and says what it would do.
 
-No firewall, or the ports of [install](operations/install.md#what-you-need) open between the machines and to the operator's computer. Six empty buckets in Hetzner Object Storage `nbg1`, made with [`remote/s3.py`](../qualification/remote/s3.py) on one of the servers, with the storage keys there: per install, the Sandboxes' bucket, with install.md's bucket policy, and the backup bucket (`--backup-bucket`, which setup refuses to be the same). The release candidate's two archives are in a seventh, under a path of random letters that `artifacts_url` names.
+No firewall, or the ports of [install](operations/install.md#what-you-need) open between the machines and to the operator's computer. Six empty buckets in Hetzner Object Storage `nbg1`, made with [`remote/s3.py`](../qualification/remote/s3.py) on one of the servers, with the storage keys there: per install, the Sandboxes' bucket, with install.md's bucket policy, and the backup bucket (`--backup-bucket`, which setup refuses to be the same). The release candidate's two archives are those the previous release published, when `deploy/artifacts/` pins the same ones: `artifacts_url` is that release's download address; otherwise they are in a seventh bucket, under a path of random letters that `artifacts_url` names.
 
 ## Before the run
 
@@ -61,7 +60,8 @@ No firewall, or the ports of [install](operations/install.md#what-you-need) open
   "ssh_identity": "~/.ssh/id_ed25519",
   "playwright_python": "~/.ortam-qual/pw/bin/python",
   "artifacts_url": "https://<address of the release candidate's archives>",
-  "fixed_commit": "<40 characters: the release that fixes N's defect, the release shipped; d and after need it>",
+  "previous_release": {"repository": "https://github.com/<owner>/<repository>", "tag": "<vX.Y.Z>", "commit": "<40 characters>"},
+  "fixed_commit": "<40 characters: the release shipped, which D upgrades layout 2 to: the release commit>",
   "s3": {"endpoint": "https://nbg1.your-objectstorage.com", "region": "nbg1",
          "bucket_layout3": "<bucket>", "bucket_layout1": "<bucket>", "backup_layout3": "<bucket>", "backup_layout1": "<bucket>",
          "bucket_fresh": "<bucket>", "backup_fresh": "<bucket>"},
@@ -69,7 +69,7 @@ No firewall, or the ports of [install](operations/install.md#what-you-need) open
     "fresh-1":    {"ssh": "qual@<address>", "pool_devices": ["/dev/nvme1n1p3"], "raid": {"array": "/dev/md2", "member": "/dev/nvme1n1p3"}},
     "fresh-2":    {"ssh": "qual@<address>", "pool_devices": ["/dev/nvme1n1p3"], "raid": {"array": "/dev/md2", "member": "/dev/nvme1n1p3"}},
     "l3-control": {"ssh": "qual@<address>"},
-    "dr-1":       {"ssh": "qual@<the same address>"}
+    "dr-1":       {"ssh": "qual@<the same address>", "pool_devices": ["/dev/nvme1n1p3"], "raid": {"array": "/dev/md2", "member": "/dev/nvme1n1p3"}}
   }
 }
 ```
@@ -83,43 +83,29 @@ Commands on different machines may run at the same time; each runs once its item
 ```console
 $ python3 -m unittest discover -s qualification -p 'test_*.py'
 $ qualification/qual.py plan                                     # every step, no machine touched
-# l3-control and fresh-2:
+# fresh-1 and fresh-2:
 $ qualification/reinstall.py <address> --hostname <name>          # --dry-run first; each, then reinstalled <label>
 $ qualification/qual.py preflight --inventory <file>               # the machines not reinstalled yet are named
-$ qualification/qual.py a-layout3 --inventory <file>
-$ qualification/qual.py n-layout3 --inventory <file>
-$ qualification/qual.py f --inventory <file>                       # reboots fresh-2; the l3-control server is free after it
-# fresh-1, beside the above:
-$ qualification/reinstall.py ...                                   # then reinstalled fresh-1
-$ qualification/qual.py a-layout1 --inventory <file>               # layout 1 on fresh-1, the previous build
-$ qualification/qual.py e-start --inventory <file>                 # VS Code through the driver
-$ qualification/qual.py e-finish --inventory <file>
-# after F: reinstall.py for fresh-2; reinstalled fresh-2
+$ qualification/qual.py a-layout1 --inventory <file>               # layout 1 on fresh-1, the previous release
 $ qualification/qual.py b --inventory <file>                       # fresh-2 joins layout 1: layout 2
-$ qualification/qual.py g --inventory <file>
-$ qualification/qual.py n-layout2 --inventory <file>               # the previous build
-$ qualification/qual.py x --inventory <file>
-$ qualification/qual.py p --inventory <file>
-$ qualification/qual.py d --inventory <file>                       # layout 2 on the fixed release
+$ qualification/qual.py d --inventory <file>                       # layout 2 upgraded to the fixed release
+$ qualification/qual.py b-fixed --inventory <file>                 # node-2 enrolled again; B's moves
 $ qualification/qual.py n-fixed --inventory <file>
 $ qualification/qual.py x-fixed --inventory <file>
-$ qualification/qual.py d-final --inventory <file>                 # only when fixed_commit moved after D
-$ qualification/qual.py n-final --inventory <file>
-$ qualification/qual.py x-final --inventory <file>
-$ qualification/qual.py p-final --inventory <file>                 # P again, on the final fixed release
-$ qualification/qual.py f-final --inventory <file>                 # F on layout 2's node-2 (fresh-2)
-$ qualification/qual.py f-final2 --inventory <file>                # F again: f-final's watch missed "unreachable"
-$ qualification/qual.py f-final3 --inventory <file>                # F again, waiting for the save after the reboot
-$ qualification/qual.py f-final4 --inventory <file>                # F again, reading the Sandbox through the whole reboot
-# reinstall.py for dr-1 (the server that was l3-control); reinstalled dr-1
+$ qualification/qual.py g --inventory <file>
+$ qualification/qual.py e-start --inventory <file>                 # VS Code through the driver
+$ qualification/qual.py e-finish --inventory <file>
+$ qualification/qual.py p --inventory <file>                       # powers fresh-2 off and on: last on layout 2
+# dr-1, beside the lane above, after reinstalled fresh-1 and before C: reinstall.py for dr-1; reinstalled dr-1
+$ qualification/qual.py a-fresh-fixed --inventory <file>           # layout 1 of the fixed release; its keys' copy on fresh-1
+# reinstall.py for dr-1; reinstalled dr-1
 $ qualification/qual.py c-prepare --inventory <file>               # disaster-recovery.md steps 1 to 8
 $ qualification/qual.py c-login --inventory <file>                 # step 9
 $ qualification/qual.py c-verify --inventory <file>                # steps 10 and 11, then the checks
-# beside C, once c-prepare has confirmed fresh-1 powered off (its step lose; a-fresh-fixed is blocked
-# until then): reinstall.py --reset-type power for fresh-1; reinstalled fresh-1. C needs nothing from
-# fresh-1 after the power-off, and the new install has its own CA and keys. C's own fence-confirm of
-# node-1 stays where disaster-recovery.md has it.
-$ qualification/qual.py a-fresh-fixed --inventory <file>
+# after C: reinstall.py for l3-control (dr-1's server) and fresh-2; reinstalled l3-control, fresh-2
+$ qualification/qual.py a-layout3 --inventory <file>
+$ qualification/qual.py n-layout3 --inventory <file>
+$ qualification/qual.py f --inventory <file>                       # reboots fresh-2
 ```
 
 `--dry-run` after any of them prints its steps and touches nothing. A command exits 0 when it ran to its end with no unexpected fact, 1 when it stopped or a fact is unexpected, 2 when it is void, and 3 when it is blocked and changed nothing.
@@ -128,27 +114,18 @@ $ qualification/qual.py a-fresh-fixed --inventory <file>
 
 An item either ends and writes its receipt, passed or failed, or it is void: interrupted, killed, timed out on this computer, or crashed. A void item writes nothing (exit 2).
 
+Before it changes anything, each item checks what this section asks of an attempt and refuses (exit 3) otherwise: the machines it installs on reinstalled in this attempt (`reinstalled` marks each), no resync of their mirror waiting to run (`resync=DELAYED`), its two buckets empty, for C the copy of the keys on `fresh-2`, and this computer's CLI and SSH key. When setup fails at an install or a restore, its terminal, with the Master Key and the passphrase replaced (`answer_setup.py` keeps that text in a file of root's on the machine), is copied to the run's directory as `setup-<install>.tail`, only if neither value is in it.
+
 The scripts are run once, by one operator, each command once, in the order above, commands on different machines at the same time; they do not guard against two runs of one command. A command runs only after the one before it ended with no unexpected fact, and an install (`a-layout3`, `a-layout1`, `b`, `c-prepare` for `dr-1`, and `a-fresh-fixed`) first checks that its machines hold nothing of an earlier install: no `/etc/ortam`, `/var/lib/ortam`, `/var/lib/postgresql` or the other files an install writes, no user or unit named `ortam*`. Otherwise it is refused, says what it found, and changes nothing (exit 3); a check that cannot run makes it void. Before step 2 it wipes the pool devices the inventory names (`wipefs -a`, `blkdiscard`), so nothing on them needs checking, and nothing else: a device that is mounted, backs `/`, or has any child or holder (a partition, an old volume group still active, an array) makes the item void. Clear such a device by reinstalling the machine, or by hand (`vgchange -an` the old group, then `wipefs -a` the device), and start the phase again.
 
-After a failure or a void item there is no resuming. A command looks for the receipts it needs (`NEEDS`) in its own attempt only, and `b` needs both early lanes (`f` and E), so a new attempt starts the whole run again: reinstall with `reinstall.py` every machine the run used (`--reset-type power` for a server Robot powered off: `fresh-1` after C, `fresh-2` if P stopped while it was off), run `reinstalled` for each (new host keys), empty the buckets, raise `attempt` in the inventory, and start from `a-layout3` and `a-layout1`. The receipts of a failed attempt stay: one that stopped names the step in `stopped_at`, one that ran to its end lists its unexpected facts.
+After a failure or a void item there is no resuming, with one exception: a void that the harness alone caused, after a product step that did what the documentation says, is idempotent and was verified, leaves a defined state, and the item may run again in the same attempt once the harness is fixed (`--rerun-after-void <fix commit>`, which the receipt records as `rerun_after_harness_void`); the release record names the deviation. Otherwise: A command looks for the receipts it needs (`NEEDS`) in its own attempt only, so a new attempt starts the whole run again: reinstall with `reinstall.py` every machine the run used (`--reset-type power` for a server Robot powered off: `fresh-1` after C, `fresh-2` if P stopped while it was off), empty the buckets, raise `attempt` in the inventory, then run `reinstalled` for each (new host keys; it marks the machine reinstalled in the new attempt), and start from `a-layout1`. The receipts of a failed attempt stay: one that stopped names the step in `stopped_at`, one that ran to its end lists its unexpected facts.
 
 ## Time and cost
 
-Inferred, not measured: from the earlier install receipts (2 minutes to build, 5 of install commands), the node's wipe pace (about 1 GB/s of read-back, so about 15 minutes for 860 GiB if the drive's discard reads back zero, about 50 by zeros), and `reinstall.py`, measured at about 4 minutes on these servers. Two lanes run at once until B:
-
-| Lane | Commands | Hours |
-|---|---|---|
-| `l3-control`, `fresh-2` | reinstalls, `a-layout3`, `n-layout3`, `f` | 1.5 |
-| `fresh-1` | reinstall, `a-layout1` (two builds), `e-start`, `e-finish` | 1.5 |
-| then | reinstall `fresh-2`; `b`, `g`, `n-layout2`, `x`, `p` | 1.5 |
-| then | `d` (a build and the upgrade), `n-fixed`, `x-fixed`; when `fixed_commit` moved: `d-final`, `n-final`, `x-final`, `p-final`, `f-final` | 1.25 |
-| then | reinstall `dr-1`; `c-prepare` (the restore), `c-login`, `c-verify`; beside it, reinstall `fresh-1` and `a-fresh-fixed` (a build and an 860 GiB wipe) | 1.25 |
-
-About 5.5 hours from the first reinstall; `d` waits for the fixed release. The servers are rented by the month already, so the run adds only the buckets' storage. A failure costs the run's hours again (One shot).
+Inferred, not measured, from the receipts of the release before: a build takes about 3 minutes, `reinstall.py` about 4, a node's wipe about 9 minutes on the 512 GB drives and 17 on the 960 GB ones; `d` about 15 minutes with its 7-minute session, `p` about 10, C about an hour. One lane on fresh-1 and fresh-2 from `a-layout1` to `p`, about 2.5 hours; C, about 1 hour; then layout 3 and F, about 1 hour: about 4.5 hours from the first reinstall. `a-fresh-fixed` runs beside the first lane, on dr-1's server, once fresh-1 is reinstalled. The servers are rented by the month already, so the run adds only the buckets' storage. A failure costs the run's hours again (One shot).
 
 ## Not covered
 
-- **A real earlier release.** The previous build differs from the release only in its version; a release that changes the database, the node's records or the protocol is upgraded by the next release's own qualification.
 - **What `exp14`, `exp16` and `exp40 g1` show** at the merged commit: the gates, eviction, many Sandboxes under load, the restore drill to older backups (with the garbage collection loop on, a run of its own in the [release checklist](release-checklist.md)).
 - **The fault suite of ADR 0025**: the node killed at each step of a Start, a save and a wipe, power resets at each flush, a lost or full state directory, a hostile guest. No run has it yet ([What has not run](architecture.md#what-has-not-run)), and this qualification does not either.
 - **`exp14`'s gates on more than one machine.** They act on their own host; what crosses machines (a Sandbox reaching another machine's ports, a node's certificate calling another node, an SSH key revoked across machines, a server cut off from Control) is N, X and P.
@@ -156,7 +133,7 @@ About 5.5 hours from the first reinstall; `d` waits for the fixed release. The s
 - **What a fourth machine would add.** D and C run on layout 2, two servers that both run Sandboxes, because the third machine must stay clean for C: an upgrade and a restore with Control on a machine of its own (layout 3, installed and tried in A only), a cluster of more than two servers, and a restore that more than one server survives are not shown. There is no spare: a fault on any of the three stops the run until it is repaired.
 - **That Control's key cannot change the bucket policy.** G checks the policy's effect, not who may change it.
 - **Which files `setup.sh upgrade` replaced, and the order it restarts the services.** D relies on `ortam-doctor`, the machine's record and the installed programs' SHA-256 against the fixed release's build, which see only what differs between the builds: a missed replacement or reload of the units, `ortam-doctor`, the backup script, or a program that comes out the same in both builds (`ortam-resume` and `ortam-ssh` may), does not show. The order is for `setup.sh upgrade`'s own tests.
-- **Keys stored off the server before setup's confirmation.** install.md asks for the Master Key and passphrase to be stored outside the server before Enter; the script writes them to a root-only file on the Control machine, answers Enter, and copies that file to another machine minutes later (`b` for layout 1, right after setup in `a-fresh-fixed`; layout 3's copy never leaves its Control machine, which no item restores).
+- **Keys stored off the server before setup's confirmation.** install.md asks for the Master Key and passphrase to be stored outside the server before Enter; the script writes them to a root-only file on the Control machine, answers Enter, and copies that file to another machine minutes later (`b` for layout 1, to fresh-1 right after setup in `a-fresh-fixed`; layout 3's copy never leaves its Control machine, which no item restores).
 - **Going back.** This release does not support it ([upgrade](operations/upgrade.md#upgrades-go-forward)).
 - **An agent CLI's task in E, and the VS Code desktop app.** A logged-in agent needs a person's credentials, so that answer is left out of `qual-e`; the driver runs VS Code's own server in the Sandbox with its window in a browser here, over the SSH tunnel Remote-SSH would use, not the desktop app.
 - **A reboot of the Control machine.** F reboots a server that runs only a node.

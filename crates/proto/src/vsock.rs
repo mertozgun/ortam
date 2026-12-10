@@ -145,6 +145,12 @@ pub async fn write_frame<W: AsyncWrite + Unpin>(w: &mut W, frame: &Frame) -> Res
 }
 
 pub async fn read_frame<R: AsyncRead + Unpin>(r: &mut R) -> Result<Option<Frame>> {
+    read_frame_within(r, MAX_FRAME_LEN).await
+}
+
+/// [`read_frame`] for a reader that takes no frame larger than `max_len`: a larger one is an
+/// error before its payload is allocated.
+pub async fn read_frame_within<R: AsyncRead + Unpin>(r: &mut R, max_len: usize) -> Result<Option<Frame>> {
     let mut hdr = [0u8; HEADER_LEN];
     // The first byte is read on its own: end of stream before it is a clean close
     // (`Ok(None)`), end of stream inside the header is an error.
@@ -154,7 +160,7 @@ pub async fn read_frame<R: AsyncRead + Unpin>(r: &mut R) -> Result<Option<Frame>
     }
     r.read_exact(&mut hdr[1..]).await?;
     let len = u32::from_be_bytes([hdr[0], hdr[1], hdr[2], hdr[3]]) as usize;
-    if len > MAX_FRAME_LEN {
+    if len > max_len.min(MAX_FRAME_LEN) {
         bail!("incoming frame too large: {len}");
     }
     let kind = FrameKind::from_u8(hdr[4])?;

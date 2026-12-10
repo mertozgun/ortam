@@ -20,6 +20,7 @@ async-trait.workspace = true
 axum.workspace = true
 clap.workspace = true
 futures-util.workspace = true
+libc.workspace = true
 rand.workspace = true
 russh.workspace = true
 serde.workspace = true

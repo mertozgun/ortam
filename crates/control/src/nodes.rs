@@ -4,7 +4,7 @@
 
 use crate::cluster_ca::CallingNode;
 use crate::local_disk;
-use crate::restore::MAX_CLUSTER_EPOCH;
+use crate::restore::{HOLDS_BARRIER, MAX_CLUSTER_EPOCH};
 use crate::sandboxes::{STALE_STARTING_SECS, STOP_RPC_TIMEOUT_SECS};
 use crate::state::{
     ApiErr, ControlState, JsonBody, allocate_manifest_tx, allocate_pack_tx, api_err, base_ref_tx, gib_bytes, gib_for,
@@ -24,6 +24,8 @@ use ortam_proto::{
 };
 use ortam_ssh::sign_host_cert;
 use russh::keys::PublicKey;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 use tracing::{error, info, warn};
@@ -393,38 +395,6 @@ pub async fn api_node_heartbeat(
     let cached_json = serde_json::to_value(&req.cached_sandboxes)
         .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
 
-    let needs_cert = match (&req.ssh_host_pubkey, &existing) {
-        (Some(pk), Some((old_pk, Some(signed_at), _))) => {
-            old_pk.as_deref() != Some(pk.as_str())
-                || Utc::now().signed_duration_since(*signed_at) >= chrono::Duration::hours(12)
-        }
-        (Some(_), _) => true,
-        (None, _) => false,
-    };
-
-    // The certificate names the host of the address the node enrolled with, which is the
-    // `ssh_host` users are told to dial.
-    let principal = existing.as_ref().and_then(|(_, _, ssh_addr)| ssh_principal(ssh_addr));
-    let signed_host_cert = if needs_cert {
-        if let (Some(pub_s), Some(principal)) = (&req.ssh_host_pubkey, principal) {
-            let pk = PublicKey::from_openssh(pub_s)
-                .map_err(|e| api_err(StatusCode::BAD_REQUEST, format!("bad ssh_host_pubkey: {e}")))?;
-            let cert = sign_host_cert(
-                &st.host_ca_key,
-                &pk,
-                node_id,
-                &[principal],
-                Duration::from_secs(24 * 3600),
-            )
-            .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
-            Some(cert.to_openssh().map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?)
-        } else {
-            None
-        }
-    } else {
-        None
-    };
-
     let mut delete_cmds: BTreeMap<Uuid, SandboxDeleteCmd> = BTreeMap::new();
     let mut discard_quarantine_ids: BTreeSet<Uuid> = BTreeSet::new();
 
@@ -485,6 +455,7 @@ pub async fn api_node_heartbeat(
     // NEVER bump `cluster_epoch` or impact any other node from a node report!
     if req.observed_cluster_epoch > cluster_epoch {
         drop(hb_tx);
+        st.refused_contacts.record(node_id, "epoch_ahead_of_control");
         error!(
             node_id = %node_id,
             observed_cluster_epoch = req.observed_cluster_epoch,
@@ -506,8 +477,9 @@ pub async fn api_node_heartbeat(
     // Tier 2: Lock ONLY this node's row with `FOR NO KEY UPDATE` (compatible with FK `FOR KEY SHARE`).
     // The same condition `require_node` checked, now under the row lock: a node that was
     // re-enrolled or revoked since then does not report under the new enrollment.
-    let (prev_cleared_epoch, rejoin_quarantine_pending, latest_start, last_heartbeat) = sqlx::query_as::<_, (i64, bool, i64, i64, i64)>(
-        "SELECT barrier_cleared_epoch, rejoin_quarantine_pending, space_node_start, heartbeat_node_start, heartbeat_seq
+    let (prev_cleared_epoch, rejoin_quarantine_pending, latest_start, last_heartbeat, fenced) = sqlx::query_as::<_, (i64, bool, i64, i64, i64, bool)>(
+        "SELECT barrier_cleared_epoch, rejoin_quarantine_pending, space_node_start, heartbeat_node_start, heartbeat_seq,
+                status = 'fenced'
          FROM nodes
          WHERE id = $1 AND tls_key_sha256 = $2 AND revoked_at IS NULL
          FOR NO KEY UPDATE",
@@ -517,8 +489,26 @@ pub async fn api_node_heartbeat(
     .fetch_optional(&mut *hb_tx)
     .await
     .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?
-    .map(|(cleared, pending, start, heartbeat_start, heartbeat_seq)| (cleared, pending, start, (heartbeat_start, heartbeat_seq)))
-    .ok_or_else(|| api_err(StatusCode::FORBIDDEN, "a valid node certificate is required"))?;
+    .map(|(cleared, pending, start, heartbeat_start, heartbeat_seq, fenced)| (cleared, pending, start, (heartbeat_start, heartbeat_seq), fenced))
+    .ok_or_else(|| {
+        // Revoked or enrolled again since `require_node` let it through: it runs all the same.
+        st.refused_contacts.record(node_id, "node_changed");
+        api_err(StatusCode::FORBIDDEN, "a valid node certificate is required")
+    })?;
+    // A node that enrolled again after it was fenced or revoked holds disks Control no longer
+    // trusts. It is told to stop every VM and quarantine every local disk, and it stays
+    // fenced until it says it has done so and its report shows nothing left outside quarantine.
+    let needs_rejoin_quarantine = rejoin_quarantine_pending
+        && !(req.local_disks_quarantined && req.activations.is_empty() && req.cached_sandboxes.is_empty());
+    // The heartbeat that ends the wait. It is the proof that the node runs nothing of what
+    // Control still counted on there (a revoked node was never confirmed off), so that is
+    // let go of now, and nothing else is read from this report.
+    let rejoin_quarantine_done = rejoin_quarantine_pending && !needs_rejoin_quarantine;
+    // A fenced node, or one on its way back after a fence or a revocation, gets no new
+    // credential: no SSH host certificate and no renewed node certificate. It comes back by
+    // enrolling again, and serves again once it has quarantined what it holds: from the report
+    // that ends its wait on.
+    let trusted = (!fenced && !rejoin_quarantine_pending) || rejoin_quarantine_done;
     // A report put together before one Control has taken says nothing about the node now: a
     // heartbeat of an earlier node process, or one of this process that its client gave up on
     // and that arrives after its successor. It is refused whole, before anything is written:
@@ -527,6 +517,7 @@ pub async fn api_node_heartbeat(
     let stamp = (req.space_stamp.node_start, req.space_stamp.seq);
     if stamp.0 < latest_start || stamp <= last_heartbeat {
         drop(hb_tx);
+        st.refused_contacts.record(node_id, "stale_heartbeat");
         warn!(node_id = %node_id, ?stamp, latest_start, ?last_heartbeat, "refused a heartbeat older than what is on record");
         return Err(api_err(
             StatusCode::CONFLICT,
@@ -537,6 +528,38 @@ pub async fn api_node_heartbeat(
         ));
     }
 
+    let needs_cert = trusted && match (&req.ssh_host_pubkey, &existing) {
+        (Some(pk), Some((old_pk, Some(signed_at), _))) => {
+            old_pk.as_deref() != Some(pk.as_str())
+                || Utc::now().signed_duration_since(*signed_at) >= chrono::Duration::hours(12)
+        }
+        (Some(_), _) => true,
+        (None, _) => false,
+    };
+
+    // The certificate names the host of the address the node enrolled with, which is the
+    // `ssh_host` users are told to dial.
+    let principal = existing.as_ref().and_then(|(_, _, ssh_addr)| ssh_principal(ssh_addr));
+    let signed_host_cert = if needs_cert {
+        if let (Some(pub_s), Some(principal)) = (&req.ssh_host_pubkey, principal) {
+            let pk = PublicKey::from_openssh(pub_s)
+                .map_err(|e| api_err(StatusCode::BAD_REQUEST, format!("bad ssh_host_pubkey: {e}")))?;
+            let cert = sign_host_cert(
+                &st.host_ca_key,
+                &pk,
+                node_id,
+                &[principal],
+                Duration::from_secs(24 * 3600),
+            )
+            .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+            Some(cert.to_openssh().map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?)
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+
     // When a restore barrier is active (or this node has not yet cleared `cluster_epoch > 1`), the
     // node MUST observe `(cluster_epoch, barrier_token)`, stop ALL running VMs, move all local
     // sandbox disks into durable quarantine, and send a fresh heartbeat with 0 running VMs!
@@ -544,20 +567,14 @@ pub async fn api_node_heartbeat(
     let needs_restore_ack = (restore_barrier_active || prev_cleared_epoch < cluster_epoch)
         && cluster_epoch > 1
         && (req.observed_cluster_epoch < cluster_epoch || !token_acked || !req.activations.is_empty());
-    let new_cleared_epoch = if needs_restore_ack {
+    // A node on its way back after a fence or a revocation clears the barrier only with a report
+    // read in full, after the one that ends its wait: that one records nothing else, and the
+    // disks it quarantined are listed before the barrier lifts.
+    let new_cleared_epoch = if needs_restore_ack || rejoin_quarantine_pending {
         prev_cleared_epoch
     } else {
         cluster_epoch
     };
-    // A node that enrolled again after it was fenced or revoked holds disks Control no longer
-    // trusts. It is told to stop every VM and quarantine every local disk, and it stays
-    // fenced until it says it has done so and its report shows nothing left outside quarantine.
-    let needs_rejoin_quarantine = rejoin_quarantine_pending
-        && !(req.local_disks_quarantined && req.activations.is_empty() && req.cached_sandboxes.is_empty());
-    // The heartbeat that ends the wait. It is the proof that the node runs nothing of what
-    // Control still counted on there (a revoked node was never confirmed off), so that is
-    // let go of now, and nothing else is read from this report.
-    let rejoin_quarantine_done = rejoin_quarantine_pending && !needs_rejoin_quarantine;
 
     // Only an enrolled row is updated; its addresses and key were set at enrollment.
     let node_status: String = sqlx::query_scalar(
@@ -638,10 +655,13 @@ pub async fn api_node_heartbeat(
     .fetch_one(&mut *hb_tx)
     .await
     .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
-    let node_certificate_pem = node
-        .renew_if_due(&mut hb_tx, &st.ca, st.node_cert_lifetime)
-        .await
-        .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?;
+    let node_certificate_pem = if trusted {
+        node.renew_if_due(&mut hb_tx, &st.ca, st.node_cert_lifetime)
+            .await
+            .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, format!("{e:#}")))?
+    } else {
+        None
+    };
 
     // Track whether we should recompute `nodes.reserved_disk_mib` at end of activation reconciliation.
     let mut recompute_reserved_disk = false;
@@ -1520,12 +1540,9 @@ pub async fn api_node_heartbeat(
         }
     }
 
-    // Lift the post-restore barrier ONLY once ZERO non-fenced nodes remain below `cluster_epoch`
-    // (never clear on timeout!).
+    // Lift the post-restore barrier ONLY once no node holds it (never clear on timeout!).
     if restore_barrier_active {
-        let remaining: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM nodes WHERE status <> 'fenced' AND barrier_cleared_epoch < $1",
-        )
+        let remaining: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM nodes WHERE {HOLDS_BARRIER}"))
         .bind(cluster_epoch)
         .fetch_one(&mut *hb_tx)
         .await
@@ -1536,7 +1553,7 @@ pub async fn api_node_heartbeat(
                 .await
                 .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
             restore_barrier_active = false;
-            info!(cluster_epoch, "all non-fenced nodes quarantined & reconciled; post-restore Start barrier lifted");
+            info!(cluster_epoch, "all nodes quarantined & reconciled or fence-confirmed; post-restore Start barrier lifted");
         }
     }
 
@@ -1615,9 +1632,15 @@ pub async fn api_node_heartbeat(
         })
         .collect();
 
-    let (default_base, default_kernel, drop_bases) = crate::bases::heartbeat(&st.db, &req.bases)
-        .await
-        .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    // A fenced node, or one on its way back until the report that ends its wait, gets no base
+    // image (`require_node`): it is not told to fetch one.
+    let (default_base, default_kernel, drop_bases) = if trusted {
+        crate::bases::heartbeat(&st.db, &req.bases)
+            .await
+            .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?
+    } else {
+        (None, None, Vec::new())
+    };
 
     // Fenced nodes stay in: Control may still call them. Revoked ones do not: Control never
     // does, and their address may go to another machine. One statement, because a join
@@ -1923,6 +1946,39 @@ pub struct Fenced {
     pub barrier_lifted: bool,
 }
 
+/// The options of an operator command that took no body in v0.1.0 (`fence-confirm`, a
+/// promote): a request without a body, or with an empty one, also under
+/// `Content-Type: application/json` as clients of that release send it, has the defaults. Any
+/// other body is read as a `JsonBody`.
+pub struct Options<T>(pub T);
+
+impl<T: DeserializeOwned + Default, S: Send + Sync> axum::extract::FromRequest<S> for Options<T> {
+    type Rejection = ApiErr;
+
+    async fn from_request(req: axum::extract::Request, state: &S) -> Result<Self, ApiErr> {
+        let (parts, body) = req.into_parts();
+        let read = axum::extract::Request::from_parts(parts.clone(), body);
+        let bytes = <axum::body::Bytes as axum::extract::FromRequest<S>>::from_request(read, state)
+            .await
+            .map_err(|rejection| api_err(rejection.status(), rejection.body_text()))?;
+        if bytes.is_empty() {
+            return Ok(Self(T::default()));
+        }
+        let req = axum::extract::Request::from_parts(parts, axum::body::Body::from(bytes));
+        <JsonBody<T> as axum::extract::FromRequest<S>>::from_request(req, state).await.map(|JsonBody(options)| Self(options))
+    }
+}
+
+#[derive(Deserialize, Default, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FenceConfirmReq {
+    /// Fence a server that still reports: its heartbeats arrive, but the operator knows it runs
+    /// nothing of what Control counts on there.
+    #[serde(default)]
+    #[schema(default = false)]
+    pub force: bool,
+}
+
 /// Operator confirmation that an unreachable node has been powered off (`ortam fence-confirm <node>`).
 /// Lock order: Tier 0 shared -> Tier 1 `cluster_state` -> Tier 2 `nodes` -> Tier 3 `sandboxes`
 /// -> Tier 5 `quarantined_disks` -> Tier 6 `activations`/`executions`.
@@ -1932,17 +1988,21 @@ pub struct Fenced {
     path = "/v1/nodes/{id}/fence-confirm",
     operation_id = "confirm_node_fenced",
     summary = "Confirms that a server is off and runs nothing.",
-    description = "Its Sandboxes become `Lost` and its Executions are lost. During a database restore, this also counts as the server's check-in.",
+    description = "Its Sandboxes become `Lost` and its Executions are lost. During a database restore, this also counts as the server's check-in, also for a server that was fenced already. A server that still reports is refused unless the request says `\"force\": true`: one that is `online`, one that sent a heartbeat within `--node-timeout-secs` (a fenced server, or one on its way back after a fence or a revocation, keeps its status while it reports), or one whose requests with a certificate of the cluster's CA Control refused within that time (cluster status lists those in `refused_nodes`). Every server counts as still reporting for `--node-timeout-secs` after Control started.",
     params(("id" = String, Path, description = "Node id")),
+    request_body(content = Option<FenceConfirmReq>, description = "May be left out: send no body, or an empty one, with or without `Content-Type`."),
     responses(
         (status = 200, description = "The server is fenced.", body = Fenced),
         (status = 404, description = "No server with this id.", body = crate::state::ErrorBody),
+        (status = 409, description = "`node_online`: the server still reports, and the request did not say `force`.", body = crate::state::ErrorBody),
     ),
 )]
 pub async fn api_fence_confirm(
     State(st): State<ControlState>,
     AxumPath(node_id): AxumPath<String>,
+    Options(options): Options<FenceConfirmReq>,
 ) -> Result<Json<serde_json::Value>, ApiErr> {
+    let force = options.force;
     let mut tx = st
         .db
         .begin()
@@ -1969,28 +2029,68 @@ pub async fn api_fence_confirm(
     .await
     .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
 
-    sqlx::query_scalar::<_, String>("SELECT id FROM nodes WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(&node_id)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?
-        .ok_or_else(|| api_err(StatusCode::NOT_FOUND, "node not found"))?;
+    // A server whose heartbeats arrive is not off: one that is `online` (the heartbeat sweeper
+    // makes it `unreachable` once it stopped reporting for `--node-timeout-secs`), and a fenced
+    // one or one on its way back that reported within that time (their status stays). A
+    // heartbeat from before the last `mark-restored` was one to the old Control. A node that
+    // never reported has none (`api_node_join`).
+    let reports: bool = sqlx::query_scalar(
+        "SELECT n.status = 'online'
+                OR n.last_heartbeat_at > GREATEST(now() - make_interval(secs => $2), COALESCE(cs.restored_at, '-infinity'))
+         FROM nodes n, cluster_state cs WHERE n.id = $1 AND cs.id = 1 FOR NO KEY UPDATE OF n",
+    )
+    .bind(&node_id)
+    .bind(st.node_timeout_secs as f64)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?
+    .ok_or_else(|| api_err(StatusCode::NOT_FOUND, "node not found"))?;
+    // A server whose requests Control refused (a key it does not know, a revocation, an epoch
+    // ahead of it) runs too.
+    let timeout = Duration::from_secs(st.node_timeout_secs);
+    let refused = st.refused_contacts.of(&node_id, timeout);
+    // Right after Control started, every server may still report: its heartbeats and refused
+    // requests have not had `--node-timeout-secs` to arrive (after a database restore, the
+    // database holds none of this Control's).
+    let kept_for = st.refused_contacts.kept_for();
+    if (reports || refused.is_some() || kept_for < timeout) && !force {
+        let how = match refused {
+            Some((age, reason)) if !reports => format!("Control refused a request of it {} s ago ({reason})", age.as_secs()),
+            _ if reports => format!("it is online or sent a heartbeat in the last {} s", st.node_timeout_secs),
+            _ => format!(
+                "Control started {} s ago and may not have heard from it yet; ask again in {} s",
+                kept_for.as_secs(),
+                (timeout - kept_for).as_secs() + 1
+            ),
+        };
+        return Err(api_err(
+            StatusCode::CONFLICT,
+            format!(
+                "node_online: node '{node_id}' may still run ({how}); \
+                 fence it only once it is off, or with \"force\": true if you know it runs nothing"
+            ),
+        ));
+    }
 
     // A node fenced while it was on its way back is plainly fenced again: its heartbeats do
-    // not bring it into service, only another join does.
-    sqlx::query("UPDATE nodes SET status = 'fenced', rejoin_quarantine_pending = false WHERE id = $1")
-        .bind(&node_id)
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    // not bring it into service, only another join does. The confirmation also clears the
+    // restore barrier for it: it runs nothing from before the restore.
+    sqlx::query(
+        "UPDATE nodes SET status = 'fenced', rejoin_quarantine_pending = false,
+                          barrier_cleared_epoch = GREATEST(barrier_cleared_epoch, $2)
+         WHERE id = $1",
+    )
+    .bind(&node_id)
+    .bind(cluster_epoch)
+    .execute(&mut *tx)
+    .await
+    .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
     release_node_sandboxes_tx(&mut tx, &node_id)
         .await
         .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
 
     let barrier_lifted = if barrier_active {
-        let remaining: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM nodes WHERE status <> 'fenced' AND barrier_cleared_epoch < $1",
-        )
+        let remaining: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM nodes WHERE {HOLDS_BARRIER}"))
         .bind(cluster_epoch)
         .fetch_one(&mut *tx)
         .await
@@ -2047,12 +2147,13 @@ pub struct Promoted {
     path = "/v1/quarantined-disks/{id}/promote",
     operation_id = "promote_quarantined_disk",
     summary = "Makes a quarantined disk its Sandbox's restore point.",
-    description = "The server uploads the disk, unchanged, and Control verifies the upload and records it as the Sandbox's restore point. Refused while a restore barrier is active, while the disk's server is not online, while the Sandbox is `Deleted` or has a run that is not over.",
+    description = "The server uploads the disk, unchanged, and Control verifies the upload and records it as the Sandbox's restore point. Refused while a restore barrier is active, while the disk's server is not online, while the Sandbox is `Deleted` or has a run that is not over, and when the Sandbox's restore point was saved or promoted after the run the disk is from, or the disk's server no longer knows that run and the restore point is one of this Sandbox, unless the request says `\"force\": true`. Which is newer is judged by the database's clock: if it went backwards across a database restore, an older restore point can be taken for a newer one, and `force` promotes the disk anyway. Garbage collection deletes the restore point a promotion replaces. A promotion counts for nothing if its server is fenced, revoked or enrolled again after a fence or a revocation while it uploads.",
     params(("id" = Uuid, Path, description = "Quarantined disk id")),
+    request_body(content = Option<PromoteReq>, description = "May be left out: send no body, or an empty one, with or without `Content-Type`."),
     responses(
         (status = 200, description = "The disk is the Sandbox's restore point.", body = Promoted),
         (status = 404, description = "No quarantined disk with this id, or its server or its Sandbox is gone.", body = crate::state::ErrorBody),
-        (status = 409, description = "A restore barrier is active, the server is not online, or the disk or its Sandbox is not in a state to promote.", body = crate::state::ErrorBody),
+        (status = 409, description = "A restore barrier is active, the server is not online or no longer trusted, the disk or its Sandbox is not in a state to promote, or `newer_restore_point_exists`: the Sandbox's restore point may be newer than the disk and the request did not say `force`.", body = crate::state::ErrorBody),
         (status = 502, description = "The server did not confirm the upload.", body = crate::state::ErrorBody),
         (status = 503, description = "`space_being_cleared`: the server is still wiping the room it needs for the base image.", body = crate::state::ErrorBody),
     ),
@@ -2060,11 +2161,57 @@ pub struct Promoted {
 pub async fn api_promote_quarantined_disk(
     State(st): State<ControlState>,
     AxumPath(quarantine_id): AxumPath<Uuid>,
+    Options(options): Options<PromoteReq>,
 ) -> Result<Json<serde_json::Value>, axum::response::Response> {
-    promote_quarantined_disk(st, quarantine_id).await.map_err(crate::state::with_retry_after)
+    let force = options.force;
+    promote_quarantined_disk(st, quarantine_id, force).await.map_err(crate::state::with_retry_after)
 }
 
-async fn promote_quarantined_disk(st: ControlState, quarantine_id: Uuid) -> Result<Json<serde_json::Value>, ApiErr> {
+#[derive(Deserialize, Default, utoipa::ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PromoteReq {
+    /// Promote the disk even though the Sandbox's restore point may be newer (saved or promoted
+    /// after the run the disk is from, or that run is not known): that restore point is
+    /// replaced, and garbage collection deletes it.
+    #[serde(default)]
+    #[schema(default = false)]
+    pub force: bool,
+}
+
+/// The Sandbox's restore point, when it was saved or promoted after the run the quarantined disk
+/// is from, `source` = `(epoch, generation)`. A restore point was made by the activation of its
+/// Sandbox at its generation that began before it was published: an activation of the same
+/// generation in a later epoch began after a `mark-restored`, so after it. A restore point of
+/// another Sandbox (a Snapshot this one was created from) is older than any run of this one. A
+/// promotion is such an activation too, so the restore point of an earlier promotion counts as
+/// newer than any disk from before it, also one of the same run. A disk whose source the node no
+/// longer knows, `(0, 0)` (its record is lost), may be older than any restore point of this
+/// Sandbox, so every one counts as newer. Times are the database's: when its clock went backwards across a
+/// restore, an older restore point can count as newer too, and the operator says `force`.
+async fn newer_restore_point_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    sandbox_id: Uuid,
+    source: (i64, i64),
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT rp.id FROM sandboxes s
+         JOIN restore_points rp ON rp.id = s.restore_point_id
+         WHERE s.id = $1
+           AND rp.sandbox_id = s.id
+           AND (($2, $3) = (0, 0)
+                OR EXISTS (SELECT 1 FROM activations a
+                           WHERE a.sandbox_id = s.id AND a.generation = rp.generation
+                             AND a.started_at <= rp.published_at
+                             AND (a.cluster_epoch, a.generation) > ($2, $3)))",
+    )
+    .bind(sandbox_id)
+    .bind(source.0)
+    .bind(source.1)
+    .fetch_optional(&mut **tx)
+    .await
+}
+
+async fn promote_quarantined_disk(st: ControlState, quarantine_id: Uuid, force: bool) -> Result<Json<serde_json::Value>, ApiErr> {
     // Plain read first so we know `(sandbox_id, node_id)` before entering the strict Tier 0..8 tx!
     let peek: Option<(Uuid, String)> = sqlx::query_as(
         "SELECT sandbox_id, node_id FROM quarantined_disks WHERE id = $1",
@@ -2147,20 +2294,40 @@ async fn promote_quarantined_disk(st: ControlState, quarantine_id: Uuid) -> Resu
         ));
     }
 
-    let q_row: Option<(String, i64)> = sqlx::query_as(
-        "SELECT status, size_bytes FROM quarantined_disks WHERE id = $1 FOR UPDATE",
+    let q_row: Option<(String, i64, i64, i64)> = sqlx::query_as(
+        "SELECT status, size_bytes, source_epoch, source_generation FROM quarantined_disks WHERE id = $1 FOR UPDATE",
     )
     .bind(quarantine_id)
     .fetch_optional(&mut *pre_tx)
     .await
     .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
-    let (q_status, q_size_bytes) =
+    let (q_status, q_size_bytes, source_epoch, source_generation) =
         q_row.ok_or_else(|| api_err(StatusCode::NOT_FOUND, "quarantined disk not found"))?;
     if q_status != "quarantined" {
         return Err(api_err(
             StatusCode::CONFLICT,
             format!("quarantined disk is in status '{q_status}'; must be 'quarantined' to promote"),
         ));
+    }
+    // A promotion replaces the Sandbox's restore point, and garbage collection then deletes it.
+    if !force {
+        let newer = newer_restore_point_tx(&mut pre_tx, sandbox_id, (source_epoch, source_generation))
+            .await
+            .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+        if let Some(newer) = newer {
+            let why = if (source_epoch, source_generation) == (0, 0) {
+                "may be newer than this disk, whose run its server no longer knows".to_owned()
+            } else {
+                format!("was saved or promoted after the run this disk is from (epoch {source_epoch}, generation {source_generation})")
+            };
+            return Err(api_err(
+                StatusCode::CONFLICT,
+                format!(
+                    "newer_restore_point_exists: the Sandbox's restore point {newer} {why}; promoting the disk would replace it, \
+                     and garbage collection would delete it. Send {{\"force\": true}} to promote it anyway"
+                ),
+            ));
+        }
     }
 
     let has_open_act: bool = sqlx::query_scalar(
@@ -2396,7 +2563,7 @@ async fn promote_quarantined_disk(st: ControlState, quarantine_id: Uuid) -> Resu
 
         let captured_at = node_resp.captured_at;
 
-        // Atomic commit: Tier 0 shared -> Tier 3 `sandboxes` -> Tier 5 `quarantined_disks` ->
+        // Atomic commit: Tier 0 shared -> Tier 2 `nodes` -> Tier 3 `sandboxes` -> Tier 5 `quarantined_disks` ->
         // Tier 6 `activations` -> Tier 7 `packs` -> Tier 8 `allocated_manifests`/`restore_points`.
         let commit_res: Result<Uuid, ApiErr> = async {
             let mut ctx = st_bg
@@ -2407,6 +2574,25 @@ async fn promote_quarantined_disk(st: ControlState, quarantine_id: Uuid) -> Resu
             lock_shared_cluster_tx(&mut ctx)
                 .await
                 .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+
+            // Tier 2 before Tier 3: the upload is the node's word, which counts only while the
+            // node is still trusted. A fence, a revocation or a rejoin that quarantines waits for
+            // this commit, or this commit sees it.
+            let trusted: bool = sqlx::query_scalar(
+                "SELECT revoked_at IS NULL AND status <> 'fenced' AND NOT rejoin_quarantine_pending
+                 FROM nodes WHERE id = $1 FOR NO KEY UPDATE",
+            )
+            .bind(&node_id)
+            .fetch_optional(&mut *ctx)
+            .await
+            .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?
+            .unwrap_or(false);
+            if !trusted {
+                return Err(api_err(
+                    StatusCode::CONFLICT,
+                    format!("node '{node_id}' was fenced, revoked or enrolled again during the promotion; its upload counts for nothing"),
+                ));
+            }
 
             let (cur_epoch, cur_gen, cur_state): (i64, i64, String) = sqlx::query_as(
                 "SELECT authoritative_epoch, authoritative_generation, state

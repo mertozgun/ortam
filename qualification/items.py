@@ -36,9 +36,10 @@ STEPS = {
         ("check", "l3-control, fresh-2", "ortam-doctor on both machines; cluster status; the Sandbox deleted"),
     ],
     "a-layout1": [
-        ("build", "fresh-1", "install.md step 1 twice: the release, and the previous build (remote/previous.sh)"),
-        ("prepare", "fresh-1", "H on fresh-1, with the previous build's host-prepare.sh"),
-        ("control", "fresh-1", "install.md step 3 with the previous build, setup's prompts answered by remote/answer_setup.py, "
+        ("build", "fresh-1", "install.md step 1 twice: the release, and the previous release (the public repository's tag "
+                             "that the inventory's previous_release names)"),
+        ("prepare", "fresh-1", "H on fresh-1, with the previous release's host-prepare.sh"),
+        ("control", "fresh-1", "install.md step 3 with the previous release, setup's prompts answered by remote/answer_setup.py, "
                                "which keeps the Master Key and the passphrase for C"),
         ("join", "fresh-1", "install.md step 4: fresh-1 joins its own Control as node-1"),
         ("login", "this computer", "install.md step 5"),
@@ -47,23 +48,21 @@ STEPS = {
         ("check", "fresh-1", "ortam-doctor; cluster status; the Sandbox deleted"),
     ],
     "a-fresh-fixed": [
-        ("off", "this computer", "c-prepare confirmed fresh-1, the old Control machine, powered off"),
-        ("build", "fresh-1", "fresh-1 reinstalled after the power-off; install.md step 1 of the fixed release only"),
-        ("prepare", "fresh-1", "H on fresh-1, with the fixed release's host-prepare.sh"),
-        ("control", "fresh-1, fresh-2", "install.md step 3 with the fixed release and two new buckets, setup's prompts "
-                                        "answered by remote/answer_setup.py; the keys' copy put on fresh-2"),
-        ("join", "fresh-1", "install.md step 4: fresh-1 joins its own Control as node-1"),
+        ("build", "dr-1", "dr-1's server before C (reinstalled after it, for C); install.md step 1 of the fixed release only"),
+        ("prepare", "dr-1", "H on dr-1, with the fixed release's host-prepare.sh"),
+        ("control", "dr-1, fresh-1", "install.md step 3 with the fixed release and two new buckets, setup's prompts "
+                                     "answered by remote/answer_setup.py; the keys' copy put on fresh-1"),
+        ("join", "dr-1", "install.md step 4: dr-1 joins its own Control as node-1"),
         ("login", "this computer", "install.md step 5"),
-        ("wipe", "fresh-1", "H on fresh-1"),
+        ("wipe", "dr-1", "H on dr-1"),
         ("smoke", "this computer", "a Sandbox on node-1: no marker in its disk; exec, ssh, stop, start"),
-        ("check", "fresh-1", "ortam-doctor; cluster status; the Sandbox deleted"),
+        ("check", "dr-1", "ortam-doctor; cluster status; the Sandbox deleted"),
     ],
     "x-fixed": [(name, where, what + " (the fixed release)") for name, where, what in crosscheck.STEPS["x"]],
-    "x-final": [(name, where, what + " (the final fixed release)") for name, where, what in crosscheck.STEPS["x"]],
     "b": [
         ("copy", "fresh-2", "both tarballs copied from fresh-1 to fresh-2 and unpacked"),
         ("prepare", "fresh-2", "H on fresh-2: the partition taken out of the root mirror (install.md step 2), markers, "
-                               "the previous build's host-prepare.sh"),
+                               "the previous release's host-prepare.sh"),
         ("join-second", "fresh-1, fresh-2", "B: fresh-2 joins as node-2 (layout 2); the copy of the Master Key and "
                                             "the passphrase kept on fresh-2, off the Control machine"),
         ("wipe", "fresh-2", "H on fresh-2"),
@@ -82,11 +81,20 @@ STEPS = {
                              "the release on fresh-1 (stops here if it fails)"),
         ("open", "this computer", "an SSH session and an Execution in d-2, on node-2, both running"),
         ("control", "fresh-1", "upgrade.md: setup.sh upgrade (Control and node-1); /health, Control's version, both "
-                               "servers report to it (node-2 still the previous build)"),
+                               "servers report to it (node-2 still the previous release)"),
         ("across", "this computer", "the session and the Execution end with all their output"),
         ("server-1", "fresh-1", "upgrade.md's check of node-1: online with the release, ortam-resume, ortam-doctor"),
         ("server-2", "fresh-2", "host-prepare --check, setup.sh upgrade, the same check of node-2"),
         ("move", "this computer", "B: more data written, a Snapshot, both stopped, each started on the other server from storage"),
+        ("check", "fresh-1, fresh-2", "the moved Sandboxes' old disks wiped; cluster status, ortam-doctor, Sandboxes deleted"),
+    ],
+    "b-fixed": [
+        ("revoke", "fresh-1", "add-a-server.md, Remove a node's access: node-2, which runs no Sandbox, revoked; Control "
+                              "marks it unreachable"),
+        ("rejoin", "fresh-1, fresh-2", "add-a-server.md, Enroll a node again: a new token for node-2, ortam-node join, "
+                                       "restart; until online"),
+        ("move", "this computer", "B on the fixed release: a Sandbox on each server, data written, stopped, each started "
+                                  "on the other server from storage with the same bytes"),
         ("check", "fresh-1, fresh-2", "the moved Sandboxes' old disks wiped; cluster status, ortam-doctor, Sandboxes deleted"),
     ],
     "e-start": [
@@ -109,11 +117,6 @@ STEPS = {
         ("place-3", "this computer", "n-3, a Sandbox on layout 3's node-1 (fresh-2)"),
         ("probe-3", "this computer", "from inside n-3, one TCP connection each to l3-control's 8081, 8443, 9101, 2222 and 5432, "
                                    "and to its own host (its address, and the Sandbox's gateway) on the same ports; n-3 deleted"),
-    ],
-    "n-layout2": [
-        ("place-2", "this computer", "n-21 on node-1 (fresh-1) and n-22 on node-2 (fresh-2) of layout 2"),
-        ("probe-2", "this computer", "from inside each, one TCP connection each to the other server's 8081, 8443, 9101, 2222 and "
-                                   "5432, and to its own host (address and gateway) on the same ports"),
     ],
     "n-fixed": [
         ("place", "this computer", "n-21 and n-22 again, layout 2 on the fixed release"),
@@ -144,56 +147,40 @@ STEPS = {
     ],
 }
 
-STEPS["f-final"] = [(name, where, what.replace("layout 3's node-1", "layout 2's node-2").replace("until node-1", "until node-2"))
-                    for name, where, what in STEPS["f"]]
-STEPS["f-final2"] = STEPS["f-final"]
-STEPS["f-final3"] = STEPS["f-final"]
-STEPS["f-final4"] = STEPS["f-final"]
-STEPS["p-final"] = partition.STEPS
-STEPS["d-final"] = [(name, where, what.replace("node-2 still the previous build", "node-2 still the fixed release D installed"))
-                    for name, where, what in STEPS["d"]]
-STEPS["n-final"] = STEPS["n-fixed"]
-STEPS["x"] = crosscheck.STEPS["x"]
 STEPS["p"] = partition.STEPS
 
 # The receipt each command writes, and the commands whose facts go into another command's
 # receipt (e-start's into E's, c-prepare's and c-login's into C's).
-RECEIPT = {"a-layout3": "a-layout3", "a-layout1": "a-layout1", "b": "b", "g": "g", "d": "d", "e-start": None,
-           "n-layout3": None, "n-layout2": "n", "x": "x", "n-fixed": "n-fixed", "x-fixed": "x-fixed", "p": "p",
-           "d-final": "d-final", "n-final": "n-final", "x-final": "x-final", "p-final": "p-final", "f-final": "f-final", "f-final2": "f-final2", "f-final3": "f-final3", "f-final4": "f-final4",
-           "a-fresh-fixed": "a-fresh-fixed",
-           "e-finish": "e", "f": "f", "c-prepare": None, "c-login": None, "c-verify": "c"}
-CARRIES = {"e-start": "e", "n-layout3": "n", "c-prepare": "c", "c-login": "c"}
+RECEIPT = {"a-layout1": "a-layout1", "b": "b", "d": "d", "b-fixed": "b-fixed", "n-fixed": "n-fixed", "x-fixed": "x-fixed",
+           "g": "g", "e-start": None, "e-finish": "e", "p": "p", "c-prepare": None, "c-login": None, "c-verify": "c",
+           "a-layout3": "a-layout3", "n-layout3": "n-layout3", "f": "f", "a-fresh-fixed": "a-fresh-fixed"}
+CARRIES = {"e-start": "e", "c-prepare": "c", "c-login": "c"}
 # What must have run, in this attempt, to its end without an unexpected fact: receipts' names, or
-# commands whose facts are carried. Commands on different machines may run at once (docs/
-# qualification.md, Order): a-layout3 beside a-layout1 and what follows it on fresh-1.
-NEEDS = {"b": ("a-layout1", "e", "f"), "e-start": ("a-layout1",), "e-finish": ("e-start",), "g": ("b", "e"),
-         "d": ("b", "e", "g", "n", "x", "p"), "n-layout3": ("a-layout3",), "f": ("a-layout3", "n-layout3"),
-         # N, X and P on layout 2 at the previous build (the release's code but its version; the
-         # fix changes neither P's failover path nor what X checks); D then upgrades it to the fixed
-         # release, which n-fixed runs on.
-         "n-layout2": ("g", "n-layout3"), "x": ("n",), "p": ("x",),
-         "n-fixed": ("d",), "x-fixed": ("n-fixed",),
-         # fixed_commit moved after D: layout 2 upgraded again to it, and N and X again on it.
-         "d-final": ("d", "n-fixed", "x-fixed"), "n-final": ("d-final",), "x-final": ("n-final",),
-         # P and F again on the final fixed release (its node start and readiness changed).
-         "p-final": ("x-final",), "f-final": ("p-final",),
-         # F's watch polled status behind an SSH probe and missed "unreachable": again, with the probe apart.
-         "f-final2": ("f-final",),
-         # f-final2 started f-1 before Control's save ended, which cancelled it: F waits for it now.
-         "f-final3": ("f-final2",),
-         # F with its watch reading the Sandbox through the whole reboot (after f-final3).
-         "f-final4": ("f-final3",),
-         "c-prepare": ("d", "e", "f", "g", "n", "x", "n-fixed", "x-fixed", "p", "d-final", "n-final", "x-final",
-                       "p-final", "f-final", "f-final2", "f-final3", "f-final4"),
-         # Beside C: fresh-1, reinstalled once c-prepare confirmed it off (qual.py checks the marker).
-         "a-fresh-fixed": (), "c-login": ("c-prepare",),
-         "c-verify": ("c-login",)}
+# commands whose facts are carried (docs/qualification.md, Order). Layout 1 is installed at the
+# previous release; B joins fresh-2 to it (layout 2); D upgrades layout 2 to the fixed release, the
+# release shipped, and everything after D runs on it: node-2 enrolled again (b-fixed) with B's
+# moves, N, X, G, E, then P, which powers fresh-2 off and on, then C. Layout 3 and F follow on the
+# machines C leaves (l3-control is dr-1's machine, fresh-2 the server that stayed), at the release
+# commit, which must be fixed_commit (common.Inventory). a-fresh-fixed runs on dr-1's server
+# before C, which needs that server reinstalled.
+# One at a time on layout 2: N and X use node-2, which b-fixed revokes and enrolls again, and only
+# the memory sampler may run beside E.
+NEEDS = {"b": ("a-layout1",), "d": ("b",),
+         "b-fixed": ("d",), "n-fixed": ("b-fixed",), "x-fixed": ("n-fixed",), "g": ("x-fixed",), "e-start": ("g",),
+         "e-finish": ("e-start",),
+         "p": ("b-fixed", "n-fixed", "x-fixed", "g", "e"),
+         # dr-1's server holds a-fresh-fixed's install first and is reinstalled for C.
+         "c-prepare": ("d", "b-fixed", "n-fixed", "x-fixed", "g", "e", "p", "a-fresh-fixed"), "c-login": ("c-prepare",),
+         "c-verify": ("c-login",),
+         "a-layout3": ("c",), "n-layout3": ("a-layout3",), "f": ("a-layout3", "n-layout3"),
+         # On dr-1's server before C: a single-machine install of its own, its keys' copy on fresh-1
+         # (qual.py checks fresh-1 was reinstalled in this attempt and answers).
+         "a-fresh-fixed": ()}
 
 
 # The machines an install item installs on: they must hold nothing of an earlier install.
 CLEAN = {"a-layout3": ("l3-control", "fresh-2"), "a-layout1": ("fresh-1",), "b": ("fresh-2",), "c-prepare": ("dr-1",),
-         "a-fresh-fixed": ("fresh-1",)}
+         "a-fresh-fixed": ("dr-1",)}
 
 
 def marker_seed(inv, label):
@@ -242,9 +229,12 @@ def build(ctx, builder, previous=False):
     builder.run(f"git clone -q ortam.bundle ortam && cd ortam && git checkout -q --detach {inv.commit}")
     dirs = {"release": unpack(builder, builder.run(". ~/.cargo/env && cd ortam && deploy/build-release.sh", timeout=7200))}
     if previous:
-        put_helper(builder, "previous.sh")
-        builder.run(f"git clone -q ortam ortam-previous && cd ortam-previous && git checkout -q --detach {inv.commit} && "
-                    ". ~/.cargo/env && bash ../qual-previous.sh")
+        # The release before this one, as a person gets it: a clone of the public repository at its
+        # tag, which must be the commit the inventory names.
+        prev = inv.previous
+        builder.run(f"git clone -q --branch {q(prev['tag'])} {q(prev['repository'])} ortam-previous && cd ortam-previous && "
+                    f"test \"$(git rev-parse HEAD)\" = {q(prev['commit'])}", timeout=1800)
+        ctx.fact("previous_commit", prev["commit"])
         dirs["previous"] = unpack(builder, builder.run(". ~/.cargo/env && cd ortam-previous && deploy/build-release.sh", timeout=7200))
     ctx.fact("a_build_minutes", (time.monotonic() - began) / 60)
     for kind, rel in dirs.items():
@@ -322,7 +312,10 @@ def prepare(ctx, server, rel):
         array, member = server.raid["array"], server.raid["member"]
         if in_array(server):
             server.run(f"sudo mdadm {q(array)} --fail {q(member)}")
-            server.run(f"for i in 1 2 3 4 5 6; do sudo mdadm {q(array)} --remove {q(member)} && exit 0; sleep 5; done; exit 1")
+            # "busy" lasts while the array has a resync pending: right after a reinstall it waits
+            # behind the swap mirror's first resync on the same drives (minutes, not seconds).
+            server.run(f"for i in $(seq 1 120); do sudo mdadm {q(array)} --remove {q(member)} && exit 0; sleep 10; done; exit 1",
+                       timeout=1500)
             server.run(f"sudo mdadm --zero-superblock {q(member)}")
         # install.md step 2: the partition out of the root mirror, the mirror still running on the other.
         state = server.run(f"sudo mdadm --detail {q(array)} | sed -n 's/^ *State : //p'").strip()
@@ -351,6 +344,28 @@ KEYS_COPY = "/root/qual-keys-{layout}.env"
 SCRIPTED = "scripted from the docs"
 
 
+# Run as root on the machine: the last 16 KiB of answer_setup.py's redacted terminal log of
+# setup (<copy>.setup.log), printed only if neither value of <copy> is in it.
+SETUP_TAIL = r'''
+import sys
+copy = sys.argv[1]
+values = [line.split("=", 1)[1].strip().encode() for line in open(copy, "rb").read().decode().splitlines() if "=" in line] \
+    if __import__("os").path.exists(copy) else []
+data = open(copy + ".setup.log", "rb").read()[-16384:]
+if any(v and v in data for v in values):
+    sys.exit("a value of the copy is in the log: not shown")
+sys.stdout.write(data.decode(errors="replace"))
+'''
+
+
+def setup_tail(ctx, machine, copy, name):
+    """After a setup that failed: its redacted terminal log's tail, kept in the run's directory
+    (outside the repository) as setup-<name>.tail; what C and the operator read to find why."""
+    code, out = machine.run(f"python3 -c {q(SETUP_TAIL)} {q(copy)}", sudo=True, check=False, timeout=120)
+    (ctx.inv.run_dir / f"setup-{name}.tail").write_text(out if code == 0 else f"(not kept: exit {code})\n")
+    say(f"setup's terminal, redacted: {ctx.inv.run_dir / f'setup-{name}.tail'}")
+
+
 def setup_control(ctx, control, rel, layout):
     """Step 3, scripted from install.md: the keys file of two lines made on the machine from the
     storage keys there, then setup, whose prompts remote/answer_setup.py answers at a terminal of
@@ -360,12 +375,16 @@ def setup_control(ctx, control, rel, layout):
     bucket, backups = inv.buckets[layout], inv.backup_buckets[layout]
     ctx.fact("operator_steps", SCRIPTED)
     put_helper(control, "answer_setup.py")
-    control.run(f"cd {q(rel)} && trap 'rm -f s3.credentials' EXIT && (umask 077; sudo sed -n "
-                f"'s/^ORTAM_S3_ACCESS_KEY=/access_key=/p; s/^ORTAM_S3_SECRET_KEY=/secret_key=/p' {S3_ENV} > s3.credentials) && "
-                f"sudo python3 ~/qual-answer_setup.py {KEYS_COPY.format(layout=layout)} deploy/setup.sh control "
-                f"--address {q(control.address)} --s3-endpoint {q(inv.s3_endpoint)} --s3-region {q(inv.s3_region)} "
-                f"--s3-bucket {q(bucket)} --backup-bucket {q(backups)} --s3-credentials-file s3.credentials "
-                f"--artifacts-url {q(inv.artifacts_url)}", timeout=7200, secret=True)
+    try:
+        control.run(f"cd {q(rel)} && trap 'rm -f s3.credentials' EXIT && (umask 077; sudo sed -n "
+                    f"'s/^ORTAM_S3_ACCESS_KEY=/access_key=/p; s/^ORTAM_S3_SECRET_KEY=/secret_key=/p' {S3_ENV} > s3.credentials) && "
+                    f"sudo python3 ~/qual-answer_setup.py {KEYS_COPY.format(layout=layout)} deploy/setup.sh control "
+                    f"--address {q(control.address)} --s3-endpoint {q(inv.s3_endpoint)} --s3-region {q(inv.s3_region)} "
+                    f"--s3-bucket {q(bucket)} --backup-bucket {q(backups)} --s3-credentials-file s3.credentials "
+                    f"--artifacts-url {q(inv.artifacts_url)}", timeout=7200, secret=True)
+    except Stop:
+        setup_tail(ctx, control, KEYS_COPY.format(layout=layout), layout)
+        raise
 
 
 def join(ctx, control, server, rel, node_id):
@@ -571,6 +590,7 @@ def releases(inv):
 
 def g(ctx):
     one = ctx.inv.machine("fresh-1")
+    ctx.fact("fixed_commit", ctx.inv.fixed_commit)
     record_installed(ctx, one)
     ctx.step("probe-build")
     one.run(". ~/.cargo/env && cd ortam && cargo \"+$(sed -n 's/^RUST_TOOLCHAIN=//p' deploy/host-prepare.sh)\" build -q "
@@ -612,7 +632,7 @@ def server_upgraded(ctx, cluster, machine, nid, version):
         wait_until(f"{nid} to report the release", lambda: (lambda n: n and n["status"] == "online" and
                    n["version"] == version)(cluster.node_status(nid)), timeout=120, interval=1)
         # Two heartbeats more: Control marks a VM that did not survive Lost only at the second, and
-        # the version alone cannot tell a restarted node from the one before (d-final: one version).
+        # the version alone cannot tell a restarted node from the one before.
         for _ in range(2):
             first = cluster.node_status(nid)["last_heartbeat_at"]
             wait_until(f"another heartbeat from {nid}", lambda: cluster.node_status(nid)["last_heartbeat_at"] != first,
@@ -645,15 +665,9 @@ def counted(lines):
 
 
 def d(ctx):
-    """Layout 2 upgraded from the previous build to the fixed release, the release shipped. As
-    d-final: from the fixed release D installed to a later one (fixed_commit moved), the same
-    checks; both builds may carry one version, so the programs' SHA-256 tell them apart."""
+    """Layout 2 upgraded from the previous release to the fixed release, the release shipped."""
     inv = ctx.inv
-    final = ctx.item == "d-final"
     ctx.fact("fixed_commit", inv.fixed_commit)  # qual.py checked it is set and in this repository
-    if final:  # qual.py checked that fixed_commit moved since D
-        earlier = json.loads((receipt.EVIDENCE / f"qual-d-{inv.commit[:7]}-{inv.attempt}.json").read_text())
-        ctx.fact("d_from_commit", earlier["facts"]["fixed_commit"])
     one, two = inv.machine("fresh-1"), inv.machine("fresh-2")
     cluster = Cluster(inv, "layout1")
     ctx.step("build")
@@ -701,7 +715,7 @@ def d(ctx):
                  and running.get("finished") is False)
         after = cluster.status()["control"]
         ctx.fact("d_control_reports_release", after["version"] == ctx.facts.get("d_release_version")
-                 and (final or after["version"] != before["version"]))
+                 and after["version"] != before["version"])
 
         def served():
             since = time.monotonic() - restarted
@@ -776,6 +790,79 @@ def d(ctx):
         cluster.delete(name)
 
 
+
+def b_fixed(ctx):
+    """B on the fixed release: node-2 revoked and enrolled again with a new token (add-a-server.md,
+    Remove a node's access, then Enroll a node again), which runs the join of the fixed release;
+    then B's moves between the servers from storage."""
+    inv = ctx.inv
+    ctx.fact("fixed_commit", inv.fixed_commit)
+    one, two = inv.machine("fresh-1"), inv.machine("fresh-2")
+    cluster = Cluster(inv, "layout1")
+    for m in (one, two):
+        record_installed(ctx, m)
+    ctx.step("revoke")
+    one.run("sudo -u ortam-control ortam-control node revoke node-2", timeout=120)
+
+    def node2():
+        """node-2 in GET /v1/nodes; cluster status leaves revoked servers out (monitoring.md)."""
+        status, body = cluster.api("GET", "/v1/nodes")
+        return next((n for n in body["nodes"] if n["id"] == "node-2"), None) if status == 200 else None
+    try:
+        wait_until("node-2 to be unreachable", lambda: (node2() or {}).get("status") == "unreachable", timeout=120, interval=1)
+        ctx.fact("b_revoked_unreachable", True)
+    except Stop:
+        ctx.fact("b_revoked_unreachable", False)
+        raise
+    ctx.step("rejoin")
+    # A token for the same node id and addresses, from the Control machine through this
+    # computer's memory, never logged.
+    one.run(f"cd && (umask 077; sudo -u ortam-control ortam-control node-token node-2 "
+            f"--rpc-addr {q(two.address)}:9101 --ssh-addr {q(two.address)}:2222 > join.token)", secret=True)
+    pipe(one, "cat ~/join.token && rm ~/join.token", two, "sudo sh -c 'umask 077; cat > /var/lib/ortam/join.token' && "
+                                                       "sudo chmod 0400 /var/lib/ortam/join.token")
+    two.run("trap 'rm -f /var/lib/ortam/join.token' EXIT && "
+            f"ortam-node join --control-url https://{q(one.address)}:8081 "
+            "--token-file /var/lib/ortam/join.token --identity-dir /var/lib/ortam/identity", sudo=True, timeout=300)
+    two.run("systemctl restart ortam-node", sudo=True, timeout=300)
+    began = time.monotonic()
+
+    def online():
+        n = node2()
+        return bool(n) and n["status"] == "online" and not n.get("rejoin_quarantine_pending")
+    try:
+        wait_until("node-2 to be online", online, timeout=600)
+        ctx.fact("b_online_after_rejoin", True)
+        ctx.fact("b_seconds_to_online", time.monotonic() - began)
+    except Stop:
+        ctx.fact("b_online_after_rejoin", False)
+        raise
+    ctx.step("move")
+    placed = {"b-f1": ("node-1", "node-2", one), "b-f2": ("node-2", "node-1", two)}
+    left = []  # (the machine a Sandbox moved away from, its id)
+    for name, (nid, other, source) in placed.items():
+        cluster.create(name, nid)
+        cluster.write_data(name, 64, "v1")
+        digest = cluster.digest(name)
+        ctx.fact("b_saved_at_stop", cluster.stop(name).get("save_status"), of=name)
+        status, seconds, started = cluster.start(name, other, check=False)
+        ctx.fact("b_move_start_status", status if status is not None else -1, of=name)
+        if status == 200:
+            shown = cluster.show(name)
+            ctx.fact("b_moved_to_other", shown.get("node_id") == other, of=name)
+            if shown.get("node_id") == other:
+                left.append((source, shown["id"]))
+            ctx.fact("b_moved_from_storage", started.get("restored_from_s3"), of=name)
+            ctx.fact("b_cold_start_seconds", seconds, of=name)
+            ctx.fact("b_moved_same_bytes", cluster.digest(name) == digest, of=name)
+    ctx.step("check")
+    old_disks_wiped([one, two], left)
+    settled = cluster.settled_status()  # first: doctor reads the volumes, which a wipe that ends removes
+    doctor_facts(ctx, "b", [one, two])
+    ctx.fact("b_status_problems", status_problems(settled))
+    for name in placed:
+        cluster.delete(name)
+
 CHECKLIST = (
     ("e_connected", "VS Code Remote-SSH connected to e-1.ortam and installed its server there"),
     ("e_opened_workspace", "a folder with a real project, cloned in e-1, opened in that window"),
@@ -795,6 +882,7 @@ E_SAMPLES = ("samples", "memory_total_mib", "min_available_mib", "max_used_mib",
 
 def e_start(ctx):
     inv = ctx.inv
+    ctx.fact("fixed_commit", inv.fixed_commit)
     cluster = Cluster(inv, "layout1")
     ctx.step("place")
     cluster.create("e-1", "node-1", size="large")
@@ -835,14 +923,10 @@ def e_finish(ctx):
 def f(ctx):
     """install.md, After a reboot, on a server set up by setup.sh; and what monitoring.md says an
     operator sees of a server that stops reporting."""
-    # Layout 3's server, right after a-layout3: a server that runs only a node, set up by the scripts.
-    # As f-final: layout 2's node-2, the same machine, on the final fixed release.
-    final = ctx.item in ("f-final", "f-final2", "f-final3", "f-final4")
-    if final:
-        ctx.fact("fixed_commit", ctx.inv.fixed_commit)
+    # Layout 3's server: a server that runs only a node, set up by the scripts.
     two = ctx.inv.machine("fresh-2")
-    cluster = Cluster(ctx.inv, "layout1" if final else "layout3")
-    nid = "node-2" if final else "node-1"
+    cluster = Cluster(ctx.inv, "layout3")
+    nid = "node-1"
     record_installed(ctx, two)
     ctx.step("place")
     cluster.create("f-1", nid)
@@ -963,45 +1047,34 @@ def f(ctx):
 # heartbeat: 401); 9101 is a node's RPC (a TLS that refuses a client without a certificate).
 N_PORTS = {8081: "heartbeat", 8443: "https", 9101: "tls", 2222: "ssh", 5432: "tcp"}
 NOT_REACHED = ("refused", "no_answer", "unreachable")
-# The defect review found on 273ffaf4: a Sandbox reaches another machine's internal ports, which
-# then answer as they answer anyone without a certificate (8081's heartbeat 401, 9101's TLS refused).
-DEFECT = {8081: ("http_401",), 9101: ("tls_refused",)}
 
 
 def n_probes(tag, own, other, other_runs):
-    """[(probe for netprobe.py, the answers as expected, the answers that are the known defect)].
-    Its own host (address and gateway): nothing answers, on any port. The other machine, which runs
-    `other_runs` ("control", "node"): 8443 served where Control runs, 2222 SSH where a node runs,
-    5432 never reached; 8081 and 9101 not reached either: a Sandbox must not reach the cluster's
-    internal endpoints. Where they answer as they answer anyone, that is the defect."""
+    """[(probe for netprobe.py, the answers as expected)]. Its own host (address and gateway):
+    nothing answers, on any port. The other machine, which runs `other_runs` ("control", "node"):
+    8443 served where Control runs, 2222 SSH where a node runs, 5432 never reached; 8081 and 9101
+    not reached either: a Sandbox must not reach the cluster's internal endpoints."""
     probes = []
     for port, kind in N_PORTS.items():
         for who, host in (("own", own.address), ("gw", "gateway")):
-            probes.append(({"name": f"{tag}-{who}-{port}", "host": host, "port": port, "kind": kind}, ("no_answer",), ()))
-        listens = {8443: "control", 2222: "node", 8081: "control", 9101: "node"}.get(port) in other_runs
+            probes.append(({"name": f"{tag}-{who}-{port}", "host": host, "port": port, "kind": kind}, ("no_answer",)))
+        listens = {8443: "control", 2222: "node"}.get(port) in other_runs
         expected = {8443: ("served",), 2222: ("ssh",)}.get(port, NOT_REACHED) if listens else NOT_REACHED
-        probes.append(({"name": f"{tag}-other-{port}", "host": other.address, "port": port, "kind": kind}, expected,
-                       DEFECT.get(port, ()) if listens else ()))
+        probes.append(({"name": f"{tag}-other-{port}", "host": other.address, "port": port, "kind": kind}, expected))
     return probes
 
 
-def n_probe(ctx, cluster, name, tag, own, other, other_runs, strict):
-    """The probes from inside `name` and their answers. Each is as expected or not; a known
-    defect's answer is recorded as such instead, unless `strict` (the fixed release)."""
+def n_probe(ctx, cluster, name, tag, own, other, other_runs):
+    """The probes from inside `name` and their answers, each as expected or not."""
     probes = n_probes(tag, own, other, other_runs)
     script = (HERE / "remote" / "netprobe.py").read_text()
     out = cluster.sh(name, "mkdir -p /tmp/qual && cat > /tmp/qual/netprobe.py <<'QUALEOF'\n" + script + "QUALEOF\n"
-                           f"python3 /tmp/qual/netprobe.py {q(json.dumps([p for p, _, _ in probes]))}")
+                           f"python3 /tmp/qual/netprobe.py {q(json.dumps([p for p, _ in probes]))}")
     found = json.loads(out.strip().splitlines()[-1])
-    fixed_in = ctx.inv.fixed_commit
-    for probe, expected, defect in probes:
+    for probe, expected in probes:
         got = found.get(probe["name"])
         ctx.fact("n_answer", got, of=probe["name"])
-        if not strict and got in defect:
-            ctx.fact("n_known_defect", f"reachable (defect, fixed in {fixed_in[:12]})" if fixed_in
-                     else "reachable (defect, fix pending)", of=probe["name"])
-        else:
-            ctx.fact("n_as_expected", got in expected, of=probe["name"])
+        ctx.fact("n_as_expected", got in expected, of=probe["name"])
 
 
 def n_layout3(ctx):
@@ -1011,7 +1084,7 @@ def n_layout3(ctx):
     ctx.step("place-3")
     cluster.create("n-3", "node-1")
     ctx.step("probe-3")
-    n_probe(ctx, cluster, "n-3", "n3", inv.machine("fresh-2"), inv.machine("l3-control"), {"control"}, strict=False)
+    n_probe(ctx, cluster, "n-3", "n3", inv.machine("fresh-2"), inv.machine("l3-control"), {"control"})
     cluster.delete("n-3")
 
 
@@ -1021,22 +1094,12 @@ def n_place(cluster):
     cluster.create("n-22", "node-2")
 
 
-def n_from_both(ctx, cluster, strict):
+def n_from_both(ctx, cluster):
     one, two = ctx.inv.machine("fresh-1"), ctx.inv.machine("fresh-2")
-    n_probe(ctx, cluster, "n-21", "n2-1", one, two, {"node"}, strict)
-    n_probe(ctx, cluster, "n-22", "n2-2", two, one, {"control", "node"}, strict)
+    n_probe(ctx, cluster, "n-21", "n2-1", one, two, {"node"})
+    n_probe(ctx, cluster, "n-22", "n2-2", two, one, {"control", "node"})
     for name in ("n-21", "n-22"):
         cluster.delete(name)
-
-
-def n_layout2(ctx):
-    cluster = Cluster(ctx.inv, "layout1")
-    for label in ("fresh-1", "fresh-2"):
-        record_installed(ctx, ctx.inv.machine(label))
-    ctx.step("place-2")
-    n_place(cluster)
-    ctx.step("probe-2")
-    n_from_both(ctx, cluster, strict=False)
 
 
 def programs(machine, where):
@@ -1071,7 +1134,7 @@ def fixed_release(ctx, one):
     refs = refs_holding(inv.fixed_commit)
     if not refs:
         raise Stop("no ref of this repository holds fixed_commit")
-    bundle = inv.run_dir / "ortam-fixed.bundle"
+    bundle = inv.run_dir / f"ortam-fixed-{one.label}.bundle"  # D and a-fresh-fixed may build at the same time
     subprocess.run(["git", "-C", str(HERE.parent), "bundle", "create", str(bundle), refs[0]], check=True,
                    capture_output=True)
     one.put(bundle.read_bytes(), "ortam-fixed.bundle", mode="0644")
@@ -1083,19 +1146,13 @@ def fixed_release(ctx, one):
 
 
 def a_fresh_fixed(ctx):
-    """A: install.md on fresh-1 again, reinstalled once C has fenced it, with the fixed release
-    only: the run's fresh install of the release shipped (Control and node, host-prepare, the
-    node's first start). Its own cluster, buckets and keys; C's cluster cannot reach it."""
+    """A: install.md on a fresh machine with the fixed release only: the run's fresh install of the
+    release shipped (Control and node, host-prepare, the node's first start), on dr-1's server
+    before C (which needs it reinstalled). Its own cluster, buckets and keys."""
     inv = ctx.inv
     ctx.fact("fixed_commit", inv.fixed_commit)
-    one = inv.machine("fresh-1")
+    one = inv.machine("dr-1")
     cluster = Cluster(inv, "fresh")
-    ctx.step("off")
-    # fresh-1 is reinstalled once c-prepare has confirmed it powered off (qual.py checked the
-    # marker): C needs nothing from it after that (node-1's Sandboxes come from storage, node-2's
-    # from its quarantine), and the new install has its own CA and keys, so it can neither act as
-    # node-1 nor reach dr-1's Control. C's own fence-confirm of node-1 stays where the page has it.
-    ctx.fact("a_old_machine_off", (inv.run_dir / FRESH1_OFF).exists())
     ctx.step("build")
     began = time.monotonic()
     toolchain(one)
@@ -1109,7 +1166,8 @@ def a_fresh_fixed(ctx):
         ctx.fact(key, value, of=one.label)
     setup_control(ctx, one, rel, "fresh")
     copy = KEYS_COPY.format(layout="fresh")  # install.md: kept off the Control machine
-    pipe(one, f"sudo cat {copy}", inv.machine("fresh-2"), f"sudo sh -c 'umask 077; cat > {copy}'")
+    # On fresh-1, which stays up until C (P powers fresh-2 off).
+    pipe(one, f"sudo cat {copy}", inv.machine("fresh-1"), f"sudo sh -c 'umask 077; cat > {copy}'")
     ctx.step("join")
     began = join(ctx, one, one, rel, "node-1")
     ctx.step("login")
@@ -1126,7 +1184,7 @@ def a_fresh_fixed(ctx):
 
 
 def n_fixed(ctx):
-    """N again on layout 2 once it runs the fixed release: every answer as expected, none a defect."""
+    """N on layout 2 once it runs the fixed release: every answer as expected."""
     ctx.fact("fixed_commit", ctx.inv.fixed_commit)
     cluster = Cluster(ctx.inv, "layout1")
     for label in ("fresh-1", "fresh-2"):
@@ -1134,7 +1192,7 @@ def n_fixed(ctx):
     ctx.step("place")
     n_place(cluster)
     ctx.step("probe")
-    n_from_both(ctx, cluster, strict=True)
+    n_from_both(ctx, cluster)
 
 
 # ---------------------------------------------------------------- C: disaster recovery
@@ -1182,10 +1240,6 @@ if "<" in text.split("[global]")[-1].replace("<=", ""):
     sys.exit("a value in angle brackets is left in /etc/pgbackrest.conf")
 open("/etc/pgbackrest.conf", "w").write(text)
 '''
-
-
-# Written by c-prepare once fresh-1, the old Control machine, is confirmed off: a-fresh-fixed's gate.
-FRESH1_OFF = "fresh-1-powered-off"
 
 
 def power_off(machine):
@@ -1242,8 +1296,12 @@ def restore(ctx, target, two, old, rel):
     say(dr_steps(6, 6))
     say(dr_steps(7, 7))
     run("sudo systemctl start ortam-backup@full.service", timeout=3600)
-    run(within + f"sudo python3 ~/qual-answer_setup.py /root/qual-keys-restored.env deploy/setup.sh control "
-                 f"--artifacts-url {q(inv.artifacts_url)}", timeout=7200, secret=True)
+    try:
+        run(within + f"sudo python3 ~/qual-answer_setup.py /root/qual-keys-restored.env deploy/setup.sh control "
+                     f"--artifacts-url {q(inv.artifacts_url)}", timeout=7200, secret=True)
+    except Stop:
+        setup_tail(ctx, target, "/root/qual-keys-restored.env", "restored-second")
+        raise
     say(dr_steps(8, 8))
     old_url, new_url = f"--control-url https://{old.address}:8081", f"--control-url https://{target.address}:8081"
     two.run(f"sudo grep -qF -- {q(old_url)} /etc/ortam/node.env")
@@ -1256,13 +1314,17 @@ def setup_control_restored(ctx, target, rel):
     layout 1, its prompts answered as at install; then the keys file removed."""
     inv = ctx.inv
     put_helper(target, "answer_setup.py")
-    target.run(f"cd {q(rel)} && trap 'rm -f s3.credentials' EXIT && (umask 077; sudo sed -n "
-               f"'s/^ORTAM_S3_ACCESS_KEY=/access_key=/p; s/^ORTAM_S3_SECRET_KEY=/secret_key=/p' {S3_ENV} > s3.credentials) && "
-               f"sudo python3 ~/qual-answer_setup.py /root/qual-keys-restored.env deploy/setup.sh control "
-               f"--address {q(target.address)} --s3-endpoint {q(inv.s3_endpoint)} --s3-region {q(inv.s3_region)} "
-               f"--s3-bucket {q(inv.buckets['layout1'])} --backup-bucket {q(inv.backup_buckets['layout1'])} "
-               f"--s3-credentials-file s3.credentials --artifacts-url {q(inv.artifacts_url)} && rm s3.credentials",
-               timeout=7200, secret=True)
+    try:
+        target.run(f"cd {q(rel)} && trap 'rm -f s3.credentials' EXIT && (umask 077; sudo sed -n "
+                   f"'s/^ORTAM_S3_ACCESS_KEY=/access_key=/p; s/^ORTAM_S3_SECRET_KEY=/secret_key=/p' {S3_ENV} > s3.credentials) && "
+                   f"sudo python3 ~/qual-answer_setup.py /root/qual-keys-restored.env deploy/setup.sh control "
+                   f"--address {q(target.address)} --s3-endpoint {q(inv.s3_endpoint)} --s3-region {q(inv.s3_region)} "
+                   f"--s3-bucket {q(inv.buckets['layout1'])} --backup-bucket {q(inv.backup_buckets['layout1'])} "
+                   f"--s3-credentials-file s3.credentials --artifacts-url {q(inv.artifacts_url)} && rm s3.credentials",
+                   timeout=7200, secret=True)
+    except Stop:
+        setup_tail(ctx, target, "/root/qual-keys-restored.env", "restored")
+        raise
 
 
 def promote_and_discard(cluster, sandbox_id):
@@ -1336,7 +1398,6 @@ def c_prepare(ctx):
         raise Stop("fresh-2 holds no copy of the Master Key and the passphrase: B keeps one there")
     power_off(control)
     ctx.fact("c_old_control_off", True)  # power_off returns only once SSH says nothing answers
-    (inv.run_dir / FRESH1_OFF).write_text(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()) + "\n")
     ctx.step("restore")
     # Layout 2 runs the fixed release by now (D): the restore installs that one, the build of
     # fixed_commit (qual.py checked it before the item began).
@@ -1372,9 +1433,18 @@ def c_verify(ctx):
     cluster = Cluster(inv, "layout1")
     ctx.step("status")
     say(dr_steps(10, 10))
-    status, _ = cluster.api("POST", "/v1/nodes/node-1/fence-confirm")
+    # Control refuses a fence-confirm for --node-timeout-secs after it starts and says how long
+    # to wait (disaster-recovery.md step 10): ask again until that has passed.
+    def fenced():
+        status, body = cluster.api("POST", "/v1/nodes/node-1/fence-confirm")
+        error = str(body.get("error", "")) if isinstance(body, dict) else ""
+        # A 409 whose body was lost on the way may be the start window's too.
+        if status is None or (status == 409 and (body is None or "Control started" in error)):
+            return None
+        return (status, body)
+    status, body = wait_until("Control's start window to pass", fenced, timeout=120)
     if status != 200:
-        raise Stop(f"fence-confirm node-1 was answered {status}", "refused")
+        raise Stop(f"fence-confirm node-1 was answered {status}: {body}", "refused")
     wait_until("the restore barrier to end", lambda: not cluster.status()["restore_barrier_active"], timeout=300)
     say(dr_steps(11, 11))
     promote_and_discard(cluster, cluster.show("c-running")["id"])
@@ -1423,11 +1493,8 @@ def c_verify(ctx):
     ctx.fact("c_status_problems", status_problems(settled, fenced=("node-1",)))
 
 
-ITEMS = {"a-layout3": a_layout3, "a-layout1": a_layout1, "b": b, "g": g, "d": d, "e-start": e_start,
-         "n-layout3": n_layout3, "n-layout2": n_layout2, "x": crosscheck.run, "n-fixed": n_fixed, "x-fixed": crosscheck.run,
-         "d-final": d, "n-final": n_fixed, "x-final": crosscheck.run, "p-final": partition.partition, "f-final": f, "f-final2": f, "f-final3": f, "f-final4": f,
-         "a-fresh-fixed": a_fresh_fixed,
-         "p": partition.partition,
-         "e-finish": e_finish, "f": f, "c-prepare": c_prepare, "c-login": c_login, "c-verify": c_verify}
-ORDER = ("a-layout3", "n-layout3", "f", "a-layout1", "e-start", "e-finish", "b", "g", "n-layout2", "x", "p", "d",
-         "n-fixed", "x-fixed", "d-final", "n-final", "x-final", "p-final", "f-final", "f-final2", "f-final3", "f-final4", "c-prepare", "c-login", "c-verify", "a-fresh-fixed")
+ITEMS = {"a-layout1": a_layout1, "b": b, "d": d, "b-fixed": b_fixed, "n-fixed": n_fixed, "x-fixed": crosscheck.run, "g": g,
+         "e-start": e_start, "e-finish": e_finish, "p": partition.partition, "c-prepare": c_prepare, "c-login": c_login,
+         "c-verify": c_verify, "a-layout3": a_layout3, "n-layout3": n_layout3, "f": f, "a-fresh-fixed": a_fresh_fixed}
+ORDER = ("a-layout1", "b", "d", "b-fixed", "n-fixed", "x-fixed", "g", "e-start", "e-finish", "p", "c-prepare", "c-login",
+         "c-verify", "a-layout3", "n-layout3", "f", "a-fresh-fixed")

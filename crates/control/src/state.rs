@@ -545,6 +545,11 @@ pub struct ControlState {
     pub ca: Arc<ortam_pki::Ca>,
     /// How long a node certificate issued now is valid.
     pub node_cert_lifetime: Duration,
+    /// How long after its last heartbeat a node still counts as reporting
+    /// (`--node-timeout-secs`).
+    pub node_timeout_secs: u64,
+    /// The nodes whose requests were refused though their certificate is the cluster CA's.
+    pub refused_contacts: Arc<crate::cluster_ca::RefusedContacts>,
     pub node_rpc: NodeRpc,
     pub master_keys: MasterKeyring,
     pub host_ca_key: Arc<PrivateKey>,
@@ -627,8 +632,8 @@ pub struct ErrorBody {
     /// What is wrong. Some refusals start with a fixed word a client can match:
     /// `sandbox_protected`, `sandbox_not_stopped`, `disk_cannot_shrink`,
     /// `execution_limit_reached`, `ssh_key_limit_reached`, `post_restore_barrier_active`, and
-    /// `execution_output_gone` (`410`). Only operator keys get these: `sandbox_deleted` (a
-    /// promote); the `503` words `insufficient_cpu_capacity`, `insufficient_ram_capacity`,
+    /// `execution_output_gone` (`410`). Only operator keys get these: `sandbox_deleted` and
+    /// `newer_restore_point_exists` (a promote), `node_online` (a fence-confirm); the `503` words `insufficient_cpu_capacity`, `insufficient_ram_capacity`,
     /// `insufficient_vm_slots`, `space_being_cleared`, `disk_being_settled` and
     /// `cluster_endpoints_not_known`; and the `507`
     /// word `insufficient_disk_capacity`. An organization key gets every `500`, `502`, `503`,

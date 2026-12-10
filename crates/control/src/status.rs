@@ -146,6 +146,10 @@ pub struct ClusterStatus {
     pub restored_at: Option<DateTime<Utc>>,
     /// The servers that have not cleared the restore barrier yet.
     pub waiting_nodes: Vec<String>,
+    /// Servers that presented a certificate of the cluster CA and were refused within
+    /// `--node-timeout-secs`: they run, though no heartbeat of theirs is recorded. A
+    /// `fence-confirm` of one is refused unless forced. Since this Control started.
+    pub refused_nodes: Vec<RefusedNode>,
     /// Disks that are not discarded.
     pub quarantined_disks: Vec<crate::nodes::QuarantinedDisk>,
     /// Why garbage collection deletes nothing now. Null: it runs.
@@ -154,6 +158,21 @@ pub struct ClusterStatus {
     pub gc_interval_secs: u64,
     #[schema(required = true)]
     pub last_gc_run: Option<crate::snapshots_gc::GcLastRun>,
+}
+
+/// A server whose request Control refused, the last time it did.
+#[derive(utoipa::ToSchema)]
+pub struct RefusedNode {
+    pub node_id: String,
+    /// Why: `not_the_enrolled_key` (a key the database does not know, such as one of an
+    /// enrollment a database restore lost), `unknown_node`, `revoked_node`,
+    /// `fenced_or_returning_node`, `protocol_not_served`, `epoch_ahead_of_control`,
+    /// `node_changed` (revoked, fenced or enrolled again while its request ran),
+    /// `stale_heartbeat` (a report older than one already taken), or
+    /// `expired_certificate` (only a connection opened before the certificate expired: a later
+    /// one is refused at the TLS handshake and not listed).
+    pub reason: String,
+    pub refused_age_secs: u64,
 }
 
 /// The release of the Control that answered.
@@ -170,6 +189,7 @@ pub struct ControlRelease {
 pub struct NodeStatus {
     pub node_id: String,
     pub status: crate::nodes::NodeState,
+    /// 1970-01-01 for a server that never reported.
     pub last_heartbeat_at: DateTime<Utc>,
     pub heartbeat_age_secs: i64,
     #[schema(required = true)]
@@ -323,9 +343,7 @@ pub async fn api_cluster_status(State(st): State<ControlState>) -> Result<Json<s
     .map_err(internal)?;
 
     let waiting_nodes: Vec<String> = if barrier_active {
-        sqlx::query_scalar(
-            "SELECT id FROM nodes WHERE status <> 'fenced' AND barrier_cleared_epoch < $1 ORDER BY id ASC",
-        )
+        sqlx::query_scalar(&format!("SELECT id FROM nodes WHERE {} ORDER BY id ASC", crate::restore::HOLDS_BARRIER))
         .bind(cluster_epoch)
         .fetch_all(&st.db)
         .await
@@ -513,6 +531,12 @@ pub async fn api_cluster_status(State(st): State<ControlState>) -> Result<Json<s
         "restore_barrier_active": barrier_active,
         "restored_at": restored_at,
         "waiting_nodes": waiting_nodes,
+        "refused_nodes": st
+            .refused_contacts
+            .all(std::time::Duration::from_secs(st.node_timeout_secs))
+            .into_iter()
+            .map(|(node_id, age, reason)| serde_json::json!({ "node_id": node_id, "reason": reason, "refused_age_secs": age.as_secs() }))
+            .collect::<Vec<_>>(),
         "quarantined_disks": quarantined_json,
         "gc_paused_reason": backup.gc_paused_reason,
         "gc_interval_secs": st.gc_interval.as_secs(),

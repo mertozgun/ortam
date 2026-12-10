@@ -1,0 +1,79 @@
+{
+ "experiment": "qual-c",
+ "git_commit": "f3aafe3f39a8a8b354d9e33539866e40f7e37f6e",
+ "harness_commit": "fe9e79d343941376dc63cba5cbcbbcb998bfcc4e",
+ "attempt": 4,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "target",
+  "data",
+  "archived",
+  "lose",
+  "restore",
+  "login",
+  "order",
+  "status",
+  "gc",
+  "starts",
+  "check"
+ ],
+ "facts": {
+  "fixed_commit": "f3aafe3f39a8a8b354d9e33539866e40f7e37f6e",
+  "machine_kernel": {
+   "dr-1": "6.8.0-149-generic"
+  },
+  "machine_cpu": {
+   "dr-1": "Intel(R) Xeon(R) E-2176G CPU @ 3.70GHz"
+  },
+  "machine_threads": {
+   "dr-1": 12
+  },
+  "machine_memory_gib": {
+   "dr-1": 63
+  },
+  "c_archived_after_last_change": true,
+  "operator_steps": "scripted from the docs",
+  "c_old_control_off": true,
+  "tarball_sha256": {
+   "t-fixed": "ad0123fc406fa44d77ba0ab93f60b4d1658a1236436e109d795eedee98168395"
+  },
+  "program_sha256": {
+   "p-fixed-ortam-control": "f5e78f670f8d59a96107652559b87988161eaf8f38b4b9ffadfa1b77f096ee4b",
+   "p-fixed-ortam-node": "5fd399f9661f02d9fde906ee842fda51af73cc9e2e16e11b96f4d32e7ad1189a",
+   "p-fixed-ortam-ssh": "1e9529eebdbbd53129c2eff9ec3c248a324ea4fcd6fc93b1978a203fc9841ec8",
+   "p-fixed-ortam-guest": "3d37a0adfff7ced7a7f7a1b2afdf7e9b393aeecfa4a8063173f5e5c34ae408c2",
+   "p-fixed-ortam-resume": "44181373098e78cdf3afbf3cc09a7f5f8dbd4d9cd53740dadbf076f59a7e073b",
+   "p-fixed-ortam": "55a17fcf7b542414b1312264a4a27bb6e5a99513f4b12738e1f9407a0a09a3eb"
+  },
+  "c_backup_after_restore": true,
+  "c_surviving_node_online": true,
+  "c_lost_node_fenced": true,
+  "c_running_disk_promoted": true,
+  "c_quarantine_discarded": true,
+  "c_gc_ok": true,
+  "c_start_status": {
+   "c-stopped": 200,
+   "c-running": 200,
+   "c-clone": 200
+  },
+  "c_same_bytes": {
+   "c-stopped": true,
+   "c-running": true,
+   "c-clone": true
+  },
+  "c_ssh_exit": 0,
+  "c_doctor_ok": {
+   "dr-1": true,
+   "fresh-2": true
+  },
+  "c_doctor_failed": {
+   "dr-1": [],
+   "fresh-2": []
+  },
+  "c_status_problems": []
+ },
+ "rejected": [],
+ "unexpected": []
+}

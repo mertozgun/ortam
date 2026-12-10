@@ -571,10 +571,10 @@ impl NodeState {
                 return st.records.remove_disk(id);
             }
             let record = record.filter(|r| r.lvm_uuid == disk.lvm_uuid);
-            let (source_epoch, source_generation) = match &record {
-                Some(r) => r.pair(),
-                None => st.read_journal(id)?.map_or((0, 0), |j| j.highest_pair()),
-            };
+            // Without its record the run the disk is from is not known: the Sandbox's journal may
+            // be of a later one (a Start writes it before it touches a disk). Control takes
+            // `(0, 0)` as possibly older than any restore point.
+            let (source_epoch, source_generation) = record.as_ref().map_or((0, 0), |r| r.pair());
             let quarantined = QuarantineRecord {
                 quarantine_id: crate::volumes::start::quarantine_id(st.volumes.binding(), &disk.lvm_uuid),
                 sandbox_id: id,

@@ -114,11 +114,12 @@ class Machine:
         this terminal."""
         remote = ("sudo " if sudo else "") + "bash -euo pipefail -c " + q(script)
         self.inv.log(f"$ {self.label}: {script}")
-        feed = {"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}
+        feed = ({"input": stdin.encode() if isinstance(stdin, str) else stdin} if stdin is not None
+                else {"stdin": subprocess.DEVNULL})
+        # Bytes, decoded here: a program's output need not be UTF-8 (setup's terminal once was not).
         done = subprocess.run(self.ssh_command(connect_timeout=connect_timeout) + [remote], capture_output=True,
-                              timeout=timeout, text=not isinstance(stdin, bytes), **feed)
-        out = done.stdout if isinstance(done.stdout, str) else done.stdout.decode(errors="replace")
-        err = done.stderr if isinstance(done.stderr, str) else done.stderr.decode(errors="replace")
+                              timeout=timeout, **feed)
+        out, err = done.stdout.decode(errors="replace"), done.stderr.decode(errors="replace")
         self.inv.log("(not logged)" if secret else out + err + f"(exit {done.returncode})")
         if check and done.returncode != 0:
             raise Stop(f"{self.label}: exit {done.returncode}: {script[:120]}\n{'' if secret else err[-800:]}", "command_failed")
@@ -211,11 +212,20 @@ class Inventory:
         self.machines = {label: Machine(self, label, spec) for label, spec in data["machines"].items()}
         # Item E's browser runs with Playwright: a Python that has it (docs/qualification.md).
         self.playwright_python = Path(data.get("playwright_python", sys.executable)).expanduser()
-        # The fixed release (R'): the commit that fixes the defect item N finds on the release
-        # under test, which D upgrades layout 2 to and C restores: the release shipped.
+        # The fixed release: the release shipped, which D upgrades layout 2 to and C restores.
         self.fixed_commit = data.get("fixed_commit")
         if self.fixed_commit is not None and not COMMIT.match(self.fixed_commit):
             raise ValueError("fixed_commit: a full 40-character commit")
+        # Layout 3, installed after C, builds the release commit: it must be the release shipped.
+        if self.fixed_commit is not None and self.fixed_commit != self.commit:
+            raise ValueError("fixed_commit: the release commit (layout 3 and F run it after C)")
+        # The previous release (a-layout1 installs it, D upgrades from it): the public repository,
+        # the release's tag there, and the commit that tag names.
+        prev = data["previous_release"]
+        if not (isinstance(prev, dict) and re.match(r"^https://[^\s\"']+$", str(prev.get("repository", "")))
+                and re.match(r"^v[0-9]+\.[0-9]+\.[0-9]+$", str(prev.get("tag", ""))) and COMMIT.match(str(prev.get("commit", "")))):
+            raise ValueError("previous_release: {repository: https://..., tag: vX.Y.Z, commit: 40 characters}")
+        self.previous = prev
         self.known_hosts = self.state / "known_hosts"
         self.run_dir = self.state / f"attempt-{self.attempt}"
 
@@ -237,7 +247,8 @@ class Inventory:
     def private_values(self):
         """What a receipt must never hold, whatever else it passes."""
         values = [self.artifacts_url, self.s3_endpoint, *self.buckets.values(), *self.backup_buckets.values(), str(self.state), str(Path.home()), str(REPO),
-                  str(self.cli), str(self.identity), self.artifacts_url.split("/")[2], self.s3_endpoint.split("/")[2]]
+                  str(self.cli), str(self.identity), self.artifacts_url.split("/")[2], self.s3_endpoint.split("/")[2],
+                  self.previous["repository"]]
         for m in self.machines.values():
             values += [m.ssh, m.address]
         return values
@@ -265,10 +276,10 @@ class Cluster:
         if key_file is None:
             key = control.run("cat /etc/ortam/operator.key", sudo=True, secret=True)
             done = subprocess.run([str(self.inv.cli), "login", "--url", url, "--ca-cert", str(ca)], input=key,
-                                  env=self.env, capture_output=True, text=True)
+                                  env=self.env, capture_output=True, encoding="utf-8", errors="replace")
         else:
             done = subprocess.run([str(self.inv.cli), "login", "--url", url, "--ca-cert", str(ca), "--key-file", str(key_file)],
-                                  env=self.env, capture_output=True, text=True)
+                                  env=self.env, capture_output=True, encoding="utf-8", errors="replace")
         self.inv.log(f"ortam login: exit {done.returncode}")
         if done.returncode != 0:
             raise Stop(f"ortam login: {done.stderr[-400:]}", "refused")
@@ -283,7 +294,7 @@ class Cluster:
 
     def cli(self, *args, stdin=None, timeout=900):
         feed = {"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}
-        done = subprocess.run([str(self.inv.cli), *map(str, args)], env=self.env, capture_output=True, text=True,
+        done = subprocess.run([str(self.inv.cli), *map(str, args)], env=self.env, capture_output=True, encoding="utf-8", errors="replace",
                               timeout=timeout, **feed)
         self.inv.log(f"ortam {' '.join(map(str, args))[:200]}: exit {done.returncode}\n{done.stdout[-2000:]}{done.stderr[-2000:]}")
         return done

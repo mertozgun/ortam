@@ -1,0 +1,97 @@
+{
+  "experiment": "connections begun while the node's table is missing stay un-NATed after it is back; ICMP errors about the guest's own connection addressed to another peer",
+  "host_label": "bm-c",
+  "host_kernel": "6.8.0-149-generic",
+  "guest_kernel": "linux-6.8.0-151-generic-5b908c7e9c63",
+  "base_image": "ubuntu-24.04-e6bc099fef6b",
+  "stack": "spike/lab_stack.py (one Control, one node at --tap-base-idx 170, 18 slots on a 12-thread host) and spike/lab_responder.py (203.0.113.80 answers from a namespace behind the egress interface); the probe script itself is not in the repository, its steps are under method",
+  "observation_point": "a counting nftables table in the responder's namespace sees every packet for 203.0.113.80 as it leaves the egress interface: 'private source' counts packets with a 10.200.0.0/16 source (not NATed)",
+  "commit": "2809b4f (no guest_egress chain)",
+  "date": "2026-12-10",
+  "method": [
+    "guest A sends an ICMP port unreachable about its own connection to 203.0.113.80:4444, once to 203.0.113.80 and once to 203.0.113.81",
+    "guest A opens a new UDP connection every 2 ms while the host deletes inet ortam_170; after the node loaded it again, five of the connections conntrack holds without NAT send one datagram each, twice, a second apart"
+  ],
+  "results": {
+    "label": "r2-2809b4f2",
+    "table_rules": [
+      "type filter hook prerouting priority -450; policy accept;",
+      "meta nfproto != ipv4 counter packets 0 bytes 0 drop comment \"no IPv6\"",
+      "iifname . ip saddr . ether saddr != @slots counter packets 0 bytes 0 drop comment \"not this Sandbox's own address and MAC\"",
+      "ip frag-off & 0x3fff != 0x0 counter packets 0 bytes 0 drop comment \"IP fragments, which the host would hold in one reassembly pool for all\"",
+      "fib daddr type != unicast counter packets 1 bytes 84 drop comment \"the host's own addresses, broadcast, multicast\"",
+      "ip daddr @blocked counter packets 0 bytes 0 drop comment \"private, link-local, metadata and host networks\"",
+      "type filter hook input priority filter - 10; policy accept;",
+      "iifname @taps counter packets 0 bytes 0 drop comment \"nothing from a Sandbox is for the host\"",
+      "type filter hook forward priority filter - 10; policy accept;",
+      "iifname @taps oifname != \"eno1\" counter packets 0 bytes 0 drop comment \"Sandbox traffic leaves through eno1 only\"",
+      "iifname @taps ip daddr @blocked counter packets 0 bytes 0 drop comment \"blocked ranges again, after the host's own NAT\"",
+      "iifname @taps ip daddr . tcp dport @cluster counter packets 0 bytes 0 drop comment \"the cluster's own endpoints\"",
+      "iifname @taps ct state != { established, related, new } counter packets 0 bytes 0 drop comment \"invalid or untracked: no connection to NAT it by\"",
+      "iifname @taps ct state related ct original ip saddr . iifname != @homes counter packets 0 bytes 0 drop comment \"related to a connection that is not this Sandbox's\"",
+      "ip daddr 10.200.2.168-10.200.2.239 oifname != @taps counter packets 0 bytes 0 drop comment \"nothing for a Sandbox address leaves the host\"",
+      "meta nfproto ipv4 iifname \"eno1\" oifname != \"otap*\" counter packets 81 bytes 3961 drop comment \"this host forwards for Sandboxes only\"",
+      "type filter hook postrouting priority filter; policy accept;",
+      "ip daddr @guests ip daddr . oifname != @homes counter packets 0 bytes 0 drop comment \"a Sandbox address is reached through its own interface only\"",
+      "oifname @taps ct state != { established, related } counter packets 0 bytes 0 drop comment \"only replies reach a Sandbox\"",
+      "type nat hook postrouting priority srcnat; policy accept;"
+    ],
+    "own_connection_icmp": {
+      "right_peer_and_wrong_peer_sent": 2,
+      "seen_at_the_responder_80": {
+        "private source": 0,
+        "icmp error from the host": 1,
+        "udp from the host": 0
+      },
+      "node_drops": {
+        "invalid or untracked: no connection to NAT it by": 1
+      }
+    },
+    "flows_first_sent_while_the_table_was_missing": {
+      "table_back_after_ms": 435,
+      "unnated_entries": 33,
+      "nated_entries": 859,
+      "resent_from": [
+        41818,
+        41824,
+        41830,
+        41837,
+        41842
+      ],
+      "seen_at_the_responder_after_reload": {
+        "private source": 10,
+        "icmp error from the host": 0,
+        "udp from the host": 0
+      },
+      "entries_now": [
+        "udp      17 28 src=10.200.2.170 dst=203.0.113.80 sport=41824 dport=4444 [UNREPLIED] src=203.0.113.80 dst=10.200.2.170 sport=4444 dport=41824 mark=0 use=1",
+        "udp      17 28 src=10.200.2.170 dst=203.0.113.80 sport=41842 dport=4444 [UNREPLIED] src=203.0.113.80 dst=10.200.2.170 sport=4444 dport=41842 mark=0 use=1",
+        "udp      17 28 src=10.200.2.170 dst=203.0.113.80 sport=41837 dport=4444 [UNREPLIED] src=203.0.113.80 dst=10.200.2.170 sport=4444 dport=41837 mark=0 use=1",
+        "udp      17 28 src=10.200.2.170 dst=203.0.113.80 sport=41818 dport=4444 [UNREPLIED] src=203.0.113.80 dst=10.200.2.170 sport=4444 dport=41818 mark=0 use=1",
+        "udp      17 28 src=10.200.2.170 dst=203.0.113.80 sport=41830 dport=4444 [UNREPLIED] src=203.0.113.80 dst=10.200.2.170 sport=4444 dport=41830 mark=0 use=1"
+      ]
+    },
+    "ns_capture_tail": [
+      "08:11:03.502145 IP 10.200.2.170.41953 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:03.515797 IP 10.200.2.170.41959 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:03.527483 IP 10.200.2.170.41964 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:03.541726 IP 10.200.2.170.41970 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:03.553882 IP 10.200.2.170.41975 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:03.568836 IP 10.200.2.170.41981 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:03.580549 IP 10.200.2.170.41986 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:03.594929 IP 10.200.2.170.41992 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:03.606498 IP 10.200.2.170.41997 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:03.619810 IP 10.200.2.170.42003 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:07.352169 IP 10.200.2.170.41818 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:07.352310 IP 10.200.2.170.41824 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:07.352389 IP 10.200.2.170.41830 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:07.352467 IP 10.200.2.170.41837 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:07.352544 IP 10.200.2.170.41842 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:08.527907 IP 10.200.2.170.41818 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:08.528018 IP 10.200.2.170.41824 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:08.528097 IP 10.200.2.170.41830 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:08.528176 IP 10.200.2.170.41837 > 203.0.113.80.4444: UDP, length 1",
+      "08:11:08.528255 IP 10.200.2.170.41842 > 203.0.113.80.4444: UDP, length 1"
+    ]
+  }
+}

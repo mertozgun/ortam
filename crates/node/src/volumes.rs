@@ -428,10 +428,10 @@ impl Volumes {
     /// the Sandboxes whose VM survived (`reconcile_rehydrated_vms_with`: it ran, was being
     /// stopped, or could not be stopped), with their activation.
     /// A volume that has to stay as it is does not end the start.
-    pub fn reconcile(&self, records: &Records, running: &BTreeMap<Uuid, (i64, i64)>, at_rest: &dyn Fn(Uuid) -> (i64, i64)) -> Result<()> {
+    pub fn reconcile(&self, records: &Records, running: &BTreeMap<Uuid, (i64, i64)>) -> Result<()> {
         let binding = self.locked()?.recorded.binding;
         if self.locked()?.absent().is_empty() {
-            self.reconcile_whole(records, running, at_rest, binding)?;
+            self.reconcile_whole(records, running, binding)?;
             let locked = self.locked()?;
             if locked.report.tags.contains(TAKE_TAG) {
                 self.0.group.tag_group(&[], &[TAKE_TAG.into()])?;
@@ -444,7 +444,7 @@ impl Volumes {
         Ok(())
     }
 
-    fn reconcile_whole(&self, records: &Records, running: &BTreeMap<Uuid, (i64, i64)>, at_rest: &dyn Fn(Uuid) -> (i64, i64), binding: Uuid) -> Result<()> {
+    fn reconcile_whole(&self, records: &Records, running: &BTreeMap<Uuid, (i64, i64)>, binding: Uuid) -> Result<()> {
         let group = &*self.0.group;
         let locked = self.locked()?;
         for lv in &locked.report.lvs {
@@ -489,17 +489,21 @@ impl Volumes {
                 }
                 (Action::Quarantine, Kind::Disk(id)) => {
                     warn!(sandbox_id = %id, volume = %volume.name, "a disk without its record goes to quarantine");
-                    let (source_epoch, source_generation) = at_rest(*id);
+                    // The run it is from is not known: the Sandbox's journal may be of a later
+                    // one (a Start writes it before it touches a disk). Control takes `(0, 0)` as
+                    // possibly older than any restore point.
                     let qid = start::quarantine_id(binding, &volume.lvm_uuid);
-                    records.write_quarantined(&lost_record(qid, *id, &volume, source_epoch, source_generation))?;
+                    records.write_quarantined(&lost_record(qid, *id, &volume, 0, 0))?;
                     group.rename(&volume.name, &Kind::Quarantined(qid).name())?;
                 }
                 (Action::RebuildQuarantine, Kind::Quarantined(named)) => {
                     let qid = start::quarantine_id(binding, &volume.lvm_uuid);
                     let sandbox = lv.tags.iter().find_map(|t| t.strip_prefix(SANDBOX_TAG)?.parse().ok()).unwrap_or_default();
-                    let (source_epoch, source_generation) = at_rest(sandbox);
+                    // The run it is from is not known: the Sandbox's journal now is of whatever
+                    // disk it has had since, maybe of a later run. Control takes `(0, 0)` as
+                    // possibly older than any restore point.
                     warn!(volume = %volume.name, quarantine_id = %qid, "the record of a quarantined disk is written again");
-                    records.write_quarantined(&lost_record(qid, sandbox, &volume, source_epoch, source_generation))?;
+                    records.write_quarantined(&lost_record(qid, sandbox, &volume, 0, 0))?;
                     if *named != qid {
                         group.rename(&volume.name, &Kind::Quarantined(qid).name())?;
                     }
@@ -1367,7 +1371,7 @@ mod tests {
         group.with(|s| s.files = Some(files));
         let process = File::create(dir.path().join("group.lock")).unwrap();
         let volumes = Volumes::open(Arc::new(group.clone()), dir.path(), process, 2, Arc::default()).unwrap();
-        volumes.reconcile(&Records::new(dir.path()), &BTreeMap::new(), &|_| (0, 0)).unwrap();
+        volumes.reconcile(&Records::new(dir.path()), &BTreeMap::new()).unwrap();
         volumes.take_new_extents().unwrap();
         let wiper = wipe::Wiper { write_per_sec: u64::MAX, read_per_sec: u64::MAX, ..wipe::Wiper::new(true) };
         while volumes.wipe_one(&wiper, &mut Vec::new()).unwrap() {}

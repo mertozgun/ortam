@@ -180,8 +180,7 @@ def ssh_revocation(ctx, inv, name="x-1"):
 
 def run(ctx):
     inv = ctx.inv
-    if getattr(ctx, "item", None) in ("x-fixed", "x-final"):  # X again, on the fixed release
-        ctx.fact("fixed_commit", inv.fixed_commit)
+    ctx.fact("fixed_commit", inv.fixed_commit)  # after D: layout 2 runs the fixed release
     for label in ("fresh-1", "fresh-2"):
         record_installed(ctx, inv.machine(label))
     ctx.step("mtls")

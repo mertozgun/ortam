@@ -455,15 +455,65 @@ class Export(Temp):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.git("show", "main:docs/evidence/ölçüm.json", cwd=os.path.join(out, "ortam")), '{"on": "lab-7"}')
 
-    def test_author_email(self):
+    def test_author(self):
         out = os.path.join(self.dir, "first")
-        self.assertEqual(self.export("--author-email", "ortam@example.com", "HEAD", out).returncode, 0)
+        self.assertEqual(self.export("--author", "Ortam Release <ortam@example.com>", "HEAD", out).returncode, 0)
+        self.assertEqual(self.git("log", "-1", "--format=%an <%ae>|%cn <%ce>", cwd=os.path.join(out, "ortam")),
+                         "Ortam Release <ortam@example.com>|Ortam Release <ortam@example.com>")
+        # Only the option names an author, never the caller's environment.
+        out = os.path.join(self.dir, "ambient")
+        result = subprocess.run([os.path.join(self.src, ".github/publish/export.sh"), "--repository", "example-owner/ortam",
+                                 "--tag", "v0.1.0", "HEAD", out], capture_output=True, text=True, cwd=self.src,
+                                env=dict(GIT_ENV, AUTHOR="Some One <ortam@example.com>"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.git("log", "-1", "--format=%an <%ae>", cwd=os.path.join(out, "ortam")),
-                         "The Ortam Authors <ortam@example.com>")
-        self.assert_refused("not an e-mail address", "--author-email", "a <b@c>", "HEAD", os.path.join(self.dir, "out2"))
+                         "The Ortam Authors <authors@ortam.invalid>")
+        self.assert_refused("not an e-mail address", "--author", "Ab <b@c>", "HEAD", os.path.join(self.dir, "out2"))
+        self.assert_refused('not "NAME <EMAIL>"', "--author", "ortam@example.com", "HEAD", os.path.join(self.dir, "out2"))
         personal = "someone" + "@mail.example.org"
-        result = self.assert_refused("it would be published", "--author-email", personal, "HEAD", os.path.join(self.dir, "out3"))
+        result = self.assert_refused("it would be published", "--author", f"Some One <{personal}>", "HEAD",
+                                     os.path.join(self.dir, "out3"))
         self.assertNotIn("out3", os.listdir(self.dir))
+        # GitHub's no-reply form is published as it is; a near miss is checked like any address.
+        noreply = "12345+some-one" + "@users.noreply.github.com"
+        out = os.path.join(self.dir, "noreply")
+        self.assertEqual(self.export("--author", f"Some One <{noreply}>", "HEAD", out).returncode, 0)
+        self.assertEqual(self.git("log", "-1", "--format=%an <%ae>", cwd=os.path.join(out, "ortam")),
+                         f"Some One <{noreply}>")
+        near = "some-one" + "@users.noreply.github.com"
+        self.assert_refused("it would be published", "--author", f"Some One <{near}>", "HEAD",
+                            os.path.join(self.dir, "out4"))
+
+    def test_a_later_release_is_a_child_of_the_public_main_and_pushes_as_a_fast_forward(self):
+        first = os.path.join(self.dir, "first")
+        self.assertEqual(self.export("HEAD", first).returncode, 0)
+        public = os.path.join(self.dir, "public.git")
+        self.git("init", "-q", "--bare", public)
+        self.git("push", "-q", public, "main", cwd=os.path.join(first, "ortam"))
+        main = self.git("rev-parse", "main", cwd=public)
+        write(os.path.join(self.src, "docs/later.md"), "A later release.\n")
+        self.commit()
+        out = os.path.join(self.dir, "second")
+        result = self.export("--parent", main, "--remote", public, "HEAD", out, release=("example-owner/ortam", "v0.1.1"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"a child of main at {public}, {main}", result.stdout)
+        repo = os.path.join(out, "ortam")
+        self.assertEqual(self.git("show", "-s", "--format=%P|%B", "main", cwd=repo), f"{main}|Release v0.1.1")
+        self.assertEqual(self.git("show", "main:docs/later.md", cwd=repo), "A later release.")
+        with open(os.path.join(out, "export-record.txt")) as f:
+            self.assertIn(f"parent_commit {main}\n", f.read())
+        # A plain push, no force: main fast-forwards.
+        self.git("push", "-q", public, "main", cwd=repo)
+        self.assertEqual(self.git("rev-parse", "main", cwd=public), self.git("rev-parse", "main", cwd=repo))
+        with open(os.path.join(first, "export-record.txt")) as f:
+            self.assertIn("parent_commit none\n", f.read())
+        for args, message in (
+                # The public main moved on: the export would not fast-forward it.
+                (("--parent", main, "--remote", public), f"not --parent {main}: give its tip"),
+                (("--parent", main[:12], "--remote", public), "--parent: not a full object name"),
+                (("--parent", main, "--remote", os.path.join(self.dir, "nowhere.git")), "could not fetch main from"),
+                (("--remote", public), "--remote goes with --parent")):
+            self.assert_refused(message, *args, "HEAD", os.path.join(self.dir, "out"))
 
     def test_a_private_value_in_a_receipt_name_is_never_printed(self):
         write(os.path.join(self.src, f"docs/evidence/exp14-{LAB_NAME}-retry.json"), json.dumps({"addr": LAB}))

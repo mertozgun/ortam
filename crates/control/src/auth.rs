@@ -303,7 +303,7 @@ pub async fn require_api_key(
     let (operator, organization_id) = (caller.operator, caller.organization_id);
     req.extensions_mut().insert(caller);
     let max_body_bytes = crate::PUBLIC_LIMITS.body_bytes;
-    let handled = match idempotency::handle(db, organization_id, keyed, max_body_bytes, req, next).await {
+    let handled = match idempotency::handle(db, organization_id, operator, keyed, max_body_bytes, req, next).await {
         Ok(handled) => handled,
         Err(refusal) => return refusal,
     };

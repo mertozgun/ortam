@@ -156,8 +156,8 @@ async fn cli_ssh_config_lets_stock_openssh_reach_a_sandbox_by_name() {
     // The user: logged in, with one SSH key, and a colleague's key already on the Sandbox.
     let cli = Cli::new();
     assert_eq!(cli.login(&c, &c.bootstrap_key).await.code, 0);
-    cli.ok(&["fence-confirm", "node-1"]).await;
-    cli.ok(&["fence-confirm", "node-2"]).await;
+    cli.ok(&["fence-confirm", "--force", "node-1"]).await;
+    cli.ok(&["fence-confirm", "--force", "node-2"]).await;
     let ssh_dir = cli.home.path().join(".ssh");
     let keygen = |name: &str| {
         let made = Command::new("ssh-keygen")

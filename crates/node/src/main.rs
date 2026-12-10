@@ -19,6 +19,7 @@ mod save;
 mod saved;
 mod spool;
 mod turns;
+mod udev;
 mod vm;
 mod volumes;
 
@@ -839,16 +840,55 @@ async fn answer_ssh(st: &NodeState, request: local::NodeRequest) -> local::NodeA
             let answer: SshVerifySessionResp = ask_control_for_ssh(ask).await?;
             Ok((to_json(answer)?, None))
         }
+        // A key offered at a login takes a login turn, like the login itself: clients that
+        // never log in wait behind each other, not in front of the checks of open sessions.
+        local::NodeRequest::SshCheckKey(req) => {
+            let ask = st.control.for_ssh_logins().post("/internal/v1/ssh/verify").json(&req);
+            let answer: SshVerifySessionResp = ask_control_for_ssh(ask).await?;
+            Ok((to_json(answer)?, None))
+        }
         // A login to a Stopped Sandbox makes Control start it, and Control answers when the
-        // Start is done: the question may take as long as a Start may.
+        // Start is done: the question may take as long as a Start may. A login to a Sandbox
+        // that runs here is answered at once, and never waits behind those.
         local::NodeRequest::SshAuthorize(req) => {
-            // One limit for the wait for a turn and for Control together, inside the time
-            // `ortam-ssh` waits (`local::SSH_AUTHORIZE_LIMIT`).
-            let limit = Duration::from_secs(ortam_proto::START_RPC_TIMEOUT_SECS + 15);
-            let ask = st.control.for_ssh_relay().post("/internal/v1/ssh/authorize").json(&req).timeout(limit);
-            let answer: SshAuthorizeResp = tokio::time::timeout(limit, ask_control_for_ssh(ask))
-                .await
-                .map_err(|_| format!("Control did not answer the login within {limit:?}"))??;
+            let ask = |control: identity::ControlClient| control.post("/internal/v1/ssh/authorize").json(&req);
+            let runs_here = st.running_vms.lock().unwrap().contains_key(&req.sandbox_id);
+            let answer: SshAuthorizeResp = if runs_here {
+                // If the Sandbox stopped meanwhile and Control starts it, the login fails
+                // after the usual few seconds and its turn is free again; the Start goes on.
+                ask_control_for_ssh(ask(st.control.for_ssh_logins())).await?
+            } else {
+                let refuse = |reason: &str| {
+                    let refused = local::SshAuthorized { allowed: false, reason: Some(reason.into()), restored_from_backup_at: None };
+                    Ok((to_json(refused)?, None))
+                };
+                // One limit for both questions to Control, inside the time `ortam-ssh` waits
+                // (`local::SSH_AUTHORIZE_LIMIT`).
+                let limit = Duration::from_secs(ortam_proto::START_RPC_TIMEOUT_SECS + 15);
+                let until = tokio::time::Instant::now() + limit;
+                let late = || format!("Control did not answer the login within {limit:?}");
+                // Anyone can present some key. Only a key Control lets into a Sandbox of this
+                // node takes one of the few turns a Start may hold; the check is short.
+                let check = ortam_proto::SshVerifySessionReq { sandbox_id: req.sandbox_id, key_fingerprint: req.key_fingerprint.clone() };
+                let checking = ask_control_for_ssh(st.control.for_ssh_logins().post("/internal/v1/ssh/verify").json(&check));
+                let checked: SshVerifySessionResp = tokio::time::timeout_at(until, checking).await.map_err(|_| late())??;
+                if !checked.valid {
+                    return refuse("unauthorized key, or the Sandbox is not on this server");
+                }
+                // No turn free: refused at once.
+                let left = until.saturating_duration_since(tokio::time::Instant::now());
+                let sent = tokio::time::timeout_at(until, ask(st.control.for_ssh_starts()).timeout(left).send())
+                    .await
+                    .map_err(|_| late())?;
+                let resp = match sent {
+                    Err(e) if e.is::<identity::NoTurnFree>() => return refuse(identity::SSH_STARTS_BUSY),
+                    sent => sent.map_err(|e| format!("Control is unreachable: {e}"))?,
+                };
+                if !resp.status().is_success() {
+                    return Err(format!("Control answered {}", resp.status()));
+                }
+                resp.json().await.map_err(|e| format!("unreadable answer from Control: {e}"))?
+            };
             let mut authorized = local::SshAuthorized {
                 allowed: answer.allowed,
                 reason: answer.reason,
@@ -3899,13 +3939,12 @@ async fn main() -> Result<()> {
     normalize_journals(&survived, &args.state_dir.join("journals"))?;
     // Every volume the node finds: a disk without its record goes to quarantine unless its VM
     // survived; what was not finished, or had ended, is wiped (ADR 0025, point 3).
-    let journals_dir = args.state_dir.join("journals");
-    let at_rest = |id: Uuid| read_sandbox_journal(&journals_dir, id).ok().flatten().map_or((0, 0), |j| j.highest_pair());
     let running: BTreeMap<Uuid, (i64, i64)> = survived.iter().map(|(id, vm)| (*id, (vm.cluster_epoch, vm.generation))).collect();
     *running_vms.lock().unwrap() = survived.clone();
-    volumes.reconcile(&records, &running, &at_rest)?;
+    volumes.reconcile(&records, &running)?;
     volumes.take_new_extents()?;
     volumes.note_absent()?;
+    volumes.set_fault("udev", udev::fault(&args.vg));
     let discards = volumes.probe_discards().unwrap_or_else(|e| {
         warn!("the discard probe failed; volumes are wiped with zeros: {e:#}");
         false
@@ -4081,8 +4120,10 @@ async fn main() -> Result<()> {
             // R10 P2-1: a group that cannot be measured is reported as full and faulty, so that
             // Control places nothing here while its space is unknown.
             let volumes = hb_st.volumes.clone();
+            let vg = hb_st.args.vg.clone();
             let Ok(space) = tokio::task::spawn_blocking(move || {
                 let _ = volumes.note_absent();
+                volumes.set_fault("udev", udev::fault(&vg));
                 volumes.space()
             })
             .await
@@ -4923,6 +4964,25 @@ mod tests {
         assert!(matched > 0, "no step left the rename made and its flush failed");
     }
 
+    /// A disk moved into quarantine without its record is of a run nobody can name, whatever the
+    /// Sandbox's journal says: a Start that failed before it touched the disk raised the journal.
+    /// Here the disk is of (1, 1), the Sandbox was saved at (1, 2) on another node, and a Start at
+    /// (1, 3) failed here. The record says (0, 0), not (1, 3), so Control does not let the disk
+    /// replace the restore point of (1, 2) without `force`.
+    #[tokio::test]
+    async fn a_disk_quarantined_without_its_record_is_of_an_unknown_run_whatever_its_journal_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let (st, _group) = test_node_state_with(dir.path());
+        let id = Uuid::new_v4();
+        test_disk(&st, id, "base", None);
+        st.records.remove_disk(id).unwrap();
+        st.write_journal(&SandboxJournal::idle_at(id, 1, 3)).unwrap();
+        assert!(st.quarantine_disk(id, 2, None, None).await);
+        let reports = st.quarantined_disks().unwrap();
+        let quarantined = reports.iter().find(|q| q.sandbox_id == id).unwrap();
+        assert_eq!((quarantined.source_epoch, quarantined.source_generation), (0, 0));
+    }
+
     /// While as many visits as the node allows are under way (stuck, from earlier passes), a pass
     /// starts none and is not done; it does not wait for a place. With one place left it still
     /// gets through every Sandbox, one at a time.
@@ -5269,7 +5329,7 @@ mod tests {
         let process = std::fs::File::create(dir.join("group.lock")).unwrap();
         let volumes = Volumes::open(Arc::new(group.clone()), dir, process, 2, running_vms.clone()).unwrap();
         let records = Records::new(dir);
-        volumes.reconcile(&records, &BTreeMap::new(), &|_| (0, 0)).unwrap();
+        volumes.reconcile(&records, &BTreeMap::new()).unwrap();
         volumes.take_new_extents().unwrap();
         let wiper = volumes::wipe::Wiper { write_per_sec: u64::MAX, read_per_sec: u64::MAX, ..volumes::wipe::Wiper::new(true) };
         while volumes.wipe_one(&wiper, &mut Vec::new()).unwrap() {}
@@ -5899,6 +5959,102 @@ mod tests {
         // Two connections in all: the allowed one, and the one the node dropped when it saw
         // who listened.
         assert_eq!(guest_connections.load(Ordering::SeqCst), 2);
+    }
+
+    /// Logins that wait for the Start of their Sandbox take at most `SSH_START_TURNS` turns:
+    /// one more is refused at once, and a login to a Sandbox that runs here is answered while
+    /// they wait.
+    #[tokio::test]
+    async fn logins_waiting_for_starts_hold_up_no_login_to_a_running_sandbox() {
+        let dir = tempfile::tempdir().unwrap();
+        let running = Uuid::new_v4();
+        // Control answers a login to the running Sandbox at once and holds every other one,
+        // as it does while it starts their Sandboxes, until `release` has permits.
+        let held = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let release = Arc::new(tokio::sync::Semaphore::new(0));
+        let control = Router::new()
+            .route(
+                "/internal/v1/ssh/authorize",
+                post({
+                    let (held, release) = (held.clone(), release.clone());
+                    move |Json(req): Json<ortam_proto::SshAuthorizeReq>| async move {
+                        let reason = if req.sandbox_id == running {
+                            "answered"
+                        } else {
+                            held.fetch_add(1, Ordering::SeqCst);
+                            release.acquire().await.unwrap().forget();
+                            "started"
+                        };
+                        Json(serde_json::json!({ "allowed": false, "reason": reason, "vsock_socket": null, "restored_from_backup_at": null }))
+                    }
+                }),
+            )
+            // Every key is on the lists but one.
+            .route(
+                "/internal/v1/ssh/verify",
+                post(|Json(req): Json<ortam_proto::SshVerifySessionReq>| async move {
+                    Json(serde_json::json!({ "valid": req.key_fingerprint != "SHA256:unknown" }))
+                }),
+            );
+        let control_listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let control_url = format!("http://{}", control_listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let _ = axum::serve(control_listener, control).await;
+        });
+        let mut st = test_node_state(dir.path());
+        st.control = ControlClient::plain(&control_url);
+        st.running_vms.lock().unwrap().insert(running, test_vm(running, "unix:///nonexistent".into(), test_uid()));
+        let login_with = |sandbox_id, key_fingerprint: &'static str| {
+            let st = st.clone();
+            async move {
+                let request = local::NodeRequest::SshAuthorize(ortam_proto::SshAuthorizeReq {
+                    sandbox_id,
+                    key_fingerprint: key_fingerprint.into(),
+                    public_key: "ssh-ed25519 AAAA".into(),
+                });
+                let (answer, _) = answer_ssh(&st, request).await.unwrap();
+                answer["reason"].as_str().unwrap().to_owned()
+            }
+        };
+        let login = |sandbox_id| login_with(sandbox_id, "SHA256:known");
+
+        // A key that is on no list is refused before it reaches Control's login question.
+        let unknown = tokio::time::timeout(Duration::from_secs(3), login_with(Uuid::new_v4(), "SHA256:unknown")).await;
+        assert_eq!(unknown.as_deref().ok(), Some("unauthorized key, or the Sandbox is not on this server"));
+        assert_eq!(held.load(Ordering::SeqCst), 0);
+
+        // Five logins to stopped Sandboxes at once: one user opening many sessions.
+        let starting: Vec<_> = (0..5).map(|_| tokio::spawn(login(Uuid::new_v4()))).collect();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while held.load(Ordering::SeqCst) < identity::SSH_START_TURNS && Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+
+        let answered = tokio::time::timeout(Duration::from_secs(3), login(running)).await;
+        assert_eq!(answered.as_deref().ok(), Some("answered"), "the login to the running Sandbox waited");
+        assert_eq!(held.load(Ordering::SeqCst), identity::SSH_START_TURNS);
+        let refused: Vec<_> = starting.iter().filter(|task| task.is_finished()).collect();
+        assert_eq!(refused.len(), 5 - identity::SSH_START_TURNS);
+        // A key that is on no list never takes one of those turns: anyone can present a key.
+        let unknown = tokio::time::timeout(Duration::from_secs(3), login_with(Uuid::new_v4(), "SHA256:unknown")).await;
+        assert_eq!(unknown.as_deref().ok(), Some("unauthorized key, or the Sandbox is not on this server"));
+        assert_eq!(held.load(Ordering::SeqCst), identity::SSH_START_TURNS);
+
+        release.add_permits(identity::SSH_START_TURNS);
+        let mut reasons = Vec::new();
+        for task in starting {
+            reasons.push(tokio::time::timeout(Duration::from_secs(5), task).await.unwrap().unwrap());
+        }
+        reasons.sort();
+        let mut expected = vec!["started".to_owned(); identity::SSH_START_TURNS];
+        expected.extend(vec![identity::SSH_STARTS_BUSY.to_owned(); 5 - identity::SSH_START_TURNS]);
+        expected.sort();
+        assert_eq!(reasons, expected);
+        // The turns are free again.
+        let again = tokio::time::timeout(Duration::from_secs(3), login(Uuid::new_v4()));
+        release.add_permits(1);
+        assert_eq!(again.await.unwrap(), "started");
     }
 
     fn test_snapshot_req(sandbox_id: Uuid, generation: i64, autosave: bool) -> NodeSnapshotReq {

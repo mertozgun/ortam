@@ -1,0 +1,61 @@
+{
+ "experiment": "qual-a-layout1",
+ "git_commit": "f3aafe3f39a8a8b354d9e33539866e40f7e37f6e",
+ "harness_commit": "2c5fb9835ee25578e94a16271129c35964e779d7",
+ "attempt": 3,
+ "outcome": "stopped",
+ "stopped_at": "control",
+ "error": "command_failed",
+ "steps": [
+  "build",
+  "prepare",
+  "control"
+ ],
+ "facts": {
+  "previous_commit": "348d40d547371a6e5ecbe8475dfb83513087c762",
+  "a_build_minutes": 5.0,
+  "tarball_sha256": {
+   "t-release": "ad0123fc406fa44d77ba0ab93f60b4d1658a1236436e109d795eedee98168395",
+   "t-previous": "b76549eff38bb5b5f61d4875152463c6d97b037fbf066ab43c00b576d6481636"
+  },
+  "program_sha256": {
+   "p-release-ortam-control": "f5e78f670f8d59a96107652559b87988161eaf8f38b4b9ffadfa1b77f096ee4b",
+   "p-release-ortam-node": "5fd399f9661f02d9fde906ee842fda51af73cc9e2e16e11b96f4d32e7ad1189a",
+   "p-release-ortam-ssh": "1e9529eebdbbd53129c2eff9ec3c248a324ea4fcd6fc93b1978a203fc9841ec8",
+   "p-release-ortam-guest": "3d37a0adfff7ced7a7f7a1b2afdf7e9b393aeecfa4a8063173f5e5c34ae408c2",
+   "p-release-ortam-resume": "44181373098e78cdf3afbf3cc09a7f5f8dbd4d9cd53740dadbf076f59a7e073b",
+   "p-release-ortam": "55a17fcf7b542414b1312264a4a27bb6e5a99513f4b12738e1f9407a0a09a3eb",
+   "p-previous-ortam-control": "4d3a3dc874e0fdcee287889aa5ee11c88eed14652109efa97a8a9dfff616ab7e",
+   "p-previous-ortam-node": "3905a683692f25b420626b7f02df7f08274cd9bb7a688055e32809e7b6133953",
+   "p-previous-ortam-ssh": "77d2ac1a05e80c3f7d3c2cdc433e4f03a52defa7e802600a4c66b262e015bdd3",
+   "p-previous-ortam-guest": "055df616f495cfdfef862735cae0d45841a232590d082d70cd426fd3b73f0f80",
+   "p-previous-ortam-resume": "19c99935395ed7a18e5845345f789288c91370c0dee52baf6b318fe44fce7579",
+   "p-previous-ortam": "59b5f4aed74945d228b44508d1a38dc28c89d328300cef73a6da92e98ca72ad2"
+  },
+  "a_release_version": "0.1.0",
+  "h_taken_out_of_mirror": {
+   "fresh-1": true
+  },
+  "h_markers_written": {
+   "fresh-1": 442
+  },
+  "h_drive_model": {
+   "fresh-1": "SAMSUNG MZVL2512HDJD-00B07"
+  },
+  "machine_kernel": {
+   "fresh-1": "6.8.0-149-generic"
+  },
+  "machine_cpu": {
+   "fresh-1": "AMD Ryzen 5 3600 6-Core Processor"
+  },
+  "machine_threads": {
+   "fresh-1": 12
+  },
+  "machine_memory_gib": {
+   "fresh-1": 63
+  },
+  "operator_steps": "scripted from the docs"
+ },
+ "rejected": [],
+ "unexpected": []
+}

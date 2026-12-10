@@ -7,7 +7,8 @@ and pastes both back. Run as root:
     answer_setup.py <copy> <setup.sh> <its arguments...>
 
 What setup prints passes through with the two values replaced by <master key> and <passphrase>;
-neither is printed or put on a command line. Exits with setup's status."""
+neither is printed or put on a command line. The same redacted text also goes to <copy>.setup.log
+(root's alone, on this machine), so that a failed setup can be read. Exits with setup's status."""
 
 import os
 import pty
@@ -60,11 +61,25 @@ class Answers:
         return b""
 
 
+class Tee:
+    def __init__(self, *outs):
+        self.outs = outs
+
+    def write(self, data):
+        for o in self.outs:
+            o.write(data)
+
+    def flush(self):
+        for o in self.outs:
+            o.flush()
+
+
 def main(copy, command):
     pid, fd = pty.fork()
     if pid == 0:
         os.execvp(command[0], command)
-    answers, held, out = Answers(copy), b"", sys.stdout.buffer
+    answers, held = Answers(copy), b""
+    out = Tee(sys.stdout.buffer, open(os.open(copy + ".setup.log", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb"))
     while True:
         ready, _, _ = select.select([fd], [], [], 900)
         if not ready:
@@ -107,6 +122,7 @@ def main(copy, command):
         if label in held and not (answers.key and answers.passphrase):
             held = held[:held.find(label)] + label + b" (cut off, not shown)\n"
     out.write(answers.redact(held))
+    out.flush()
     _, status = os.waitpid(pid, 0)
     sys.exit(os.waitstatus_to_exitcode(status))
 

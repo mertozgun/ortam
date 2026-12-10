@@ -17,7 +17,8 @@ Control, the part that serves the API, can run on one of the servers or on a mac
 [Install](docs/operations/install.md) has every step, the bucket policy and the ports. In short:
 
 ```console
-$ deploy/build-release.sh                                  # on the build machine; copy the tarball to each machine
+$ git clone --branch v0.1.1 https://github.com/mertozgun/ortam ortam && cd ortam   # on the build machine
+$ deploy/build-release.sh                                  # copy the tarball it makes to each machine
 $ tar -xzf ortam-<commit>-x86_64-linux.tar.gz && cd ortam-<commit>-x86_64-linux   # on each machine; run the rest from here
 $ sudo deploy/host-prepare.sh --pool-device /dev/nvme1n1   # on each server that runs Sandboxes
 $ sudo deploy/setup.sh control --address ortam.example.com \
@@ -25,8 +26,8 @@ $ sudo deploy/setup.sh control --address ortam.example.com \
     --s3-bucket <bucket> --backup-bucket <backup bucket> \
     --s3-credentials-file s3.credentials                       # on the Control machine
 $ (umask 077; sudo -u ortam-control ortam-control node-token node-1 \
-    --rpc-addr <server address>:9101 --ssh-addr <server address>:2222 > join.token)  # on the Control machine, once per server
-$ sudo deploy/setup.sh node --control ortam.example.com --token-file join.token     # on that server
+    --rpc-addr <server's IPv4 address>:9101 --ssh-addr <server address>:2222 > join.token)  # on the Control machine, once per server
+$ sudo deploy/setup.sh node --control <Control's IPv4 address> --token-file join.token  # on that server
 ```
 
 If `deploy/artifacts/url` names no address, add `--artifacts-url <URL>` or `--build-images` to the Control setup. Control's setup finishes only after the first database backup works and you have pasted back your copies of the Master Key and the backup passphrase. Then, on your computer, with the `ortam` CLI on your `PATH` (`bin/ortam` in the release, or `target/release/ortam` from `cargo build --release -p ortam-cli`):
@@ -43,7 +44,7 @@ $ ortam ssh dev
 
 ## Status
 
-Ortam is not released yet. You install it from source. The [release qualification](docs/qualification.md) has run: installs on fresh servers, a second server joining, an upgrade, a reboot, a server cut off from Control, disaster recovery onto a new machine, and VS Code's server in a Sandbox over an SSH tunnel. What each area has shown on bare metal, with its receipts, and which risks are open, is in the [Qualification Ledger](docs/architecture.md#qualification-ledger). The [release checklist](docs/release-checklist.md) lists what the first release must pass, and the [contract](docs/contract.md#not-in-this-release) lists what this release does not do.
+Ortam is released; v0.1.0 was the first release. You build a release from source at its tag ([install](docs/operations/install.md#1-build-a-release-once)). Upgrades go forward: a release upgrades an install of the one before it, and an upgrade is not undone ([upgrade](docs/operations/upgrade.md)). The [release qualification](docs/qualification.md) has run: installs on fresh servers, a second server joining, an upgrade, a reboot, a server cut off from Control, disaster recovery onto a new machine, and VS Code's server in a Sandbox over an SSH tunnel. What each area has shown on bare metal, with its receipts, and which risks are open, is in the [Qualification Ledger](docs/architecture.md#qualification-ledger). The [release checklist](docs/release-checklist.md) lists what a release must pass, and the [contract](docs/contract.md#not-in-this-release) lists what this release does not do.
 
 ## Parts
 

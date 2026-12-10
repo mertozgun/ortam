@@ -349,8 +349,9 @@ async fn cluster_with_cli() -> (TestCluster, CliNode, Cli) {
     let cli = Cli::new();
     assert_eq!(cli.login(&c, &c.bootstrap_key).await.code, 0);
     // The operator takes the two plain stub nodes out, so every Sandbox lands on `node-cli`.
-    assert_eq!(cli.ok(&["fence-confirm", "node-1"]).await, "node-1 is fenced\n");
-    assert_eq!(cli.ok_json(&["fence-confirm", "node-2"]).await["status"], "fenced");
+    // They still report, so only with `--force`.
+    assert_eq!(cli.ok(&["fence-confirm", "--force", "node-1"]).await, "node-1 is fenced\n");
+    assert_eq!(cli.ok_json(&["fence-confirm", "--force", "node-2"]).await["status"], "fenced");
     (c, node, cli)
 }
 
@@ -472,8 +473,11 @@ async fn cli_first_run_logs_in_creates_runs_stops_and_deletes_a_sandbox() {
     // Operator commands: the two plain stub nodes go, so every Sandbox lands on `node-cli`.
     let nodes = cli.ok(&["nodes"]).await;
     assert!(nodes.starts_with("ID        STATUS  SSH"), "{nodes}");
-    assert_eq!(cli.ok(&["fence-confirm", "node-1"]).await, "node-1 is fenced\n");
-    assert_eq!(cli.ok_json(&["fence-confirm", "node-2"]).await["status"], "fenced");
+    // A server that still reports is fenced only with `--force`.
+    let (_, said) = cli.refused(&["fence-confirm", "node-1"]).await;
+    assert!(said.contains("node_online"), "{said}");
+    assert_eq!(cli.ok(&["fence-confirm", "--force", "node-1"]).await, "node-1 is fenced\n");
+    assert_eq!(cli.ok_json(&["fence-confirm", "--force", "node-2"]).await["status"], "fenced");
     let listed = cli.ok_json(&["nodes"]).await;
     let statuses: Vec<(&str, &str)> = listed["nodes"]
         .as_array()

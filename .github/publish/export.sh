@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Makes the public repository from a commit of the private one: its tree, with the receipts'
-# lab addresses, host names and account names replaced by labels and deploy/artifacts/url naming
-# the release, as one commit with no history.
+# Makes the public repository's next commit from a commit of the private one: its tree, with the
+# receipts' lab addresses, host names and account names replaced by labels and
+# deploy/artifacts/url naming the release. The first release is one commit with no history; a
+# later one (--parent) is a child of the public main's tip, so that pushing it fast-forwards main.
 #
-#   .github/publish/export.sh --repository OWNER/REPOSITORY --tag vX.Y.Z [--author-email EMAIL] COMMIT OUT
-#       OUT/ortam: a new repository, one commit on main
+#   .github/publish/export.sh --repository OWNER/REPOSITORY --tag vX.Y.Z [--parent PUBLIC_MAIN
+#       [--remote URL]] [--author "NAME <EMAIL>"] COMMIT OUT
+#       OUT/ortam: a new repository whose main is the one new commit
 #       OUT/export-record.txt: private, never published
 #   .github/publish/export.sh --check [COMMIT]   every step and check but the URL and the last
 #                                                rename, nothing kept; CI runs it on new commits
@@ -20,9 +22,11 @@
 # check-private-details.py must find nothing in the whole tree. The commit is checked against
 # the source: the same paths and modes, every file byte for byte the source's, and each scrubbed
 # receipt byte for byte the source's with the labels put in, and deploy/artifacts/url exactly
-# the file this script writes. Its message is "Initial commit"
-# and nothing else; its author is a placeholder that names no person (--author-email changes
-# the address).
+# the file this script writes. Its message is "Initial commit", or with --parent "Release vX.Y.Z",
+# and nothing else; its author is a placeholder that names no person unless --author gives one.
+#
+# --parent names the public main's tip, as a full object name. The export fetches main from
+# --remote (default https://github.com/OWNER/REPOSITORY) and refuses unless main is that commit.
 #
 # Nothing is printed from the tree until those checks pass, and a finding is printed masked.
 # OUT must not exist; it appears complete, by one rename, or not at all. Nothing is pushed and
@@ -48,11 +52,12 @@ AUTHOR_NAME="The Ortam Authors"
 PLACEHOLDER_EMAIL="authors@ortam.invalid"
 AUTHOR_EMAIL=$PLACEHOLDER_EMAIL
 MESSAGE="Initial commit"
-REPOSITORY="" TAG=""
+REPOSITORY="" TAG="" PARENT_COMMIT="" REMOTE="" AUTHOR=""
 # The forms GitHub and git allow, and nothing a URL client would fold away (no . or .. part).
 OWNER_FORM='^[A-Za-z0-9][A-Za-z0-9-]*$'
 NAME_FORM='^[A-Za-z0-9._-]+$'
 TAG_FORM='^v[0-9]+\.[0-9]+\.[0-9]+$'
+AUTHOR_FORM="^([A-Za-z0-9][A-Za-z0-9 .'-]*[A-Za-z0-9.]) <([^<> ]+)>\$"
 
 check=0
 case "${1:-}" in
@@ -60,13 +65,15 @@ case "${1:-}" in
     *)
         while [ $# -gt 2 ]; do
             case "$1" in
-                --author-email) AUTHOR_EMAIL=${2:?an e-mail address}; shift 2 ;;
+                --author) AUTHOR=${2:?NAME <EMAIL>}; shift 2 ;;
+                --parent) PARENT_COMMIT=${2:?the commit of the public main}; shift 2 ;;
+                --remote) REMOTE=${2:?a URL}; shift 2 ;;
                 --repository) REPOSITORY=${2:?OWNER/REPOSITORY}; shift 2 ;;
                 --tag) TAG=${2:?a tag}; shift 2 ;;
                 *) break ;;
             esac
         done
-        [ $# -eq 2 ] || die "usage: export.sh --repository OWNER/REPOSITORY --tag vX.Y.Z [--author-email EMAIL] COMMIT OUT | export.sh --check [COMMIT]"
+        [ $# -eq 2 ] || die "usage: export.sh --repository OWNER/REPOSITORY --tag vX.Y.Z [--parent PUBLIC_MAIN [--remote URL]] [--author \"NAME <EMAIL>\"] COMMIT OUT | export.sh --check [COMMIT]"
         [ -n "$REPOSITORY" ] && [ -n "$TAG" ] ||
             die "--repository and --tag are required: the published tree names the release's download location"
         owner=${REPOSITORY%%/*} name=${REPOSITORY#*/}
@@ -75,7 +82,19 @@ case "${1:-}" in
             die "--repository: not OWNER/REPOSITORY (letters, digits and -, then letters, digits, ., _ and -)"
         [[ "$TAG" =~ $TAG_FORM ]] || die "--tag: not vX.Y.Z with numbers for X, Y and Z"
         RELEASE_URL="https://github.com/$owner/$name/releases/download/$TAG"
-        [[ "$AUTHOR_EMAIL" =~ ^[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$ ]] || die "--author-email: not an e-mail address with a dotted domain"
+        if [ -n "$AUTHOR" ]; then
+            [[ "$AUTHOR" =~ $AUTHOR_FORM ]] ||
+                die "--author: not \"NAME <EMAIL>\" (a name of letters, digits, spaces, . ' and -)"
+            AUTHOR_NAME=${BASH_REMATCH[1]} AUTHOR_EMAIL=${BASH_REMATCH[2]}
+        fi
+        [[ "$AUTHOR_EMAIL" =~ ^[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$ ]] || die "--author: not an e-mail address with a dotted domain"
+        if [ -n "$PARENT_COMMIT" ]; then
+            [[ "$PARENT_COMMIT" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || die "--parent: not a full object name"
+            MESSAGE="Release $TAG"
+            REMOTE=${REMOTE:-https://github.com/$owner/$name}
+        else
+            [ -z "$REMOTE" ] || die "--remote goes with --parent"
+        fi
         COMMIT=$1 OUT=$2 ;;
 esac
 # Absolute, and named with TMPDIR, which mktemp -d alone ignores on macOS.
@@ -83,13 +102,17 @@ esac
 case "${TMPDIR:-/tmp}" in /*) TMPDIR=${TMPDIR:-/tmp} ;; *) TMPDIR=./$TMPDIR ;; esac
 TMPDIR=$(cd -- "$TMPDIR" && pwd -P) || die "TMPDIR is not a directory"
 export TMPDIR
-# The address goes public with the commit, and nothing checks it later: check it here.
-if [ "$AUTHOR_EMAIL" != "$PLACEHOLDER_EMAIL" ]; then
+# The author goes public with the commit, and nothing checks it later: check it here. GitHub's
+# no-reply address (<id>+<login>@users.noreply.github.com) is made to be published and names no
+# mailbox, so only its form is checked.
+if [[ "$AUTHOR_EMAIL" =~ ^[0-9]+\+[A-Za-z0-9-]+@users\.noreply\.github\.com$ ]]; then
+    :
+elif [ "$AUTHOR_EMAIL" != "$PLACEHOLDER_EMAIL" ] || [ "$AUTHOR_NAME" != "The Ortam Authors" ]; then
     email_dir=$(mktemp -d "$TMPDIR/export-email.XXXXXX")
-    printf '%s\n' "$AUTHOR_EMAIL" >"$email_dir/author"
+    printf '%s <%s>\n' "$AUTHOR_NAME" "$AUTHOR_EMAIL" >"$email_dir/author"
     python3 -I "$HERE/../scripts/check-private-details.py" "$email_dir" >/dev/null 2>&1 || {
         rm -rf "${email_dir:?}"
-        die "--author-email: an address check-private-details.py refuses (a personal one?); it would be published"
+        die "--author: an author check-private-details.py refuses (a personal address?); it would be published"
     }
     rm -rf "${email_dir:?}"
 fi
@@ -183,9 +206,18 @@ pub init -q -b main --template=
 pub add --force -- .
 PUBLISHED_TREE=$(pub write-tree)
 TIME=$(git -C "$SRC" log -1 --format=%ct "$COMMIT")
+parents=()
+if [ -n "$PARENT_COMMIT" ]; then
+    # The public main's tip, and only it: a push of the new commit then fast-forwards main.
+    pub fetch --quiet --no-tags --depth 1 "$REMOTE" refs/heads/main >"$WORK/fetch.log" 2>&1 ||
+        { cat "$WORK/fetch.log"; die "could not fetch main from $REMOTE (above)"; }
+    tip=$(pub rev-parse --verify 'FETCH_HEAD^{commit}')
+    [ "$tip" = "$PARENT_COMMIT" ] || die "main at $REMOTE is $tip, not --parent $PARENT_COMMIT: give its tip"
+    parents=(-p "$PARENT_COMMIT")
+fi
 PUBLISHED_COMMIT=$(GIT_AUTHOR_NAME=$AUTHOR_NAME GIT_AUTHOR_EMAIL=$AUTHOR_EMAIL GIT_AUTHOR_DATE="@$TIME +0000" \
     GIT_COMMITTER_NAME=$AUTHOR_NAME GIT_COMMITTER_EMAIL=$AUTHOR_EMAIL GIT_COMMITTER_DATE="@$TIME +0000" \
-    pub commit-tree --no-gpg-sign -m "$MESSAGE" "$PUBLISHED_TREE")
+    pub commit-tree --no-gpg-sign ${parents[@]+"${parents[@]}"} -m "$MESSAGE" "$PUBLISHED_TREE")
 pub update-ref refs/heads/main "$PUBLISHED_COMMIT"
 [ -z "$(pub status --porcelain)" ] || die "the new repository has changes not in its commit"
 
@@ -217,6 +249,7 @@ while IFS= read -r path; do
     [ "$want" = "$(pub rev-parse "$PUBLISHED_TREE:$path")" ] || die "$path is not the source's with labels put in"
 done <"$WORK/scrubbed"
 [ "$(pub cat-file commit main | sed '1,/^$/d')" = "$MESSAGE" ] || die "the commit message is not exactly \"$MESSAGE\""
+[ "$(pub show -s --format=%P main)" = "$PARENT_COMMIT" ] || die "the commit's parents are not ${PARENT_COMMIT:-none}"
 
 if [ "$check" = 1 ]; then
     echo "export: $COMMIT can be published"
@@ -229,6 +262,7 @@ fi
     echo "source_tree $SOURCE_TREE"
     echo "published_commit $PUBLISHED_COMMIT"
     echo "published_tree $PUBLISHED_TREE"
+    echo "parent_commit ${PARENT_COMMIT:-none}"
     echo "author $AUTHOR_NAME <$AUTHOR_EMAIL>"
     echo "release_url $RELEASE_URL"
     echo "date @$TIME +0000"
@@ -244,8 +278,12 @@ mv "$WORK/out" "$STAGE/out"
 python3 -I -c 'import os, sys; os.rename(sys.argv[1], sys.argv[2])' "$STAGE/out" "$OUT" 2>/dev/null ||
     die "$OUT appeared while the export ran"
 
-echo "export: $OUT/ortam holds one commit, $PUBLISHED_COMMIT (tree $PUBLISHED_TREE), of $COMMIT"
+if [ -n "$PARENT_COMMIT" ]; then
+    echo "export: $OUT/ortam holds $PUBLISHED_COMMIT (tree $PUBLISHED_TREE), of $COMMIT, a child of main at $REMOTE, $PARENT_COMMIT"
+else
+    echo "export: $OUT/ortam holds one commit, $PUBLISHED_COMMIT (tree $PUBLISHED_TREE), of $COMMIT"
+fi
 if [ "$AUTHOR_EMAIL" = "$PLACEHOLDER_EMAIL" ]; then
-    echo "export: author \"$AUTHOR_NAME <$AUTHOR_EMAIL>\", a placeholder; --author-email changes it"
+    echo "export: author \"$AUTHOR_NAME <$AUTHOR_EMAIL>\", a placeholder; --author changes it"
 fi
 echo "export: record in $OUT/export-record.txt (private)"

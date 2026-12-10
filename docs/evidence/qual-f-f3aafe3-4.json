@@ -1,0 +1,51 @@
+{
+ "experiment": "qual-f",
+ "git_commit": "f3aafe3f39a8a8b354d9e33539866e40f7e37f6e",
+ "harness_commit": "0bb8025d1b2fd39851d4dde8b75f0b77727f0291",
+ "attempt": 4,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "place",
+  "reboot",
+  "back"
+ ],
+ "facts": {
+  "program_sha256": {
+   "p-fresh-2-ortam-control": "f5e78f670f8d59a96107652559b87988161eaf8f38b4b9ffadfa1b77f096ee4b",
+   "p-fresh-2-ortam-node": "5fd399f9661f02d9fde906ee842fda51af73cc9e2e16e11b96f4d32e7ad1189a",
+   "p-fresh-2-ortam-ssh": "1e9529eebdbbd53129c2eff9ec3c248a324ea4fcd6fc93b1978a203fc9841ec8",
+   "p-fresh-2-ortam-guest": "3d37a0adfff7ced7a7f7a1b2afdf7e9b393aeecfa4a8063173f5e5c34ae408c2",
+   "p-fresh-2-ortam-resume": "44181373098e78cdf3afbf3cc09a7f5f8dbd4d9cd53740dadbf076f59a7e073b",
+   "p-fresh-2-ortam": "55a17fcf7b542414b1312264a4a27bb6e5a99513f4b12738e1f9407a0a09a3eb"
+  },
+  "f_heartbeat_age_when_unreachable": 61,
+  "f_seconds_to_unreachable": 62.0,
+  "f_max_heartbeat_gap_secs": 76.4,
+  "f_seconds_to_online": 80.9,
+  "f_health_200_throughout": true,
+  "f_state_after_reboot": "Lost",
+  "f_recovery_state_after_reboot": "local_disk_intact",
+  "f_save_retry_error_seen": false,
+  "f_stopped_after_save": true,
+  "f_stop_reason": "vm_lost",
+  "f_save_status_when_stopped": "current",
+  "f_start_status": 200,
+  "f_started_from_own_disk": true,
+  "f_same_bytes": true,
+  "f_snapshot_status": 201,
+  "resume_active": {
+   "fresh-2": true
+  },
+  "f_doctor_ok": {
+   "fresh-2": true
+  },
+  "f_doctor_failed": {
+   "fresh-2": []
+  },
+  "f_status_problems": []
+ },
+ "rejected": [],
+ "unexpected": []
+}

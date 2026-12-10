@@ -6,3 +6,9 @@
 # compiled: `cargo tree --locked --target all -e all -i <crate>` prints nothing.
 RUSTSEC-2023-0071  rsa: reached only through sqlx-mysql, which is not built
 RUSTSEC-2026-0459  libsqlite3-sys: reached only through sqlx-sqlite, which is not built
+#
+# p521 0.14.0 (through russh and ssh-key): the advisory is a key leak in P-521 signing through
+# the digest/prehash APIs. Ortam holds no P-521 private key: ortam-ssh's host key is Ed25519
+# (crates/ssh/src/lib.rs), the cluster's keys are P-256 (crates/pki), and russh uses P-521 only
+# for ECDH key exchange and to verify a client's signature. Update p521 to 0.14.1 in the next release.
+RUSTSEC-2026-0662  p521: Ortam never signs with a P-521 key

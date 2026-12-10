@@ -490,10 +490,11 @@ async fn create_exec(st: ControlState, sandbox_id: Uuid, new: CreateId, req: Cre
 }
 
 /// Internal callback from `ortam-node` when a detached Execution finishes. Only the node the
-/// Execution was launched on can complete it.
+/// Execution was launched on can complete it, and only while it is not fenced, revoked or on
+/// its way back after one (`require_node` refuses such a node too, without a lock).
 pub async fn api_complete_exec(
     State(st): State<ControlState>,
-    CallingNode { node_id, .. }: CallingNode,
+    node: CallingNode,
     AxumPath(exec_id): AxumPath<Uuid>,
     JsonBody(req): JsonBody<NodeExecStatusResp>,
 ) -> Result<Json<serde_json::Value>, ApiErr> {
@@ -523,6 +524,26 @@ pub async fn api_complete_exec(
         "stderr_truncated": req.stderr_truncated,
         "recorded_at": Utc::now(),
     });
+    // The node's word counts only while it is trusted. Its row is locked for this, so a
+    // fence-confirm, a revocation or a rejoin that quarantines waits for this commit, or this
+    // sees it (Tier 2 before the Tier 6 `executions` row).
+    let mut tx = st.db.begin().await.map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    let trusted: bool = sqlx::query_scalar(
+        "SELECT tls_key_sha256 = $2 AND revoked_at IS NULL AND status <> 'fenced' AND NOT rejoin_quarantine_pending
+         FROM nodes WHERE id = $1 FOR SHARE",
+    )
+    .bind(&node.node_id)
+    .bind(node.key_sha256().as_slice())
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?
+    .unwrap_or(false);
+    if !trusted {
+        // Revoked, fenced or enrolled again since `require_node` let it through: it runs.
+        st.refused_contacts.record(&node.node_id, "node_changed");
+        return Err(api_err(StatusCode::FORBIDDEN, "a valid node certificate is required"));
+    }
+    let node_id = &node.node_id;
     // Immutable outcome invariant (#10):
     // - If `outcome IS NULL`: record primary outcome & clear `is_live = false` (unless `unknown`).
     // - If `outcome IS NOT NULL` (e.g. `unknown` or `interrupted`): preserve immutable `outcome`,
@@ -554,11 +575,12 @@ pub async fn api_complete_exec(
     .bind(req.stderr_truncated)
     .bind(learned)
     .bind(clear_live)
-    .bind(&node_id)
-    .execute(&st.db)
+    .bind(node_id)
+    .execute(&mut *tx)
     .await
     .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?
     .rows_affected();
+    tx.commit().await.map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
     if completed == 0 {
         let exists: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM executions WHERE id = $1)")
             .bind(exec_id)

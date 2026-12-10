@@ -378,6 +378,7 @@ async fn output_that_no_longer_exists_is_answered_as_gone_with_the_reason() {
     assert_eq!((status, decoded(&answer, "stdout_b64").as_str(), &answer["finished"]), (200, "kept\n", &serde_json::json!(true)));
 
     // The server is confirmed gone: so is the output it held, whatever the Execution's state.
+    c.time_out(node.id).await;
     let fenced = send(c.http.post(c.url(&format!("/v1/nodes/{}/fence-confirm", node.id)))).await;
     assert_eq!(fenced.0, 200, "{}", fenced.1);
     let (status, answer) = read().await;

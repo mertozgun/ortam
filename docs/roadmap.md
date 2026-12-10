@@ -10,6 +10,8 @@ Planned for the next release:
 - **A clean stop of the VMs when the host shuts down,** with a guest shutdown and a final report to Control. Today `ortam-node` does not handle the shutdown, and the VMs run in units of their own, so a planned reboot leaves the Sandboxes as a power cut would ([After a reboot](operations/install.md#after-a-reboot)).
 - **Tests that leave the host as it was.** Tests that start the real `ortam-guest` with `--unix-socket` (two in `crates/node/src/exec.rs`, and those in `crates/ssh/tests/openssh_e2e.rs` and `crates/control/tests/cli/ssh.rs`) make it create its cgroups under `/sys/fs/cgroup` and change `cgroup.subtree_control` there when they run as root: the host's.
 - **14F's stop-during-autosave check:** make the upload long enough that the Stop always meets it. At `9314d4a` the Stop once found no upload to cancel, and the check failed.
+- **SSH kernel buffers bounded per connection without a speed cap,** for example by clamping a connection's TCP window only while `ortam-ssh` is not reading it ([capacity](operations/capacity.md#the-ssh-service)).
+- **A per-source or per-connection cap on borrowed input window,** so one client can't hold the SSH service's input pool ([capacity](operations/capacity.md#the-ssh-service)).
 - **`cluster_endpoints_not_known` in the API reference:** its description also covers the wait for the first lookup of the listed endpoints, as the [contract](contract.md) says (`crates/control/src/sandboxes.rs`, `executions.rs`).
 
 These make a self-hosted install more useful. The first two come first; the rest follow what users ask for. To ask for one, open an issue.

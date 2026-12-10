@@ -21,10 +21,11 @@ UNIT_DIR=$ROOT/units RUNTIME_UNIT_DIR=$ROOT/run-units BIN=$ROOT/bin SBIN=$ROOT/s
 CONTROL_SECRETS=$ROOT/etc/ortam/control API_CA=$ROOT/etc/ortam/api-ca.crt API_CERT=$ROOT/etc/ortam/api.crt
 API_KEY=$ROOT/etc/ortam/control/api.key KEY_COPY_MARK=$ROOT/etc/ortam/key-copy.confirmed IDENTITY_DIR=$ROOT/var/lib/ortam/identity
 PGBACKREST_CONF=$ROOT/etc/pgbackrest.conf PG_ORTAM_CONF=$ROOT/etc/postgresql/ortam.conf PG_DATA=$ROOT/pgdata JOIN_TOKEN=$ROOT/var/lib/ortam/join.token
+UDEV_RULES_DIR=$ROOT/etc/udev/rules.d
 SSH_HOST_KEY=$ROOT/var/lib/ortam-ssh/ssh_host_ed25519 IMAGE_OUT=$ROOT/images/out PINNED=$ROOT/images/pinned
 preflight() { :; }
 lock() { :; }
-host_checks() { echo host_checks >>"$ROOT/calls"; [ "${HOST_FAILS:-0}" = 0 ] || FAILED=1; }
+host_checks() { echo host_checks >>"$ROOT/calls"; echo "${OLD_UDEV_RULE_WARNS:-0}" >"$ROOT/old-udev-rule-warns"; [ "${HOST_FAILS:-0}" = 0 ] || FAILED=1; }
 wait_for_api() { echo api >>"$ROOT/calls"; [ "${API_FAILS:-0}" = 0 ] || die "the API does not answer"; }
 # An upgrade that stops (a kill, a full disk) right before it replaces the file named.
 if [ -n "${STOP_BEFORE:-}" ]; then
@@ -171,9 +172,11 @@ class Harness(unittest.TestCase):
         for program in PROGRAMS:
             self.write(f"release/bin/{program}", self.program(program, "new"), 0o755)
         self.write("release/VERSION", "new\n")
-        for d in ("units", "bin", "sbin", "proc", "running", "enabled", "reload-due"):
+        for d in ("units", "bin", "sbin", "proc", "running", "enabled", "reload-due", "etc/udev/rules.d"):
             os.makedirs(os.path.join(self.root, d))
         self.write("stubs/systemctl", SYSTEMCTL, 0o755)
+        # Its calls kept apart from systemctl's: only an upgrade of a node makes them.
+        self.write("stubs/udevadm", '#!/bin/sh\necho "udevadm $*" >>"$ROOT/udevadm"\n', 0o755)
         self.write("stubs/stat", STAT, 0o755)
         self.write("stubs/chown", '#!/bin/sh\necho "$*" >>"$ROOT/chowns"\n', 0o755)
         self.write("stubs/runuser", RUNUSER, 0o755)
@@ -339,6 +342,36 @@ class Upgrade(Harness):
         self.assertEqual(self.calls(), ["host_checks"] + self.ORDER[7:])
         self.assert_release_new("node")
 
+    def test_the_udev_rule_is_put_in_place_and_applied_on_every_run(self):
+        # Release 0.1.0 wrote 12-ortam-<group>.rules, which never matched.
+        self.installed(control=False, node=True)
+        self.write("etc/udev/rules.d/12-ortam-ortam_vg.rules", "SUBSYSTEM==\"block\"\n")
+        ran = self.setup("upgrade_main")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertEqual(self.read("etc/udev/rules.d/59-ortam-ortam_vg.rules"), self.setup("udev_rule", "ortam_vg").stdout)
+        self.assertEqual(os.stat(os.path.join(self.root, "etc/udev/rules.d/59-ortam-ortam_vg.rules")).st_mode & 0o777, 0o644)
+        self.assertFalse(self.exists("etc/udev/rules.d/12-ortam-ortam_vg.rules"))
+        applied = [
+            "udevadm control --reload",
+            "udevadm trigger --action=change --subsystem-match=block --property-match=DM_VG_NAME=ortam_vg*",
+        ]
+        self.assertEqual(self.read("udevadm").splitlines(), applied)
+        # Its host checks take release 0.1.0's rule file as a warning: it writes the new rule.
+        self.assertEqual(self.read("old-udev-rule-warns"), "1\n")
+        # A run after one that stopped once the file was in place still has udev look again.
+        self.remove("udevadm")
+        self.write("etc/udev/rules.d/12-ortam-ortam_vg.rules", "SUBSYSTEM==\"block\"\n")
+        self.assertEqual(self.setup("upgrade_main").returncode, 0)
+        self.assertEqual(self.read("udevadm").splitlines(), applied)
+        self.assertFalse(self.exists("etc/udev/rules.d/12-ortam-ortam_vg.rules"))
+        # A machine without a node has no rule.
+        self.remove("udevadm")
+        self.remove("etc/udev/rules.d/59-ortam-ortam_vg.rules")
+        self.installed(control=True, node=False)
+        self.assertEqual(self.setup("upgrade_main").returncode, 0)
+        self.assertEqual(os.listdir(os.path.join(self.root, "etc/udev/rules.d")), [])
+        self.assertFalse(self.exists("udevadm"))
+
     def test_an_interrupted_upgrade_is_finished_from_the_release_it_was_upgrading_to(self):
         self.installed(control=True, node=True)
         before = self.read("etc/ortam/installed")
@@ -485,6 +518,9 @@ class Upgrade(Harness):
         self.assertIn("this server does not meet what this release needs", ran.stderr)
         self.assertEqual(self.calls(), ["host_checks"])
         self.assertEqual(self.read("bin/ortam-control"), self.program("ortam-control", "old"))
+        # Nor is the udev rule put in place.
+        self.assertEqual(os.listdir(os.path.join(self.root, "etc/udev/rules.d")), [])
+        self.assertFalse(self.exists("udevadm"))
 
 
 class MachineRelease(Harness):
@@ -879,16 +915,17 @@ class StaleTemporaries(Harness):
         self.write("units/ortam-node.service.ortam-setup.x1Y2z3", "half a unit")
         self.write("etc/ortam/api-certificate.ortam-setup.QwErTy/api.key", "a key")
         self.write("images/out/ubuntu.img.zst.ortam-setup.Zz9Yy8", "half an archive")
+        self.write("etc/udev/rules.d/59-ortam-data.rules.ortam-setup.Ab12Cd", "half a rule")
         # Not setup's: a name setup writes no file under, a longer suffix, mktemp's plain pattern.
         kept = ["bin/ortam-resume", "bin/notes.ortam-setup.toolong7", "bin/ortam-node.XyZ123", "units/other.service",
-                "etc/backup.ortam-setup.Ab12Cd/keep", "bin/mine.ortam-setup.Ab12Cd"]
+                "etc/backup.ortam-setup.Ab12Cd/keep", "bin/mine.ortam-setup.Ab12Cd", "etc/udev/rules.d/60-other.rules.ortam-setup.Ab12Cd"]
         for path in kept:
             self.write(path, "somebody's")
         ran = self.setup("remove_stale_temps")
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
-        self.assertEqual(ran.stdout.count("left by a run that was stopped"), 4, ran.stdout)
+        self.assertEqual(ran.stdout.count("left by a run that was stopped"), 5, ran.stdout)
         for gone in ("bin/ortam-resume.ortam-setup.Ab12Cd", "units/ortam-node.service.ortam-setup.x1Y2z3", "etc/ortam/api-certificate.ortam-setup.QwErTy",
-                     "images/out/ubuntu.img.zst.ortam-setup.Zz9Yy8"):
+                     "images/out/ubuntu.img.zst.ortam-setup.Zz9Yy8", "etc/udev/rules.d/59-ortam-data.rules.ortam-setup.Ab12Cd"):
             self.assertFalse(os.path.exists(os.path.join(self.root, gone)), gone)
         for path in kept:
             self.assertEqual(self.read(path), "somebody's", path)

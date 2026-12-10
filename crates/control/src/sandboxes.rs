@@ -1336,9 +1336,10 @@ async fn start_sandbox_once(
     .await
     .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
     if barrier_active {
-        let waiting: Vec<String> = sqlx::query_scalar(
-            "SELECT id FROM nodes WHERE status <> 'fenced' AND barrier_cleared_epoch < $1 ORDER BY id ASC",
-        )
+        let waiting: Vec<String> = sqlx::query_scalar(&format!(
+            "SELECT id FROM nodes WHERE {} ORDER BY id ASC",
+            crate::restore::HOLDS_BARRIER
+        ))
         .bind(cluster_epoch)
         .fetch_all(&mut *tx)
         .await
@@ -1346,7 +1347,7 @@ async fn start_sandbox_once(
         return Err(api_err_host(
             StatusCode::CONFLICT,
             "post_restore_barrier_active: refusing Start until every server has reported in after the database restore",
-            format!("epoch={cluster_epoch}; non-fenced nodes {waiting:?} must report in or be fence-confirmed"),
+            format!("epoch={cluster_epoch}; nodes {waiting:?} must report in or be fence-confirmed"),
         ));
     }
 

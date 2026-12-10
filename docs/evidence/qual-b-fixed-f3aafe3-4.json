@@ -1,0 +1,71 @@
+{
+ "experiment": "qual-b-fixed",
+ "git_commit": "f3aafe3f39a8a8b354d9e33539866e40f7e37f6e",
+ "harness_commit": "a1cb708976ab3426f87523295feb8785209192eb",
+ "attempt": 4,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "revoke",
+  "rejoin",
+  "move",
+  "check"
+ ],
+ "facts": {
+  "rerun_after_harness_void": "b539088015ec2cf72076a34eca47fe2e714e04b1",
+  "fixed_commit": "f3aafe3f39a8a8b354d9e33539866e40f7e37f6e",
+  "program_sha256": {
+   "p-fresh-1-ortam-control": "f5e78f670f8d59a96107652559b87988161eaf8f38b4b9ffadfa1b77f096ee4b",
+   "p-fresh-1-ortam-node": "5fd399f9661f02d9fde906ee842fda51af73cc9e2e16e11b96f4d32e7ad1189a",
+   "p-fresh-1-ortam-ssh": "1e9529eebdbbd53129c2eff9ec3c248a324ea4fcd6fc93b1978a203fc9841ec8",
+   "p-fresh-1-ortam-guest": "3d37a0adfff7ced7a7f7a1b2afdf7e9b393aeecfa4a8063173f5e5c34ae408c2",
+   "p-fresh-1-ortam-resume": "44181373098e78cdf3afbf3cc09a7f5f8dbd4d9cd53740dadbf076f59a7e073b",
+   "p-fresh-1-ortam": "55a17fcf7b542414b1312264a4a27bb6e5a99513f4b12738e1f9407a0a09a3eb",
+   "p-fresh-2-ortam-control": "f5e78f670f8d59a96107652559b87988161eaf8f38b4b9ffadfa1b77f096ee4b",
+   "p-fresh-2-ortam-node": "5fd399f9661f02d9fde906ee842fda51af73cc9e2e16e11b96f4d32e7ad1189a",
+   "p-fresh-2-ortam-ssh": "1e9529eebdbbd53129c2eff9ec3c248a324ea4fcd6fc93b1978a203fc9841ec8",
+   "p-fresh-2-ortam-guest": "3d37a0adfff7ced7a7f7a1b2afdf7e9b393aeecfa4a8063173f5e5c34ae408c2",
+   "p-fresh-2-ortam-resume": "44181373098e78cdf3afbf3cc09a7f5f8dbd4d9cd53740dadbf076f59a7e073b",
+   "p-fresh-2-ortam": "55a17fcf7b542414b1312264a4a27bb6e5a99513f4b12738e1f9407a0a09a3eb"
+  },
+  "b_revoked_unreachable": true,
+  "b_online_after_rejoin": true,
+  "b_seconds_to_online": 6.9,
+  "b_saved_at_stop": {
+   "b-f1": "current",
+   "b-f2": "current"
+  },
+  "b_move_start_status": {
+   "b-f1": 200,
+   "b-f2": 200
+  },
+  "b_moved_to_other": {
+   "b-f1": true,
+   "b-f2": true
+  },
+  "b_moved_from_storage": {
+   "b-f1": true,
+   "b-f2": true
+  },
+  "b_cold_start_seconds": {
+   "b-f1": 5.0,
+   "b-f2": 5.5
+  },
+  "b_moved_same_bytes": {
+   "b-f1": true,
+   "b-f2": true
+  },
+  "b_doctor_ok": {
+   "fresh-1": true,
+   "fresh-2": true
+  },
+  "b_doctor_failed": {
+   "fresh-1": [],
+   "fresh-2": []
+  },
+  "b_status_problems": []
+ },
+ "rejected": [],
+ "unexpected": []
+}

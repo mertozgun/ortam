@@ -1,0 +1,53 @@
+{
+  "experiment": "the egress interface's forwarding switch after net.ipv4.ip_forward goes from 1 to 0",
+  "host_label": "bm-c",
+  "host_kernel": "6.8.0-149-generic",
+  "guest_kernel": "linux-6.8.0-151-generic-5b908c7e9c63",
+  "base_image": "ubuntu-24.04-e6bc099fef6b",
+  "stack": "spike/lab_stack.py (one Control, one node at --tap-base-idx 170, 18 slots on a 12-thread host) and spike/lab_responder.py (203.0.113.80 answers from a namespace behind the egress interface); the probe script itself is not in the repository, its steps are under method",
+  "observation_point": "a counting nftables table in the responder's namespace sees every packet for 203.0.113.80 as it leaves the egress interface: 'private source' counts packets with a 10.200.0.0/16 source (not NATed)",
+  "commit": "273a520",
+  "date": "2026-12-10",
+  "method": "with a node running, ip_forward is set to 1 and then 0 (which turns forwarding off on every interface), three times; the egress interface's switch is read every 0.1 s for 13 s. Then once more with the node stopped 0.5 s after the change. Times in seconds",
+  "results": {
+    "before": "1",
+    "node_running_after_flip": [
+      [
+        [
+          0.0,
+          "0"
+        ],
+        [
+          8.45,
+          "1"
+        ]
+      ],
+      [
+        [
+          0.0,
+          "0"
+        ],
+        [
+          5.43,
+          "1"
+        ]
+      ],
+      [
+        [
+          0.0,
+          "0"
+        ],
+        [
+          2.41,
+          "1"
+        ]
+      ]
+    ],
+    "node_stopped_0_5_s_after_flip": [
+      [
+        0.0,
+        "0"
+      ]
+    ]
+  }
+}

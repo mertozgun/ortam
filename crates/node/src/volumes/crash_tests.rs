@@ -59,7 +59,7 @@ impl World {
     fn start_with(&self, running: &BTreeMap<Uuid, (i64, i64)>) -> Result<Volumes> {
         let process = File::create(self.dir.path().join("lock"))?;
         let volumes = Volumes::open(Arc::new(self.group.clone()), self.dir.path(), process, 2, Arc::default())?;
-        volumes.reconcile(&self.records(), running, &|_| (0, 0))?;
+        volumes.reconcile(&self.records(), running)?;
         volumes.take_new_extents()?;
         Ok(volumes)
     }
@@ -363,6 +363,28 @@ fn the_second_lane_is_on_another_drive() {
     let volumes = world.start().unwrap();
     let lanes = |v: &Volumes| v.list().unwrap().into_iter().filter(|v| matches!(v.kind, Kind::Lane(_))).count();
     assert_eq!(lanes(&volumes), 2);
+}
+
+/// A disk the node finds without its record, and a quarantined disk whose record is lost, are of
+/// a run nobody can name: the Sandbox's journal may be of a later one. Their records say
+/// `(0, 0)`, which Control takes as possibly older than any restore point.
+#[test]
+fn a_disk_quarantined_without_its_record_is_of_an_unknown_run() {
+    let world = World::new();
+    let volumes = with_disk(&world);
+    let disk = volumes.find(&Kind::Disk(A)).unwrap().unwrap();
+    drop(volumes);
+    world.records().remove_disk(A).unwrap();
+    let volumes = world.start().unwrap();
+    let id = start::quarantine_id(volumes.binding(), &disk.lvm_uuid);
+    let quarantined = world.records().quarantined(id).unwrap().unwrap();
+    assert_eq!((quarantined.sandbox_id, quarantined.source_epoch, quarantined.source_generation), (A, 0, 0));
+    world.records().remove_quarantined(id).unwrap();
+    drop(volumes);
+
+    drop(world.start().unwrap());
+    let rebuilt = world.records().quarantined(id).unwrap().unwrap();
+    assert_eq!((rebuilt.sandbox_id, rebuilt.source_epoch, rebuilt.source_generation), (A, 0, 0));
 }
 
 /// What a node finds that holds a disk nothing in the state directory speaks for.

@@ -22,6 +22,18 @@ ExecStart=/usr/local/bin/ortam-ssh \
     $ORTAM_SSH_ARGS
 Restart=always
 RestartSec=2
+# Open files: per connection, of at most 256, its TCP socket twice (a copy is kept to cut it
+# off), its connection to the guest and, while it logs in or a check runs, one to ortam-node:
+# about 1,050 with the listener and the admin socket, more than systemd's default of 1,024.
+LimitNOFILE=4096
+# Memory: the cap keeps ortam-ssh off the Sandboxes' memory. What clients and guests can make
+# it hold is bounded at about 3.5 MiB per connection (0.9 GiB for 256) plus two 64 MiB pools,
+# about 1.1 GiB with merged output if all 256 are driven to their bounds. A client that has not
+# logged in may send 256 KiB. A logged-in client that floods, or withholds its reads and TCP
+# acknowledgements, can add kernel buffers outside the SSH windows (about 10 MiB per
+# connection). At the cap the service is ended and started again.
+# The counts and the measurements: docs/operations/capacity.md#the-ssh-service.
+MemoryMax=1G
 
 User=ortam-ssh
 Group=ortam-ssh

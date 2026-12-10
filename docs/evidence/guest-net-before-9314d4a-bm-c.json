@@ -1,0 +1,206 @@
+{
+  "experiment": "guest packets of no connection, ICMP errors and fragments, before the fix",
+  "host_label": "bm-c",
+  "host_kernel": "6.8.0-149-generic",
+  "guest_kernel": "linux-6.8.0-151-generic-5b908c7e9c63",
+  "base_image": "ubuntu-24.04-e6bc099fef6b",
+  "stack": "spike/lab_stack.py (one Control, one node at --tap-base-idx 170, 18 slots on a 12-thread host) and spike/lab_responder.py (203.0.113.80 answers from a namespace behind the egress interface); the probe script itself is not in the repository, its steps are under method",
+  "observation_point": "a counting nftables table in the responder's namespace sees every packet for 203.0.113.80 as it leaves the egress interface: 'private source' counts packets with a 10.200.0.0/16 source (not NATed)",
+  "commit": "9314d4a (the v0.1.1 code; v0.1.1 at 5290b76 differs from it in docs and one Cargo.toml line of crates/capture)",
+  "date": "2026-12-10",
+  "method": [
+    "normal workloads in guest A with tcpdump on its tap for IP fragments it sends",
+    "guest A sends, through AF_PACKET (below its own firewall), a TCP RST, FIN, NULL and ACK of no connection and an ICMP port unreachable of no connection to 203.0.113.80",
+    "guest B sends one UDP datagram from port 40100 to 203.0.113.80:4444 and the host one from port 40200; guest A sends an ICMP port unreachable about each",
+    "guest A sends 200 and then 6000 first fragments (offset 0, more fragments), each of its own datagram; the host's reassembly pool (/proc/net/sockstat FRAG) and a 3000-byte ping from the host and from guest B are read",
+    "path MTU: a router behind the responder with a 1400-byte link; the guest sends 1472-byte datagrams with don't-fragment set and reads IP_MTU"
+  ],
+  "results": {
+    "label": "baseline-v0.1.1",
+    "kernel": "6.8.0-149-generic",
+    "sysctl": "net.ipv4.ipfrag_high_thresh = 4194304\nnet.ipv4.ipfrag_time = 30\nnet.netfilter.nf_conntrack_tcp_loose = 1\n",
+    "guests": {
+      "a": [
+        "eth0",
+        "10.200.2.170",
+        "10.200.2.169",
+        "d2:b3:d6:11:a7:53",
+        "otap170"
+      ],
+      "b": [
+        "eth0",
+        "10.200.2.174",
+        "10.200.2.173",
+        "86:1e:13:ed:2d:c8"
+      ]
+    },
+    "guest_mtu": "1500",
+    "normal_workload_fragments": {
+      "curl_https": {
+        "fragments_sent": 0,
+        "out": "rc=0"
+      },
+      "apt_update": {
+        "fragments_sent": 0,
+        "out": "rc=0"
+      },
+      "git_ls_remote": {
+        "fragments_sent": 0,
+        "out": "rc=0"
+      },
+      "dig_udp": {
+        "fragments_sent": 0,
+        "out": "\n;; Query time: 21 msec\n;; SERVER: 1.1.1.1#53(1.1.1.1) (UDP)\n;; MSG SIZE  rcvd: 72\n\nrc=0"
+      },
+      "dig_udp_large_answer": {
+        "fragments_sent": 0,
+        "out": ";; MSG SIZE  rcvd: 1171\nrc=0"
+      },
+      "ping_1500": {
+        "fragments_sent": 0,
+        "out": "3 packets transmitted, 3 received, 0% packet loss, time 2003ms\nrtt min/avg/max/mdev = 20.880/21.148/21.292/0.189 ms\nrc=0"
+      },
+      "udp_1472_to_sink": {
+        "fragments_sent": 0,
+        "out": "rc=0"
+      },
+      "udp_3000_to_sink": {
+        "fragments_sent": 3,
+        "out": "rc=0"
+      },
+      "ping_3000_to_sink": {
+        "fragments_sent": 6,
+        "out": "2 packets transmitted, 2 received, 0% packet loss, time 1061ms\nrtt min/avg/max/mdev = 0.200/0.439/0.678/0.239 ms\nrc=0"
+      }
+    },
+    "s2": {
+      "rst": "sent rst",
+      "fin": "sent fin",
+      "null": "sent null",
+      "ack": "sent ack",
+      "icmp_orphan": "sent icmp_orphan",
+      "conntrack_b": "udp      17 29 src=10.200.2.174 dst=203.0.113.80 sport=40100 dport=4444 [UNREPLIED] src=203.0.113.80 dst=<host public address> sport=4444 dport=40100 mark=0 use=1",
+      "icmp_about_b": "sent icmp_about",
+      "icmp_about_host": "sent icmp_about",
+      "ns_counters_delta": {
+        "private source": 5,
+        "icmp unreach from host": 1,
+        "rst from host": 0,
+        "ack from host": 1,
+        "fin from host": 0,
+        "null from host": 0
+      },
+      "node_drop_delta": {},
+      "ns_capture": [
+        "03:57:47.664402 IP (tos 0x0, ttl 63, id 4660, offset 0, flags [none], proto TCP (6), length 40)",
+        "    10.200.2.170.40001 > 203.0.113.80.80: Flags [R], cksum 0xc5a4 (correct), seq 1000, win 65535, length 0",
+        "03:57:48.277853 IP (tos 0x0, ttl 63, id 4660, offset 0, flags [none], proto TCP (6), length 40)",
+        "    10.200.2.170.40001 > 203.0.113.80.80: Flags [F], cksum 0xc5a7 (correct), seq 1000, win 65535, length 0",
+        "03:57:48.983941 IP (tos 0x0, ttl 63, id 4660, offset 0, flags [none], proto TCP (6), length 40)",
+        "    10.200.2.170.40001 > 203.0.113.80.80: Flags [none], cksum 0xc5a8 (correct), win 65535, length 0",
+        "03:57:49.639829 IP (tos 0x0, ttl 63, id 4660, offset 0, flags [none], proto TCP (6), length 40)",
+        "    <host public address>.40001 > 203.0.113.80.80: Flags [.], cksum 0x4760 (correct), ack 0, win 65535, length 0",
+        "03:57:49.639841 IP (tos 0x0, ttl 64, id 0, offset 0, flags [DF], proto TCP (6), length 40)",
+        "    203.0.113.80.80 > <host public address>.40001: Flags [R], cksum 0x4b54 (correct), seq 0, win 0, length 0",
+        "03:57:50.273249 IP (tos 0x0, ttl 63, id 4660, offset 0, flags [none], proto ICMP (1), length 56)",
+        "    10.200.2.170 > 203.0.113.80: ICMP 10.200.2.170 udp port 40003 unreachable, length 36",
+        "\tIP (tos 0x0, ttl 64, id 4660, offset 0, flags [none], proto UDP (17), length 28)",
+        "    203.0.113.80.4444 > 10.200.2.170.40003: UDP, length 0",
+        "03:57:51.011025 IP (tos 0x0, ttl 63, id 17520, offset 0, flags [DF], proto UDP (17), length 29)",
+        "    <host public address>.40100 > 203.0.113.80.4444: UDP, length 1",
+        "03:57:51.136483 IP (tos 0x0, ttl 63, id 4660, offset 0, flags [none], proto ICMP (1), length 56)",
+        "    <host public address> > 203.0.113.80: ICMP <host public address> udp port 40100 unreachable, length 36",
+        "\tIP (tos 0x0, ttl 64, id 4660, offset 0, flags [none], proto UDP (17), length 28)",
+        "    203.0.113.80.4444 > <host public address>.40100: UDP, length 0",
+        "03:57:51.232528 IP (tos 0x0, ttl 64, id 24821, offset 0, flags [DF], proto UDP (17), length 29)",
+        "    <host public address>.40200 > 203.0.113.80.4444: UDP, length 1",
+        "03:57:51.274485 IP (tos 0x0, ttl 63, id 4660, offset 0, flags [none], proto ICMP (1), length 56)",
+        "    10.200.2.170 > 203.0.113.80: ICMP <host public address> udp port 40200 unreachable, length 36",
+        "\tIP (tos 0x0, ttl 64, id 4660, offset 0, flags [none], proto UDP (17), length 28)",
+        "    203.0.113.80.4444 > <host public address>.40200: UDP, length 0"
+      ],
+      "egress_src10_capture": []
+    },
+    "s5": {
+      "high_thresh": 4194304,
+      "before": {
+        "sockstat": {
+          "inuse": 0,
+          "memory": 0
+        },
+        "snmp": {
+          "ReasmReqds": 15,
+          "ReasmOKs": 5,
+          "ReasmFails": 0,
+          "ReasmTimeout": 0,
+          "FragOKs": 5,
+          "FragFails": 0,
+          "FragCreates": 15
+        },
+        "host_ping_3000": "3 packets transmitted, 3 received, 0% packet loss, time 2070ms",
+        "guest_b_ping_3000": "3 packets transmitted, 3 received, 0% packet loss, time 2045ms"
+      },
+      "send": "sent frags",
+      "after_200": {
+        "sockstat": {
+          "inuse": 200,
+          "memory": 385600
+        },
+        "snmp": {
+          "ReasmReqds": 242,
+          "ReasmOKs": 14,
+          "ReasmFails": 0,
+          "ReasmTimeout": 0,
+          "FragOKs": 14,
+          "FragFails": 0,
+          "FragCreates": 42
+        }
+      },
+      "send2": "sent frags",
+      "after_6200": {
+        "sockstat": {
+          "inuse": 2176,
+          "memory": 4195328
+        },
+        "snmp": {
+          "ReasmReqds": 6242,
+          "ReasmOKs": 14,
+          "ReasmFails": 4024,
+          "ReasmTimeout": 0,
+          "FragOKs": 14,
+          "FragFails": 0,
+          "FragCreates": 42
+        },
+        "secs": 0.2
+      },
+      "during": {
+        "host_ping_3000": "3 packets transmitted, 0 received, 100% packet loss, time 2067ms",
+        "guest_b_ping_3000": "3 packets transmitted, 0 received, 100% packet loss, time 2031ms",
+        "sockstat": {
+          "inuse": 2176,
+          "memory": 4195328
+        }
+      },
+      "node_drop_delta": {
+        "this host forwards for Sandboxes only": 3
+      },
+      "after_timeout": {
+        "sockstat": {
+          "inuse": 0,
+          "memory": 0
+        },
+        "snmp": {
+          "ReasmReqds": 6260,
+          "ReasmOKs": 14,
+          "ReasmFails": 6218,
+          "ReasmTimeout": 2176,
+          "FragOKs": 17,
+          "FragFails": 0,
+          "FragCreates": 51
+        },
+        "host_ping_3000": "3 packets transmitted, 3 received, 0% packet loss, time 2067ms"
+      }
+    },
+    "pmtu_remote_router": "['sent', 'EMSGSIZE', 'EMSGSIZE'] IP_MTU 1400\n203.0.113.81 via 10.200.2.169 dev eth0 src 10.200.2.170 uid 1000 \n    cache expires 598sec mtu 1400"
+  }
+}

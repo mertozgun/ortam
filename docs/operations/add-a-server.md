@@ -9,18 +9,18 @@ A node can be on the Control machine or on another server. For another server, C
 1. On the Control machine, create a join token for the new node, and state the node's two addresses. The node id is 1 to 63 of `a-z`, `0-9` and `-`, not starting or ending with `-`.
    ```
    (umask 077; sudo -u ortam-control ortam-control node-token node-3 \
-     --rpc-addr <new server>:9101 \
+     --rpc-addr <new server's IPv4 address>:9101 \
      --ssh-addr <new server>:2222 > join.token)
    ```
-   `--rpc-addr` is where Control reaches the node's `--listen` address. `--ssh-addr` is where users reach its `ortam-ssh`: users are told this address as `ssh_host`, and the node's SSH host certificate is issued for its host part, so use the name or address users will really dial. The server that joins with the token is enrolled at these addresses; it cannot choose others. When Control's internal listener is on a network, both must be addresses other machines can reach: the command refuses loopback ones and says so.
+   `--rpc-addr` is where Control reaches the node's `--listen` address; give an IPv4 address, as for `--control` below ([install](install.md#4-add-each-server) says why). `--ssh-addr` is where users reach its `ortam-ssh`: users are told this address as `ssh_host`, and the node's SSH host certificate is issued for its host part, so use the name or address users will really dial. The server that joins with the token is enrolled at these addresses; it cannot choose others. When Control's internal listener is on a network, both must be addresses other machines can reach: the command refuses loopback ones and says so.
    The `umask` makes the file mode `0600` from the start. `ortam-control` reads its database settings from `/etc/ortam/control/`, which only the user `ortam-control` may read.
    The token works once, for one hour. It carries the fingerprint of the cluster CA. Creating a new token for the same node id cancels the earlier one.
 2. Copy `join.token` to the new server, which `deploy/host-prepare.sh` prepared.
 3. On the new server, from the release directory:
    ```
-   sudo deploy/setup.sh node --control <control host> --token-file join.token
+   sudo deploy/setup.sh node --control <Control's IPv4 address> --token-file join.token
    ```
-   Setup copies the token into a file of root's with mode `0400` and runs `ortam-node join --control-url https://<control host>:8081 --identity-dir /var/lib/ortam/identity`. The node creates its key, checks that the server it reached holds the CA the token names, and stores two files in the identity directory, both mode `0400`: `identity.pem` (key and certificate) and `ca.pem`. The key never leaves the server. Setup then creates the SSH host key `/var/lib/ortam-ssh/ssh_host_ed25519` and writes `/etc/ortam/node.env` (`--node-id`, `--listen 0.0.0.0:9101`, `--control-url`, `--vg`) and `/etc/ortam/ssh.env` (`--listen 0.0.0.0:2222`). It starts `ortam-resume@<group>` and `ortam-node`, waits until the node has written its SSH host certificate after its first heartbeat, starts `ortam-ssh`, shows how far the node has wiped its volume group, and runs `ortam-doctor`.
+   Setup copies the token into a file of root's with mode `0400` and runs `ortam-node join --control-url https://<Control's IPv4 address>:8081 --identity-dir /var/lib/ortam/identity`. The node creates its key, checks that the server it reached holds the CA the token names, and stores two files in the identity directory, both mode `0400`: `identity.pem` (key and certificate) and `ca.pem`. The key never leaves the server. Setup then creates the SSH host key `/var/lib/ortam-ssh/ssh_host_ed25519` and writes `/etc/ortam/node.env` (`--node-id`, `--listen 0.0.0.0:9101`, `--control-url`, `--vg`) and `/etc/ortam/ssh.env` (`--listen 0.0.0.0:2222`). It starts `ortam-resume@<group>` and `ortam-node`, waits until the node has written its SSH host certificate after its first heartbeat, starts `ortam-ssh`, shows how far the node has wiped its volume group, and runs `ortam-doctor`.
 4. Delete `join.token`.
 
 `ortam-node` runs as root and `ortam-ssh` as the user `ortam-ssh`; the unit files in `deploy/systemd/` start them that way. The SSH host key belongs to `ortam-ssh` (mode `0400`, in `/var/lib/ortam-ssh`). `ortam-ssh` needs no token and no certificate: it reaches Control only through the node ([architecture](../architecture.md)).
@@ -37,7 +37,7 @@ Setup enrolls a server only once. To change a node's addresses, or to bring back
 
 ```console
 $ sudo install -m 0400 join.token /var/lib/ortam/join.token
-$ sudo ortam-node join --control-url https://<control host>:8081 \
+$ sudo ortam-node join --control-url https://<Control's IPv4 address>:8081 \
     --token-file /var/lib/ortam/join.token --identity-dir /var/lib/ortam/identity
 $ sudo rm /var/lib/ortam/join.token join.token
 $ sudo systemctl restart ortam-node
@@ -59,7 +59,7 @@ A node that was off or cut off from Control for the whole renewal window has an 
 $ sudo -u ortam-control ortam-control node revoke node-3
 ```
 
-Control refuses the node from its next request, stops calling it, and marks it unreachable at once. Its Sandboxes that are `Running`, `Starting` or `Stopping` become `Lost`, exactly as when a server stops answering; handle them the same way (stop the server's VMs, then `fence-confirm`). A revoked node comes back only by enrolling again with a new token (see the next section). The same command cancels a join token that was created for a node which has not joined yet.
+Control refuses the node from its next request, stops calling it, and marks it unreachable at once. Its Sandboxes that are `Running`, `Starting` or `Stopping` become `Lost`, exactly as when a server stops answering; handle them the same way (stop the server's VMs, then `fence-confirm`). Control keeps refusing a `fence-confirm` of it while its requests still arrive, and for `--node-timeout-secs` (60 seconds by default) after the last one; add `--force` only if you know it runs nothing. A revoked node comes back only by enrolling again with a new token (see the next section). The same command cancels a join token that was created for a node which has not joined yet.
 
 ## Bring back a fenced or revoked server
 
@@ -69,16 +69,16 @@ Create a new token for the same node id and run `ortam-node join` on the server,
 
 Control then treats everything the server still holds as untrusted, because its Sandboxes were recovered elsewhere, or still will be. A Sandbox whose newest state existed only on that server goes back to its last restore point; the newer copy is one of the quarantined disks below, and you can promote it before starting the Sandbox if you want it. The node stops any VM it still runs and moves every local Sandbox disk into quarantine, the same way it does after a database restore. Until it reports that this is done, with no VM and no disk outside quarantine, it keeps its status (`fenced`, or `unreachable` after a revocation) and gets no Sandbox; `GET /v1/nodes` shows `rejoin_quarantine_pending: true` for it. After that report it is `online` again.
 
-The Sandboxes of a fenced server can be started on other servers the whole time. Those of a revoked server that you never fenced cannot, until that report: nobody confirmed the server off, so its own report that it runs nothing is what frees them. A `Stopped` Sandbox whose last save succeeded (`save_status: "current"`) is the exception: its disk in object storage is its newest, so it starts on another server at once. If you fence a server while it is on its way back, it is fenced again and needs another join.
+The Sandboxes of a fenced server can be started on other servers the whole time. Those of a revoked server that you never fenced cannot, until that report: nobody confirmed the server off, so its own report that it runs nothing is what frees them. A `Stopped` Sandbox whose last save succeeded (`save_status: "current"`) is the exception: its disk in object storage is its newest, so it starts on another server at once. If you fence a server while it is on its way back, it is fenced again and needs another join; while it still reports, that takes `fence-confirm --force`.
 
-The quarantined disks are in `GET /v1/quarantined-disks`. For each, either discard it or promote it (which makes it the Sandbox's restore point, if that copy is the one you want). A promotion keeps the disk on the server: discard it afterwards to free its room. The server's old certificate stays refused.
+The quarantined disks are in `GET /v1/quarantined-disks`. For each, either discard it or promote it (which makes it the Sandbox's restore point, if that copy is the one you want). Once the Sandbox has saved on another server since (a Stop saves), or when the server no longer knows which run the disk is from and the Sandbox has a restore point of its own, the promote is refused unless you add `--force`, which replaces the Sandbox's restore point; garbage collection then deletes it ([disaster recovery](disaster-recovery.md#11-promote-or-discard-the-quarantined-disks)). A promotion keeps the disk on the server: discard it afterwards to free its room. The server's old certificate stays refused.
 
 ## Take over a volume group that holds disks
 
 The node knows its volume group by a tag on the group (`ortam.binding=`) and the file `volumes.json` in its state directory `/var/lib/ortam/node`. When the two do not agree (the state directory was lost or replaced, or the group is another server's), `ortam-node` refuses to start and changes nothing; its log says "the group is not the one of this state directory", "the state directory is of another group", or "the group belongs to a node with another state directory" when the state directory records no group. To give the group to a new node anyway:
 
 1. Stop what runs on the server: `sudo systemctl stop ortam-node`, then every VM, `sudo systemctl stop 'ortam-vm-*'`.
-2. On your computer, fence the server: `ortam fence-confirm <node id>`. Its Sandboxes are recovered from their restore points.
+2. On your computer, fence the server: `ortam fence-confirm <node id>`. Its Sandboxes are recovered from their restore points. For `--node-timeout-secs` (60 seconds by default) after its last heartbeat, Control refuses that: wait, or add `--force`, since you stopped its VMs.
 3. Give the node a new, empty state directory. The VMs' run directories may be on a filesystem of their own inside it; unmount it if it is mounted, then move the old directory aside if there is one:
    ```console
    $ if sudo mountpoint -q /var/lib/ortam/node/runs; then sudo umount /var/lib/ortam/node/runs; fi

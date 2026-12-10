@@ -546,9 +546,11 @@ async fn promoting_a_larger_quarantined_disk_makes_the_sandboxs_disk_that_large(
     });
     c.heartbeat_custom("node-1", 400_000, vec![], vec![], reports.to_vec(), BTreeMap::new(), epoch, Some(token), vec![]).await;
     c.heartbeat_with_epoch_token("node-2", vec![], vec![], BTreeMap::new(), epoch, Some(token), vec![]).await;
+    // Each disk replaces the restore point the one promoted before it made, which a promotion
+    // does only when asked to (`force`).
     let promote = |name: &'static str| {
         let quarantine_id = disks.iter().find(|(n, ..)| *n == name).unwrap().1;
-        send(c.http.post(c.url(&format!("/v1/quarantined-disks/{quarantine_id}/promote"))))
+        send(c.http.post(c.url(&format!("/v1/quarantined-disks/{quarantine_id}/promote"))).json(&json!({"force": true})))
     };
     let disk_gib = || async { size_of(&c.get_sandbox(id).await).3 };
     // What is listed of them is what was reported, or the most there is a number for.
@@ -576,8 +578,14 @@ async fn promoting_a_larger_quarantined_disk_makes_the_sandboxs_disk_that_large(
     let slots: Vec<i32> = sqlx::query_scalar("SELECT max_slots FROM allocated_manifests WHERE committed_at IS NOT NULL ORDER BY created_at DESC LIMIT 1").fetch_all(&c.db).await.unwrap();
     assert_eq!(slots, [40 * 1024]);
 
-    // A smaller one: what it holds, on the disk the Sandbox has.
+    // A smaller one: what it holds, on the disk the Sandbox has. It replaces the restore point
+    // the promotion before it made, so only when asked to.
     c.n1.disk_gib.lock().unwrap().insert(id, 10);
+    let smaller = disks.iter().find(|(n, ..)| *n == "smaller").unwrap().1;
+    let (status, body) = send(c.http.post(c.url(&format!("/v1/quarantined-disks/{smaller}/promote")))).await;
+    assert_eq!(status, 409, "{body}");
+    assert!(error_of(&body).starts_with("newer_restore_point_exists:"), "{body}");
+    assert_eq!((disk_gib().await, c.saved_bytes(id).await), (40, 40 * GIB));
     let (status, body) = promote("smaller").await;
     assert_eq!(status, 200, "{body}");
     assert_eq!((disk_gib().await, c.saved_bytes(id).await), (40, 10 * GIB));

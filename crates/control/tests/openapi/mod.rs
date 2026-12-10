@@ -685,15 +685,23 @@ async fn every_operation_answers_every_status_it_documents_as_documented() {
     t.expect(t.call("list_api_keys", &[]), 200).await;
     shared_failures(t, "revoke_api_key", &[&second], None).await;
 
-    // Servers and the operator routes.
+    // Servers and the operator routes. A server whose key the database does not know is
+    // refused, and cluster status lists it in `refused_nodes`.
+    let key = Arc::new(ortam_pki::generate_key().unwrap());
+    let cert = t.c.control.ca.issue(&ortam_pki::node_name("node-2"), &key.subject_public_key_info(), CERT_LIFETIME).unwrap();
+    let stranger = t.c.enroller.creds(key, cert.pem);
+    let beat = stranger.http.post(format!("{}/internal/v1/nodes/heartbeat", t.c.enroller.internal_url));
+    assert_eq!(beat.json(&empty_heartbeat(1, None)).send().await.unwrap().status(), 403);
     for operation in ["get_ssh_host_ca", "get_cluster_status", "list_nodes", "list_quarantined_disks"] {
         t.expect(t.operator(operation, &[]), 200).await;
         shared_failures(t, operation, &[], None).await;
     }
     t.expect(t.call("get_ssh_host_ca", &[]), 200).await;
-    t.expect(t.operator("confirm_node_fenced", &["node-2"]), 200).await;
+    // node-2 still reports: fenced only when the operator says `force`.
+    t.expect(t.operator("confirm_node_fenced", &["node-2"]), 409).await;
+    t.expect(t.operator("confirm_node_fenced", &["node-2"]).json(json!({"force": true})), 200).await;
     t.expect(t.operator("confirm_node_fenced", &["no-such-node"]), 404).await;
-    shared_failures(t, "confirm_node_fenced", &["no-such-node"], None).await;
+    shared_failures(t, "confirm_node_fenced", &["no-such-node"], Some(json!({"force": true}))).await;
     t.expect(t.operator("run_gc", &[]), 200).await;
     shared_failures(t, "run_gc", &[], None).await;
 
@@ -1010,7 +1018,7 @@ async fn quarantined_disks(t: &Tour, missing: &str) -> String {
     t.db("UPDATE quarantined_disks SET status = 'quarantined' WHERE id = $1", json_uuid(&json!(ids[2]))).await;
     t.db("UPDATE quarantined_disks SET node_id = 'node-cli' WHERE id = $1", json_uuid(&json!(ids[2]))).await;
     t.expect(t.operator("promote_quarantined_disk", &[&ids[2]]), 502).await;
-    shared_failures(t, "promote_quarantined_disk", &[missing], None).await;
+    shared_failures(t, "promote_quarantined_disk", &[missing], Some(json!({"force": false}))).await;
     // The server is still wiping the room for the base image: asked again later.
     t.behave(|b| b.promote_space_being_cleared = true);
     t.expect(t.operator("promote_quarantined_disk", &[&ids[1]]), 503).await;
@@ -1420,6 +1428,7 @@ async fn deletes(t: &Tour, running: Uuid, execution: Uuid, missing: &str) {
     // The server an Execution ran on is gone, and its output with it.
     let other = running_on(t, "last-run", "node-cli").await;
     let launched = t.expect(t.call("create_execution", &[&other.to_string()]).json(json!({"argv": ["/bin/true"]})), 202).await;
+    t.c.time_out("node-cli").await;
     t.expect(t.operator("confirm_node_fenced", &["node-cli"]), 200).await;
     let gone = t.expect(t.call("read_execution_output", &[launched["id"].as_str().unwrap()]), 410).await;
     assert_eq!(gone["reason"], "server_lost");

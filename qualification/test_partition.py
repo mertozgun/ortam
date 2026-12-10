@@ -215,6 +215,9 @@ class FakeCluster:
             return 200, {"quarantined_disks": [{k: d[k] for k in ("id", "sandbox_id", "node_id", "status")} for d in w.disks]}
         disk = next(d for d in w.disks if d["id"] in path)
         if method == "POST" and path.endswith("/promote"):
+            # The Sandbox was saved on node-1 after the run of this copy: only `force` promotes it.
+            if body != {"force": True}:
+                return 409, {"error": "newer_restore_point_exists: the Sandbox's restore point was saved or promoted after the run this disk is from"}
             s = next(s for s in w.sandboxes.values() if s["id"] == disk["sandbox_id"])
             assert s["state"] == "Stopped" and w.node2["status"] == "online"
             disk["status"] = "promoted"
@@ -280,7 +283,7 @@ class Drill(unittest.TestCase):
         self.assertEqual(self.unexpected(ctx), [])
         expected = {name for name, (_, value) in partition.FACTS.items() if value is not None}
         self.assertEqual(expected - set(ctx.facts), set())
-        self.assertNotIn("fixed_commit", ctx.facts)  # P runs on the previous build
+        self.assertEqual(ctx.facts["fixed_commit"], FIXED)  # P runs after D, on the fixed release
         # Off before the fence: never two copies of p-2 running.
         self.assertEqual(self.world.events,
                          ["timer", "cut", "off", "fence", "recover", "on", "lift", "token", "pipe", "join", "promote"])

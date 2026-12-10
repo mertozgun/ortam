@@ -676,6 +676,8 @@ struct StubNodeBehavior {
     start_try_later: Option<&'static str>,
     /// Promotes are answered `503`: the room for the base image is still being wiped.
     promote_space_being_cleared: bool,
+    /// Promote calls say here that they uploaded, then wait for a permit before they answer.
+    promote_hold: Option<(Arc<AtomicBool>, Arc<tokio::sync::Semaphore>)>,
     /// The connection of every request that comes in is closed without an answer.
     hang_up: bool,
     stop_delay_ms: u64,
@@ -1663,6 +1665,11 @@ async fn stub_promote_quarantine(
         prev: None,
     };
     let (stats, m_stats, _manifest) = write_fake_pack_and_manifest(&st, save, &[slot]).await;
+    let hold = st.behavior.lock().unwrap().promote_hold.clone();
+    if let Some((uploaded, hold)) = hold {
+        uploaded.store(true, Ordering::SeqCst);
+        hold.acquire().await.unwrap().forget();
+    }
     Ok(Json(NodePromoteQuarantineResp {
         ok: true,
         captured_at: Utc::now(),
@@ -1917,6 +1924,11 @@ impl TestCluster {
             node_rpc: NodeRpc::new(control_tls.clone(), &ca, Duration::from_secs(10)).unwrap(),
             ca: ca.clone(),
             node_cert_lifetime: CERT_LIFETIME,
+            // Control's default where the test runs no heartbeat sweeper.
+            node_timeout_secs: if node_timeout_secs > 0 { node_timeout_secs } else { 60 },
+            // Control has been up longer than its node timeout: a fence-confirm is judged by
+            // what it heard (`a_fence_confirm_right_after_control_starts_needs_force`).
+            refused_contacts: Arc::new(cluster_ca::RefusedContacts::since(None)),
             master_keys: master_keys.clone(),
             host_ca_key: Arc::new(ca_key),
             host_ca_pub_openssh: ca_pub,
@@ -2277,14 +2289,11 @@ impl TestCluster {
     }
 
     async fn gc_run(&self) -> serde_json::Value {
-        self.http
-            .post(format!("{}/v1/gc/run", self.base_url))
-            .send()
-            .await
-            .unwrap()
-            .json()
-            .await
-            .unwrap()
+        let resp = self.http.post(format!("{}/v1/gc/run", self.base_url)).send().await.unwrap();
+        let status = resp.status();
+        let body = resp.text().await.unwrap();
+        assert_eq!(status, 200, "POST /v1/gc/run: {body}");
+        serde_json::from_str(&body).unwrap()
     }
 }
 
@@ -2697,6 +2706,7 @@ async fn network_split_heal_and_fenced_node_cannot_resurrect_before_recovery() {
     assert_eq!(c.get_sandbox(id).await["state"], "Running");
 
     // Hard node loss + fence-confirm
+    c.time_out("node-1").await;
     let fc = c
         .http
         .post(format!("{}/v1/nodes/node-1/fence-confirm", c.base_url))
@@ -3212,6 +3222,7 @@ async fn exec_cap_releases_on_completion_and_fence_and_revocation_requires_ack()
 
     // 7. Fence node-1 -> all 30 open executions finalized as `machine_lost` (`is_live = false`),
     //    so node-2 recovery has full 30-exec capacity!
+    c.time_out("node-1").await;
     assert_eq!(
         c.http
             .post(format!("{}/v1/nodes/node-1/fence-confirm", c.base_url))
@@ -3901,6 +3912,7 @@ async fn fault_injection_regressions_bugs_5_through_11() {
     assert_eq!(c.start_sandbox(id7, Some("node-2")).await.0, 409);
 
     // Fence node-1 -> Stopped(local_ahead_of_s3) MUST become Lost(rollback_to_restore_point)!
+    c.time_out("node-1").await;
     assert_eq!(
         c.http
             .post(format!("{}/v1/nodes/node-1/fence-confirm", c.base_url))
@@ -4352,6 +4364,7 @@ async fn round1_regressions_p0_dirty_lv_protection_pack_injection_and_exec_valid
     c.n1.behavior.lock().unwrap().stop_final_uploaded = true;
     assert_eq!(c.get_sandbox(id_cr).await["local_ahead_of_s3"], true);
     // Fence node-1 -> Lost(rollback_to_restore_point)
+    c.time_out("node-1").await;
     assert_eq!(
         c.http
             .post(format!("{}/v1/nodes/node-1/fence-confirm", c.base_url))
@@ -4985,12 +4998,19 @@ async fn adr0011_d1_quarantine_same_node_cold_restore_promote_discard_and_capaci
 
     //    - Stop `id_live`, then Promote `qid_live` -> commits new durable restore point!
     assert_eq!(c.stop_sandbox(id_live).await.0, 200);
-    //      ...but not one that is smaller than the disk: nothing is committed.
+    //      The Stop saved the cold-started run, which came after the run the disk is from:
+    //      the disk replaces that restore point only when the operator says `force`.
     let before = c.get_sandbox(id_live).await["restore_point_id"].clone();
+    let (status, refused) = send(c.http.post(format!("{}/v1/quarantined-disks/{qid_live}/promote", c.base_url))).await;
+    assert_eq!(status, 409, "{refused}");
+    assert!(refused["error"].as_str().unwrap().starts_with("newer_restore_point_exists:"), "{refused}");
+    let forced = serde_json::json!({"force": true});
+    //      ...but not one that is smaller than the disk: nothing is committed.
     c.n1.behavior.lock().unwrap().change_manifest = Some(|m| m.slots.truncate(19 * 1024));
     let prom_short = c
         .http
         .post(format!("{}/v1/quarantined-disks/{qid_live}/promote", c.base_url))
+        .json(&forced)
         .send()
         .await
         .unwrap();
@@ -5000,6 +5020,7 @@ async fn adr0011_d1_quarantine_same_node_cold_restore_promote_discard_and_capaci
     let prom_ok = c
         .http
         .post(format!("{}/v1/quarantined-disks/{qid_live}/promote", c.base_url))
+        .json(&forced)
         .send()
         .await
         .unwrap();
@@ -5497,12 +5518,13 @@ async fn mark_restored_bumps_epoch_engages_barrier_and_cold_restores_from_databa
     assert_eq!(c.start_sandbox(id_del, None).await.0, 409);
 
     // --- REPEATED RESTORE: `cluster_epoch` advances strictly higher (3 > 2) with a fresh
-    // `barrier_token`, and `node-3` stays `fenced` (only node-1 and node-2 are waited for)! ---
+    // `barrier_token`, and `node-3` stays `fenced`. It is waited for too: the restored database
+    // cannot tell whether it enrolled again since. ---
     let report2 = c.mark_restored().await;
     assert!(report2.cluster_epoch > epoch1, "repeated restore MUST strictly advance cluster_epoch!");
     assert_ne!(report2.barrier_token, report1.barrier_token);
     assert!(report2.restore_barrier_active);
-    assert_eq!(report2.waiting_nodes, vec!["node-1", "node-2"]);
+    assert_eq!(report2.waiting_nodes, vec!["node-1", "node-2", "node-3"]);
     assert_eq!(report2.fenced_nodes, vec!["node-3"]);
     assert_eq!(report2.sandboxes_to_cold_restore, 3);
     assert_eq!(c.start_sandbox(id_run, Some("node-2")).await.0, 409);
@@ -5522,7 +5544,7 @@ async fn mark_restored_bumps_epoch_engages_barrier_and_cold_restores_from_databa
     .await;
     assert_eq!(
         c.cluster_status().await["waiting_nodes"],
-        serde_json::json!(["node-1", "node-2"])
+        serde_json::json!(["node-1", "node-2", "node-3"])
     );
 
     // --- RESTORE TO AN EARLIER POINT: the restored database predates both earlier
@@ -7142,6 +7164,7 @@ async fn adr0011_kept_regressions_presign_auth_refill_deleted_ssh_and_fence_fail
     let id_f: Uuid = serde_json::from_value(sbx_f["id"].clone()).unwrap();
     assert_eq!(c.start_sandbox(id_f, Some("node-1")).await.0, 200);
     assert_eq!(c.start_sandbox(id_f, Some("node-2")).await.0, 409);
+    c.time_out("node-1").await;
     let fc: serde_json::Value = c
         .http
         .post(format!("{}/v1/nodes/node-1/fence-confirm", c.base_url))
@@ -8479,6 +8502,7 @@ async fn autosave_commits_a_restore_point_and_node_loss_recovers_from_it() {
     assert!(due_autosaves(&c.control).await.unwrap().is_empty());
 
     // The node is lost: the Sandbox recovers on another node from the autosave.
+    c.time_out("node-1").await;
     let fc = c
         .http
         .post(format!("{}/v1/nodes/node-1/fence-confirm", c.base_url))
@@ -9245,6 +9269,33 @@ async fn every_json_body_refuses_a_field_it_does_not_know_and_names_it() {
     assert_eq!(c.create_sandbox(serde_json::json!({"name": "known", "size": "small", "isolated": false})).await.0, 201);
 }
 
+/// An SSH key grant's `user_id` and key line have a length limit, in both requests that take
+/// grants, so Control never stores or lists more than that per key.
+#[tokio::test]
+async fn an_ssh_key_grant_has_bounded_user_id_and_key_line() {
+    let c = TestCluster::start(0, 0).await;
+    let (_, sbx) = c.create_sandbox(serde_json::json!({"name": "grants", "size": "small"})).await;
+    let id = json_uuid(&sbx["id"]);
+    let key = ortam_ssh::generate_ed25519_key().unwrap().public_key().to_openssh().unwrap();
+    // The comment makes the line as long as allowed, or one character longer.
+    let line = |length: usize| format!("{key} {}", "c".repeat(length - key.len() - 1));
+    let (longest_id, longest_line) = ("u".repeat(255), line(8192));
+    let add = c.url(&format!("/v1/sandboxes/{id}/ssh-access/keys"));
+    let put = c.url(&format!("/v1/sandboxes/{id}/ssh-access"));
+    for (user_id, public_key, field) in [("u".repeat(256), longest_line.clone(), "user_id"), (longest_id.clone(), line(8193), "public_key")] {
+        let grant = serde_json::json!({"user_id": user_id, "public_key": public_key});
+        let (status, body) = send(c.http.post(&add).json(&grant)).await;
+        assert!(status == 400 && body["error"].as_str().unwrap().starts_with(field), "{status} {body}");
+        let (status, body) = send(c.http.put(&put).json(&serde_json::json!({"keys": [grant]}))).await;
+        assert!(status == 400 && body["error"].as_str().unwrap().starts_with(field), "{status} {body}");
+    }
+    let grant = serde_json::json!({"user_id": longest_id, "public_key": longest_line});
+    assert_eq!(send(c.http.post(&add).json(&grant)).await.0, 201);
+    assert_eq!(send(c.http.put(&put).json(&serde_json::json!({"keys": [grant]}))).await.0, 200);
+    let listed = send(c.http.get(&put)).await.1;
+    assert_eq!(listed["keys"][0]["public_key"], longest_line);
+}
+
 /// A node's requests are read as its protocol wrote them. Control serves only the protocols it
 /// knows (`412` for another), so a field it does not have comes from a node of the protocol
 /// before, or from records written by a later release that was rolled back (the reports Control
@@ -9289,7 +9340,7 @@ async fn internal_routes_need_a_node_certificate_from_the_cluster_ca() {
         match route.access {
             // Reached without a certificate: the empty body is what is refused.
             InternalAccess::Join => assert_eq!(no_cert, 400, "{}", route.path),
-            InternalAccess::Node => {
+            InternalAccess::AlsoFenced | InternalAccess::Node => {
                 assert_eq!(no_cert, 401, "{}", route.path);
                 // With a node certificate the request gets past the gate, to the handler.
                 let (with_cert, _) = send(request(&c.creds("node-1").http)).await;
@@ -9470,6 +9521,10 @@ async fn a_node_is_its_certificate_and_only_while_its_row_holds_the_same_key() {
         assert!(refused.reason.as_deref().is_some_and(|why| why.contains("start it through the API or with `ortam ssh`")), "{refused:?}");
         let view = c.get_sandbox(id).await;
         assert_eq!((view["state"].as_str(), view["node_id"].as_str()), (Some(state), node), "{view}");
+        // The check a node makes before a login may start the Sandbox: only the node it ran
+        // on last hears that the key may enter.
+        assert_eq!(verify("node-1").await, node == Some("node-1"), "{state} {node:?}");
+        assert!(!verify("node-2").await, "{state} {node:?}");
     }
     set_state("Stopped", Some("node-1")).await.unwrap();
     // Start itself holds to it under the row lock: the Sandbox can have moved since the look.
@@ -9599,17 +9654,16 @@ async fn a_join_token_enrolls_one_key_once_within_the_hour() {
     }
     assert_eq!(node_key("node-5").await, None);
     // A request that is not a valid certificate request is refused and does not use the token up.
-    let bad_csr = e
-        .anonymous()
-        .post(format!("{}/internal/v1/nodes/join", e.internal_url))
-        .json(&NodeJoinReq {
-            token: token.to_string(),
+    let with_garbage = |token: &str| {
+        e.anonymous().post(format!("{}/internal/v1/nodes/join", e.internal_url)).json(&NodeJoinReq {
+            token: token.to_owned(),
             csr_pem: "-----BEGIN CERTIFICATE REQUEST-----\nAAAA\n-----END CERTIFICATE REQUEST-----\n".into(),
         })
-        .send()
-        .await
-        .unwrap();
-    assert_eq!(bad_csr.status(), 400);
+    };
+    assert_eq!(with_garbage(&token).send().await.unwrap().status(), 400);
+    // The token is checked first: without its secret the request is refused as a wrong token,
+    // and is never read.
+    assert_eq!(with_garbage(&wrong_secret).send().await.unwrap().status(), 403);
 
     // The right token enrolls the node under the token's id, with the request's key.
     let resp = e.join(&token, &key).await;
@@ -9660,6 +9714,8 @@ async fn a_join_token_enrolls_one_key_once_within_the_hour() {
         .await
         .unwrap();
     assert_eq!(e.join(&expired, &thief).await.status(), 403);
+    // Its request is not read either.
+    assert_eq!(with_garbage(&expired).send().await.unwrap().status(), 403);
     let first = join_token(&c.db, "node-6").await;
     let second = join_token(&c.db, "node-6").await;
     let rows: i64 = sqlx::query_scalar("SELECT count(*) FROM node_join_tokens WHERE node_id = 'node-6'")
@@ -9725,6 +9781,7 @@ async fn a_heartbeat_answer_names_every_server_that_listens_or_may_join() {
     c.enroll("node-moved", "10.0.0.1:7001").await;
     c.set_rpc_addr("node-moved", "10.0.0.2:7001").await;
     // Control may still call a fenced node, never a revoked one.
+    c.time_out("node-2").await;
     let fenced = c.http.post(format!("{}/v1/nodes/node-2/fence-confirm", c.base_url)).send().await.unwrap();
     assert_eq!(fenced.status(), 200);
     c.enroll("node-revoked", "10.0.0.3:7001").await;
@@ -10378,6 +10435,7 @@ async fn bootstrap_key_runs_a_full_sandbox_lifecycle_and_the_operator_actions() 
     assert_eq!(send(c.http.get(c.url("/v1/nodes"))).await.0, 200);
     assert_eq!(send(c.http.get(c.url("/v1/quarantined-disks"))).await.0, 200);
     assert_eq!(send(c.http.post(c.url("/v1/gc/run"))).await.0, 200);
+    c.time_out("node-2").await;
     assert_eq!(send(c.http.post(c.url("/v1/nodes/node-2/fence-confirm"))).await.0, 200);
 }
 
@@ -12284,6 +12342,7 @@ async fn execute_wakes_a_stopped_sandbox_with_one_start_and_starts_refusals() {
     assert_eq!(c.execute(id).await.0, 202);
     assert_eq!((c.get_sandbox(id).await["node_id"].as_str(), c.start_calls()), (Some(owner.as_str()), starts + 1));
     // One whose server is gone is not woken: rolling it back is a Start's decision.
+    c.time_out(&owner).await;
     assert_eq!(c.http.post(c.url(&format!("/v1/nodes/{owner}/fence-confirm"))).send().await.unwrap().status(), 200);
     assert_eq!(c.get_sandbox(id).await["state"], "Lost");
     let starts = c.start_calls();
@@ -12577,6 +12636,7 @@ async fn a_lost_sandbox_whose_disk_is_intact_is_saved_in_the_background_and_beco
     }
     let restore_points = c.count("SELECT count(*) FROM restore_points").await;
     for node in ["node-1", "node-2"] {
+        c.time_out(node).await;
         assert_eq!(c.http.post(c.url(&format!("/v1/nodes/{node}/fence-confirm"))).send().await.unwrap().status(), 200);
     }
     hold.add_permits(1);
@@ -13494,6 +13554,7 @@ async fn a_fenced_node_returns_only_by_enrolling_again_and_serves_only_after_it_
     let lost = |ahead: bool| ("Lost".to_owned(), Some("rollback_to_restore_point".to_owned()), ahead);
 
     // The server is lost; the operator confirms it is off, and the Sandbox is recovered on node-2.
+    c.time_out("node-1").await;
     let fenced = c.http.post(c.url("/v1/nodes/node-1/fence-confirm")).send().await.unwrap();
     assert_eq!(fenced.status(), 200);
     let (status, recovered) = c.recover_sandbox(id, Some("node-2")).await;
@@ -13644,6 +13705,7 @@ async fn a_fenced_node_returns_only_by_enrolling_again_and_serves_only_after_it_
     assert_eq!(joined.status(), 200);
     let first = e.creds(key.clone(), joined.json::<NodeJoinResp>().await.unwrap().certificate_pem);
     assert_eq!(e.join(&token, &key).await.status(), 200, "the retry of a lost answer");
+    c.time_out("node-r").await;
     assert_eq!(c.http.post(c.url("/v1/nodes/node-r/fence-confirm")).send().await.unwrap().status(), 200);
     assert_eq!(e.join(&token, &key).await.status(), 403);
     let node_r = || async {
@@ -13659,7 +13721,9 @@ async fn a_fenced_node_returns_only_by_enrolling_again_and_serves_only_after_it_
     let key = Arc::new(ortam_pki::generate_key().unwrap());
     let rejoined = e.join(&again, &key).await.json::<NodeJoinResp>().await.unwrap();
     let second = e.creds(key, rejoined.certificate_pem);
-    assert_eq!(c.http.post(c.url("/v1/nodes/node-r/fence-confirm")).send().await.unwrap().status(), 200);
+    // It reported a moment ago, so the operator says `force`.
+    let fenced = c.http.post(c.url("/v1/nodes/node-r/fence-confirm"));
+    assert_eq!(fenced.json(&serde_json::json!({"force": true})).send().await.unwrap().status(), 200);
     let done = || {
         let beat = second.http.post(format!("{}/internal/v1/nodes/heartbeat", e.internal_url)).json(&NodeHeartbeatReq {
             local_disks_quarantined: true,
@@ -14202,6 +14266,7 @@ async fn control_tells_a_node_to_delete_a_disk_only_when_that_is_provably_safe()
     assert_eq!(c.start_sandbox(lost, Some("node-1")).await.0, 200);
     assert_eq!(c.stop_sandbox(lost).await.0, 200);
     let generation = c.start_sandbox(lost, Some("node-1")).await.1["generation"].as_i64().unwrap();
+    c.time_out("node-1").await;
     assert_eq!(c.http.post(c.url("/v1/nodes/node-1/fence-confirm")).send().await.unwrap().status(), 200);
     let quarantine = Some(SandboxDeleteCmd::quarantine(lost, i64::MAX, i64::MAX));
     let zombie = || vec![act_report(lost, generation, "Running", None)];
@@ -14408,8 +14473,63 @@ async fn an_idempotency_key_replays_the_first_success_and_binds_the_key_to_its_r
     assert_eq!(c.idempotency_rows().await, rows - 1);
 }
 
+/// A database of the first release keeps its stored keys through the upgrade that separates
+/// the keys of operator and organization keys: in an organization with operator keys a stored
+/// key serves both kinds until it expires, since it does not say which one sent it.
 #[tokio::test]
-async fn a_stored_answer_is_shown_to_each_key_in_its_own_view_and_no_key_secret_is_stored() {
+async fn an_upgrade_keeps_the_stored_idempotency_keys_for_the_keys_that_may_have_sent_them() {
+    let (_pg, url) = fresh_database().await;
+    let db = PgPoolOptions::new().max_connections(2).connect(&url).await.unwrap();
+    let released = tempfile::tempdir().unwrap();
+    let first = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../migrations/0001_init.sql");
+    std::fs::copy(&first, released.path().join("0001_init.sql")).unwrap();
+    sqlx::migrate::Migrator::new(released.path()).await.unwrap().run(&db).await.unwrap();
+    let (with_operator, without) = (Uuid::new_v4(), Uuid::new_v4());
+    // The bootstrap organization has both kinds of key; another has organization keys only.
+    let keys = [(with_operator, "operator"), (with_operator, "org"), (without, "org")];
+    for org in [with_operator, without] {
+        sqlx::query("INSERT INTO organizations(id, name) VALUES ($1, 'o')").bind(org).execute(&db).await.unwrap();
+        for (n, (_, scope)) in keys.iter().enumerate().filter(|(_, (of, _))| *of == org) {
+            sqlx::query("INSERT INTO api_keys(id, organization_id, scope, name, token_hash) VALUES ($1, $2, $3, 'k', $4)")
+                .bind(format!("k{n}"))
+                .bind(org)
+                .bind(scope)
+                .bind(vec![0u8; 32])
+                .execute(&db)
+                .await
+                .unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO idempotency_keys(organization_id, idem_key, request_hash, object_id, status_code, response_body)
+             VALUES ($1, 'create-1', '\\x01', $1, 201, '{}')",
+        )
+        .bind(org)
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+
+    migrate(&db).await.unwrap();
+    let rows: Vec<(Uuid, bool, Uuid, Option<i32>)> = sqlx::query_as(
+        "SELECT organization_id, operator, object_id, status_code FROM idempotency_keys
+         WHERE idem_key = 'create-1' ORDER BY organization_id = $1 DESC, operator",
+    )
+    .bind(with_operator)
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (with_operator, false, with_operator, Some(201)),
+            (with_operator, true, with_operator, Some(201)),
+            (without, false, without, Some(201)),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn operator_and_organization_keys_never_share_an_idempotency_key_and_no_key_secret_is_stored() {
     let c = TestCluster::start(0, 0).await;
     let org = c.org_key_in_bootstrap_organization().await;
     let (_, sbx) = c.create_sandbox(serde_json::json!({"name": "v", "size": "small"})).await;
@@ -14420,29 +14540,24 @@ async fn a_stored_answer_is_shown_to_each_key_in_its_own_view_and_no_key_secret_
         keys.into_iter().filter(|k| auth::HOST_FIELDS.contains(&k.as_str())).collect::<BTreeSet<_>>()
     };
 
-    // The operator key made the request; the organization key's retry shows no host fields,
-    // the operator's retry shows all of them.
+    // The operator key made the request. The organization key of the same organization does
+    // not get the operator's answer under the same key: its request runs as its own.
     let (status, by_operator, _) = send_keyed(c.http.post(&start), "start-1").await;
     assert_eq!(status, 200, "{by_operator}");
     assert!(host_fields(&by_operator).contains("node_id"), "{by_operator}");
-    let (status, to_org, replayed) = send_keyed(org.post(&start), "start-1").await;
-    assert_eq!((status, replayed), (200, true));
-    assert_eq!(host_fields(&to_org), BTreeSet::new(), "{to_org}");
-    let mut stripped = by_operator.clone();
-    stripped.as_object_mut().unwrap().retain(|k, _| !auth::HOST_FIELDS.contains(&k.as_str()));
-    assert_eq!(to_org, stripped);
+    let (status, by_org, replayed) = send_keyed(org.post(&start), "start-1").await;
+    assert_eq!((status, replayed), (200, false), "{by_org}");
+    assert_eq!(host_fields(&by_org), BTreeSet::new(), "{by_org}");
+    // Each one's retry gets its own answer, in its own view.
     assert_eq!(send_keyed(c.http.post(&start), "start-1").await, (200, by_operator.clone(), true));
+    assert_eq!(send_keyed(org.post(&start), "start-1").await, (200, by_org.clone(), true));
 
-    // The other way round: the organization key made the request.
+    // The organization key cannot take a key first that the operator key then uses for
+    // another request.
     let stop = c.url(&format!("/v1/sandboxes/{}/stop", json_uuid(&sbx["id"])));
     assert_eq!(send_keyed(org.post(&stop), "stop-1").await.0, 200);
-    assert_eq!(send_keyed(c.http.post(&start), "start-2").await.0, 200);
-    let (status, by_org, replayed) = send_keyed(org.post(&start), "start-3").await;
-    assert_eq!((status, replayed), (200, false));
-    assert_eq!(host_fields(&by_org), BTreeSet::new());
-    let (_, to_operator, replayed) = send_keyed(c.http.post(&start), "start-3").await;
-    assert!(replayed);
-    assert!(host_fields(&to_operator).contains("node_id"), "{to_operator}");
+    let (status, started, replayed) = send_keyed(c.http.post(&start), "stop-1").await;
+    assert_eq!((status, replayed), (200, false), "{started}");
     // The stored Stop is not run again by its retry.
     let (status, _, replayed) = send_keyed(org.post(&stop), "stop-1").await;
     assert_eq!((status, replayed), (200, true));
@@ -17712,4 +17827,590 @@ async fn a_stop_failure_that_waited_for_the_sandbox_sees_its_activation_closed()
     assert_eq!(stop.await.unwrap(), 502);
     let after = c.get_sandbox(id).await;
     assert_eq!((after["state"].as_str(), after["local_ahead_of_s3"].as_bool()), (Some("Lost"), Some(false)), "{after}");
+}
+
+/// A disk node-1 set aside in quarantine: of `sandbox`, from its run at `source`.
+fn quarantined_disk(quarantine_id: Uuid, sandbox: Uuid, restore_epoch: i64, source: (i64, i64)) -> QuarantinedDiskReport {
+    QuarantinedDiskReport {
+        quarantine_id,
+        sandbox_id: sandbox,
+        lv_name: format!("ortam_quar_{}", &quarantine_id.simple().to_string()[..12]),
+        size_bytes: 20 * 1024 * 1024 * 1024,
+        restore_epoch,
+        source_epoch: source.0,
+        source_generation: source.1,
+        restore_point_id: None,
+        base_version: TEST_BASE.into(),
+    }
+}
+
+impl TestCluster {
+    /// Confirms that `node_id` is off, as an operator does once its heartbeats stopped.
+    async fn fence_lost_node(&self, node_id: &str) -> serde_json::Value {
+        self.time_out(node_id).await;
+        let (status, fenced) = send(self.http.post(self.url(&format!("/v1/nodes/{node_id}/fence-confirm")))).await;
+        assert_eq!(status, 200, "{fenced}");
+        fenced
+    }
+
+    /// node-1 enrolls again after a fence or a revocation, and restarts with its new certificate.
+    async fn node_1_enrolls_again(&self) {
+        let old = self.creds("node-1");
+        let new = self.enroll("node-1", &self.n1_addr).await;
+        old.tls.replace(ortam_pki::certs_from_pem(&new.certificate_pem).unwrap(), &new.key).unwrap();
+    }
+
+    /// node-1, enrolled again, reports `disks` in quarantine and nothing else, and is in service
+    /// again with them listed.
+    async fn node_1_returns_with(&self, disks: Vec<QuarantinedDiskReport>) {
+        for _ in 0..2 {
+            let report = NodeHeartbeatReq {
+                local_disks_quarantined: true,
+                quarantined_disks: disks.clone(),
+                space_stamp: self.stamp_of("node-1"),
+                ..empty_heartbeat(1, None)
+            };
+            let answer = self.internal("node-1", "/internal/v1/nodes/heartbeat").json(&report).send().await.unwrap();
+            assert_eq!(answer.status(), 200);
+        }
+        let status: String = sqlx::query_scalar("SELECT status FROM nodes WHERE id = 'node-1'").fetch_one(&self.db).await.unwrap();
+        assert_eq!(status, "online");
+    }
+
+    async fn promote(&self, quarantine_id: Uuid, body: Option<serde_json::Value>) -> (u16, serde_json::Value) {
+        let request = self.http.post(self.url(&format!("/v1/quarantined-disks/{quarantine_id}/promote")));
+        send(match body {
+            Some(body) => request.json(&body),
+            None => request,
+        })
+        .await
+    }
+
+    async fn restore_point_of(&self, sandbox: Uuid) -> serde_json::Value {
+        self.get_sandbox(sandbox).await["restore_point_id"].clone()
+    }
+}
+
+/// A server fenced in the restored database may have enrolled again after the restore point
+/// and run Sandboxes there: the database cannot tell. It holds the barrier like every server,
+/// until it reports in at the new epoch with no VM running or is fence-confirmed again, and
+/// cluster status and a refused Start name it.
+#[tokio::test]
+async fn a_server_fenced_in_the_restored_database_holds_the_barrier_until_it_reports_or_is_fenced_again() {
+    let c = TestCluster::start(0, 0).await;
+    let timeline = current_pg_timeline(&c.db).await.unwrap();
+    let id = c.running_sandbox("fenced-then-back", "node-1").await;
+    // node-1 is lost and fenced. The backup that is restored below is taken here.
+    c.fence_lost_node("node-1").await;
+    // After the backup node-1 enrolled again under a new key and ran Sandboxes. The restore
+    // loses that enrollment: the restored database does not know the key.
+    let key = Arc::new(ortam_pki::generate_key().unwrap());
+    let cert = c.control.ca.issue(&ortam_pki::node_name("node-1"), &key.subject_public_key_info(), CERT_LIFETIME).unwrap();
+    let returned = c.enroller.creds(key, cert.pem);
+
+    // Named as a missing server too, it is the one row it was.
+    let rep = mark_restored(&c.db, timeline, &["node-1".into()], None).await.unwrap();
+    assert!(rep.restore_barrier_active);
+    assert_eq!((rep.waiting_nodes, rep.fenced_nodes), (vec!["node-1".to_owned(), "node-2".to_owned()], vec!["node-1".to_owned()]));
+    c.heartbeat_with_epoch_token("node-2", vec![], vec![], BTreeMap::new(), rep.cluster_epoch, Some(rep.barrier_token), vec![])
+        .await;
+    let status = c.cluster_status().await;
+    assert_eq!((&status["restore_barrier_active"], &status["waiting_nodes"]), (&serde_json::json!(true), &serde_json::json!(["node-1"])));
+    let (code, refused) = c.recover_sandbox(id, Some("node-2")).await;
+    assert_eq!(code, 409, "{refused}");
+    assert!(refused["host_detail"].as_str().unwrap().contains(r#"["node-1"]"#), "{refused}");
+
+    // The server itself is refused: Control does not know its key.
+    let heartbeat = returned
+        .http
+        .post(format!("{}/internal/v1/nodes/heartbeat", c.enroller.internal_url))
+        .json(&empty_heartbeat(rep.cluster_epoch, Some(rep.barrier_token)));
+    assert_eq!(heartbeat.send().await.unwrap().status(), 403);
+    // It runs, so a fence-confirm is refused, and cluster status says why.
+    let refused_nodes = c.cluster_status().await["refused_nodes"].clone();
+    assert_eq!((&refused_nodes[0]["node_id"], &refused_nodes[0]["reason"]), (&serde_json::json!("node-1"), &serde_json::json!("not_the_enrolled_key")), "{refused_nodes}");
+    let (code, refused) = send(c.http.post(c.url("/v1/nodes/node-1/fence-confirm"))).await;
+    assert_eq!(code, 409, "{refused}");
+    assert!(refused["error"].as_str().unwrap().contains("not_the_enrolled_key"), "{refused}");
+    // The operator makes sure it is off and fences it again: that lifts the barrier.
+    let fence = c.http.post(c.url("/v1/nodes/node-1/fence-confirm")).json(&serde_json::json!({"force": true}));
+    let (code, fenced) = send(fence).await;
+    assert_eq!((code, &fenced["barrier_lifted"]), (200, &serde_json::json!(true)), "{fenced}");
+    assert_eq!(c.recover_sandbox(id, Some("node-2")).await.0, 200);
+
+    // Restored again. This time node-1 never enrolled again: it still holds the certificate
+    // the database knows, and reports in at the new epoch, first with a VM it still runs.
+    let rep = c.mark_restored().await;
+    assert_eq!(rep.waiting_nodes, ["node-1", "node-2"]);
+    c.heartbeat_with_epoch_token("node-2", vec![], vec![], BTreeMap::new(), rep.cluster_epoch, Some(rep.barrier_token), vec![])
+        .await;
+    let zombie = vec![act_report(id, 1, "Running", Some("/tmp/node-1/zombie.sock".into()))];
+    let held = c
+        .heartbeat_with_epoch_token("node-1", zombie, vec![], BTreeMap::new(), rep.cluster_epoch, Some(rep.barrier_token), vec![])
+        .await;
+    assert!(held.restore_barrier_active);
+    assert!(held.delete_sandboxes.iter().any(|cmd| cmd.sandbox_id == id), "{:?}", held.delete_sandboxes);
+    assert_eq!(c.cluster_status().await["waiting_nodes"], serde_json::json!(["node-1"]));
+    let lifted = c
+        .heartbeat_with_epoch_token("node-1", vec![], vec![], BTreeMap::new(), rep.cluster_epoch, Some(rep.barrier_token), vec![])
+        .await;
+    assert!(!lifted.restore_barrier_active);
+    // It reported in, and it is still fenced: it gets no Sandbox.
+    let node_1 = || async { sqlx::query_scalar::<_, String>("SELECT status FROM nodes WHERE id = 'node-1'").fetch_one(&c.db).await.unwrap() };
+    assert_eq!(node_1().await, "fenced");
+    assert_eq!(c.recover_sandbox(id, Some("node-1")).await.0, 409);
+
+    // Restored again. A server the database does not know the key of can also come back by
+    // enrolling again with a new token: it reports its disks quarantined at the new epoch,
+    // which lifts the barrier, and it is in service again.
+    let rep = c.mark_restored().await;
+    c.heartbeat_with_epoch_token("node-2", vec![], vec![], BTreeMap::new(), rep.cluster_epoch, Some(rep.barrier_token), vec![])
+        .await;
+    assert_eq!(c.cluster_status().await["waiting_nodes"], serde_json::json!(["node-1"]));
+    c.node_1_enrolls_again().await;
+    let qid = Uuid::new_v4();
+    let report = || NodeHeartbeatReq {
+        local_disks_quarantined: true,
+        quarantined_disks: vec![quarantined_disk(qid, id, rep.cluster_epoch, (1, 1))],
+        space_stamp: c.stamp_of("node-1"),
+        ..empty_heartbeat(rep.cluster_epoch, Some(rep.barrier_token))
+    };
+    let heartbeat = || async {
+        let answer = c.internal("node-1", "/internal/v1/nodes/heartbeat").json(&report()).send().await.unwrap();
+        assert_eq!(answer.status(), 200);
+        answer.json::<NodeHeartbeatResp>().await.unwrap()
+    };
+    // The report that ends its wait records nothing else: the barrier holds until the disks it
+    // quarantined are listed.
+    assert!(heartbeat().await.restore_barrier_active);
+    assert_eq!(node_1().await, "online");
+    assert!(!heartbeat().await.restore_barrier_active);
+    let (_, disks) = send(c.http.get(c.url("/v1/quarantined-disks"))).await;
+    assert!(disks["quarantined_disks"].as_array().unwrap().iter().any(|d| d["id"] == qid.to_string()), "{disks}");
+}
+
+/// A server whose heartbeats arrive is not off: fence-confirm refuses it unless the operator
+/// says `force`.
+#[tokio::test]
+async fn fence_confirm_refuses_a_server_that_still_reports_unless_forced() {
+    let c = TestCluster::start(0, 0).await;
+    let id = c.running_sandbox("still-there", "node-1").await;
+    let fence = |node: &str, body: Option<serde_json::Value>| {
+        let request = c.http.post(c.url(&format!("/v1/nodes/{node}/fence-confirm")));
+        send(match body {
+            Some(body) => request.json(&body),
+            None => request,
+        })
+    };
+    for body in [None, Some(serde_json::json!({})), Some(serde_json::json!({"force": false}))] {
+        let (code, refused) = fence("node-1", body).await;
+        assert_eq!(code, 409, "{refused}");
+        assert!(refused["error"].as_str().unwrap().starts_with("node_online:"), "{refused}");
+    }
+    assert_eq!(c.get_sandbox(id).await["state"], "Running");
+    assert_eq!(fence("node-1", Some(serde_json::json!({"forced": true}))).await.0, 400);
+
+    let (code, fenced) = fence("node-1", Some(serde_json::json!({"force": true}))).await;
+    assert_eq!((code, &fenced["status"]), (200, &serde_json::json!("fenced")), "{fenced}");
+    let lost = c.get_sandbox(id).await;
+    assert_eq!((&lost["state"], &lost["recovery_state"]), (&serde_json::json!("Lost"), &serde_json::json!("rollback_to_restore_point")));
+    let ended: Option<String> = sqlx::query_scalar("SELECT end_reason FROM activations WHERE sandbox_id = $1")
+        .bind(id)
+        .fetch_one(&c.db)
+        .await
+        .unwrap();
+    assert_eq!(ended.as_deref(), Some("node_fenced"));
+
+    // Fenced, it still reports, with the VM it still runs: confirming it again needs `force`
+    // too, for its status stays `fenced` while it reports.
+    c.heartbeat("node-1", vec![act_report(id, 1, "Running", Some("/tmp/node-1/still.sock".into()))], vec![]).await;
+    let (code, refused) = fence("node-1", None).await;
+    assert_eq!(code, 409, "{refused}");
+    assert!(refused["error"].as_str().unwrap().starts_with("node_online:"), "{refused}");
+    // Once its heartbeats stop for `--node-timeout-secs`, no `force` is needed.
+    sqlx::query("UPDATE nodes SET last_heartbeat_at = now() - interval '1 hour' WHERE id = 'node-1'").execute(&c.db).await.unwrap();
+    assert_eq!(fence("node-1", None).await.0, 200);
+    c.time_out("node-2").await;
+    // As a client of v0.1.0 asks: `Content-Type: application/json` and no body.
+    let v010 = c.http.post(c.url("/v1/nodes/node-2/fence-confirm")).header("content-type", "application/json");
+    assert_eq!(send(v010).await.0, 200);
+    // A server that joined and never reported has not been heard from.
+    c.enroll("node-new", "127.0.0.1:9").await;
+    assert_eq!(fence("node-new", None).await.0, 200);
+
+    // A server that reported, was revoked and enrolled again is as alive as before: a new
+    // enrollment stops none of its VMs.
+    c.spawn_node("node-3").await;
+    c.heartbeat("node-3", vec![], vec![]).await;
+    cluster_ca::revoke_node(&c.db, "node-3").await.unwrap();
+    c.enroll("node-3", "127.0.0.1:9").await;
+    let (code, refused) = fence("node-3", None).await;
+    assert_eq!(code, 409, "{refused}");
+
+    // A server whose heartbeats Control refuses still reports: here one that holds an epoch
+    // ahead of Control's.
+    c.spawn_node("node-4").await;
+    let ahead = c.internal("node-4", "/internal/v1/nodes/heartbeat").json(&empty_heartbeat(1_000, None));
+    assert_eq!(ahead.send().await.unwrap().status(), 409);
+    let refused_nodes = c.cluster_status().await["refused_nodes"].clone();
+    assert!(
+        refused_nodes.as_array().unwrap().iter().any(|n| n["node_id"] == "node-4" && n["reason"] == "epoch_ahead_of_control"),
+        "{refused_nodes}"
+    );
+    let (code, refused) = fence("node-4", None).await;
+    assert_eq!(code, 409, "{refused}");
+    assert!(refused["error"].as_str().unwrap().contains("epoch_ahead_of_control"), "{refused}");
+    // So does one whose reports are older than one Control took: its start count went back.
+    c.spawn_node("node-5").await;
+    c.heartbeat("node-5", vec![], vec![]).await;
+    let stale = NodeHeartbeatReq { space_stamp: SpaceStamp { node_start: 1, seq: 0 }, ..empty_heartbeat(1, None) };
+    assert_eq!(c.internal("node-5", "/internal/v1/nodes/heartbeat").json(&stale).send().await.unwrap().status(), 409);
+    sqlx::query("UPDATE nodes SET status = 'unreachable', last_heartbeat_at = now() - interval '1 hour' WHERE id = 'node-5'")
+        .execute(&c.db)
+        .await
+        .unwrap();
+    let (code, refused) = fence("node-5", None).await;
+    assert_eq!(code, 409, "{refused}");
+    assert!(refused["error"].as_str().unwrap().contains("stale_heartbeat"), "{refused}");
+    // Such a record counts for `--node-timeout-secs` only.
+    let contacts = cluster_ca::RefusedContacts::default();
+    contacts.record("node-4", "revoked_node");
+    assert!(contacts.of("node-4", Duration::from_secs(60)).is_some());
+    assert!(contacts.of("node-4", Duration::ZERO).is_none());
+}
+
+/// A heartbeat that the gate let through and that is refused under the node's row lock, because
+/// the node was revoked meanwhile, still shows the server runs: a fence-confirm needs `force`.
+#[tokio::test]
+async fn a_heartbeat_refused_under_its_row_lock_still_counts_as_reporting() {
+    let c = Arc::new(TestCluster::start(0, 0).await);
+    c.time_out("node-1").await;
+    // A revocation under way holds node-1's row.
+    let mut revoking = c.db.begin().await.unwrap();
+    sqlx::query("SELECT id FROM nodes WHERE id = 'node-1' FOR NO KEY UPDATE").execute(&mut *revoking).await.unwrap();
+    sqlx::query("UPDATE nodes SET revoked_at = now() WHERE id = 'node-1'").execute(&mut *revoking).await.unwrap();
+    let beating = tokio::spawn({
+        let c = c.clone();
+        async move {
+            let report = NodeHeartbeatReq { space_stamp: c.stamp_of("node-1"), ..empty_heartbeat(1, None) };
+            c.internal("node-1", "/internal/v1/nodes/heartbeat").json(&report).send().await.unwrap().status().as_u16()
+        }
+    });
+    wait_for("the heartbeat to wait for the revocation", || async {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'
+                           AND query LIKE '%space_node_start, heartbeat_node_start, heartbeat_seq%')",
+        )
+        .fetch_one(&c.db)
+        .await
+        .unwrap()
+    })
+    .await;
+    revoking.commit().await.unwrap();
+    assert_eq!(beating.await.unwrap(), 403);
+    let (code, refused) = send(c.http.post(c.url("/v1/nodes/node-1/fence-confirm"))).await;
+    assert_eq!(code, 409, "{refused}");
+    assert!(refused["error"].as_str().unwrap().contains("node_changed"), "{refused}");
+}
+
+/// Right after Control starts it has heard from no server yet: after a database restore, a server
+/// that runs looks as silent as one that is off. A fence-confirm needs `force` until
+/// `--node-timeout-secs` have passed.
+#[tokio::test]
+async fn a_fence_confirm_right_after_control_starts_needs_force() {
+    let c = TestCluster::start(0, 0).await;
+    c.time_out("node-1").await;
+    // The same Control, just started.
+    let mut st = c.control.clone();
+    st.refused_contacts = Arc::new(cluster_ca::RefusedContacts::default());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let started = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(ortam_pki::serve(listener, None, PUBLIC_LIMITS, build_router(st)));
+    let fence = |body: Option<serde_json::Value>| {
+        let request = c.http.post(format!("{started}/v1/nodes/node-1/fence-confirm"));
+        send(match body {
+            Some(body) => request.json(&body),
+            None => request,
+        })
+    };
+    let (code, refused) = fence(None).await;
+    assert_eq!(code, 409, "{refused}");
+    let error = refused["error"].as_str().unwrap();
+    assert!(error.starts_with("node_online:") && error.contains("Control started") && error.contains("ask again in"), "{refused}");
+    let (code, fenced) = fence(Some(serde_json::json!({"force": true}))).await;
+    assert_eq!((code, &fenced["status"]), (200, &serde_json::json!("fenced")), "{fenced}");
+}
+
+/// An Execution's completion that comes in while its server is being fenced waits for the fence
+/// and counts for nothing after it.
+#[tokio::test]
+async fn an_execution_completion_racing_a_fence_counts_for_nothing() {
+    let c = Arc::new(TestCluster::start(0, 0).await);
+    let id = c.running_sandbox("racing", "node-1").await;
+    let (code, exec) = c.execute(id).await;
+    assert_eq!(code, 202, "{exec}");
+    let exec_id = json_uuid(&exec["id"]);
+
+    // A fence-confirm under way: it holds node-1's row and has ended its Executions.
+    let mut fencing = c.db.begin().await.unwrap();
+    sqlx::query("SELECT id FROM nodes WHERE id = 'node-1' FOR NO KEY UPDATE").execute(&mut *fencing).await.unwrap();
+    sqlx::query("UPDATE nodes SET status = 'fenced' WHERE id = 'node-1'").execute(&mut *fencing).await.unwrap();
+    sqlx::query("UPDATE executions SET outcome = 'machine_lost', is_live = false, finished_at = now() WHERE id = $1")
+        .bind(exec_id)
+        .execute(&mut *fencing)
+        .await
+        .unwrap();
+    let completing = tokio::spawn({
+        let c = c.clone();
+        async move { c.complete_execution("node-1", exec_id, "exited", Some(0)).await }
+    });
+    wait_for("the completion to wait for the fence", || async {
+        sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'
+                           AND query LIKE '%FROM nodes WHERE id = $1 FOR SHARE%')",
+        )
+        .fetch_one(&c.db)
+        .await
+        .unwrap()
+    })
+    .await;
+    fencing.commit().await.unwrap();
+    assert_eq!(completing.await.unwrap(), 403);
+    let (outcome, learned): (Option<String>, Option<serde_json::Value>) =
+        sqlx::query_as("SELECT outcome, learned_state FROM executions WHERE id = $1").bind(exec_id).fetch_one(&c.db).await.unwrap();
+    assert_eq!((outcome.as_deref(), learned), (Some("machine_lost"), None));
+    // The refused completion shows the server runs.
+    let refused_nodes = c.cluster_status().await["refused_nodes"].clone();
+    assert!(refused_nodes.as_array().unwrap().iter().any(|n| n["node_id"] == "node-1" && n["reason"] == "node_changed"), "{refused_nodes}");
+}
+
+/// A promotion replaces the Sandbox's restore point, which garbage collection then deletes. A
+/// quarantined disk from an earlier run than the one that saved that restore point is older:
+/// promoting it is refused unless the operator says `force`.
+#[tokio::test]
+async fn a_promote_never_replaces_a_newer_restore_point_unless_forced() {
+    let c = TestCluster::start(0, 0).await;
+    // Two Sandboxes saved at their first run and running a second time on node-1.
+    let mut sandboxes = vec![];
+    for name in ["moved-on", "left-behind"] {
+        let id = c.running_sandbox(name, "node-1").await;
+        assert_eq!(c.stop_sandbox(id).await.0, 200);
+        assert_eq!(c.start_sandbox(id, Some("node-1")).await.0, 200);
+        sandboxes.push(id);
+    }
+    let (moved_on, left_behind) = (sandboxes[0], sandboxes[1]);
+    let generation = c.get_sandbox(moved_on).await["authoritative_generation"].as_i64().unwrap();
+    c.fence_lost_node("node-1").await;
+    // One of them runs on node-2 and is saved there.
+    assert_eq!(c.recover_sandbox(moved_on, Some("node-2")).await.0, 200);
+    assert_eq!(c.stop_sandbox(moved_on).await.0, 200);
+    let newer = c.restore_point_of(moved_on).await;
+
+    // node-1 comes back with both disks of the second run in quarantine, and one more copy of
+    // the first whose record it lost: it does not know which run that copy is from.
+    let (q_moved_on, q_left_behind, q_unknown) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    c.node_1_enrolls_again().await;
+    c.node_1_returns_with(vec![
+        quarantined_disk(q_moved_on, moved_on, 1, (1, generation)),
+        quarantined_disk(q_left_behind, left_behind, 1, (1, generation)),
+        quarantined_disk(q_unknown, left_behind, 1, (0, 0)),
+    ])
+    .await;
+
+    // The disk is older than what the Sandbox saved on node-2.
+    for body in [None, Some(serde_json::json!({"force": false}))] {
+        let (code, refused) = c.promote(q_moved_on, body).await;
+        assert_eq!(code, 409, "{refused}");
+        assert!(refused["error"].as_str().unwrap().starts_with("newer_restore_point_exists:"), "{refused}");
+    }
+    assert_eq!(c.restore_point_of(moved_on).await, newer);
+    // A disk of an unknown run may be older than any restore point.
+    let before = c.restore_point_of(left_behind).await;
+    let (code, refused) = c.promote(q_unknown, None).await;
+    assert_eq!(code, 409, "{refused}");
+    assert!(refused["error"].as_str().unwrap().contains("no longer knows"), "{refused}");
+    assert_eq!(c.restore_point_of(left_behind).await, before);
+    // The Sandbox left behind saved nothing since: its disk is the newest it has.
+    let before = c.restore_point_of(left_behind).await;
+    // As a client of v0.1.0 asks: `Content-Type: application/json` and no body.
+    let v010 = c.http.post(c.url(&format!("/v1/quarantined-disks/{q_left_behind}/promote"))).header("content-type", "application/json");
+    let (code, promoted) = send(v010).await;
+    assert_eq!(code, 200, "{promoted}");
+    assert_ne!(c.restore_point_of(left_behind).await, before);
+    // The operator wants the older copy anyway.
+    let (code, promoted) = c.promote(q_moved_on, Some(serde_json::json!({"force": true}))).await;
+    assert_eq!(code, 200, "{promoted}");
+    assert_eq!(c.restore_point_of(moved_on).await, promoted["restore_point_id"]);
+}
+
+/// A Sandbox created from a Snapshot starts from a restore point of another Sandbox: every run
+/// of its own is newer, also one its server no longer knows.
+#[tokio::test]
+async fn a_promote_of_a_disk_of_a_sandbox_created_from_a_snapshot_needs_no_force() {
+    let c = TestCluster::start(0, 0).await;
+    let origin = c.running_sandbox("origin", "node-2").await;
+    let (code, snapshot) = send(c.http.post(c.url(&format!("/v1/sandboxes/{origin}/snapshots")))).await;
+    assert_eq!(code, 201, "{snapshot}");
+    let (code, clone) = c.create_sandbox(serde_json::json!({"name": "clone", "size": "small", "snapshot_id": snapshot["id"]})).await;
+    assert_eq!(code, 201, "{clone}");
+    let clone = json_uuid(&clone["id"]);
+    assert!(!c.restore_point_of(clone).await.is_null());
+    let qid = Uuid::new_v4();
+    c.heartbeat_custom("node-1", 400_000, vec![], vec![], vec![quarantined_disk(qid, clone, 1, (0, 0))], BTreeMap::new(), 1, None, vec![])
+        .await;
+    let (code, promoted) = c.promote(qid, None).await;
+    assert_eq!(code, 200, "{promoted}");
+    assert_eq!(c.restore_point_of(clone).await, promoted["restore_point_id"]);
+}
+
+/// A promotion's upload is the server's word: it counts only if the server is still trusted
+/// when the promotion commits.
+#[tokio::test]
+async fn a_promote_counts_for_nothing_when_its_server_is_revoked_during_the_upload() {
+    let c = Arc::new(TestCluster::start(0, 0).await);
+    let id = c.running_sandbox("revoked-mid-promote", "node-1").await;
+    let rep = c.mark_restored().await;
+    let qid = Uuid::new_v4();
+    c.heartbeat_custom(
+        "node-1",
+        400_000,
+        vec![],
+        vec![],
+        vec![quarantined_disk(qid, id, rep.cluster_epoch, (1, 1))],
+        BTreeMap::new(),
+        rep.cluster_epoch,
+        Some(rep.barrier_token),
+        vec![],
+    )
+    .await;
+    c.heartbeat_with_epoch_token("node-2", vec![], vec![], BTreeMap::new(), rep.cluster_epoch, Some(rep.barrier_token), vec![])
+        .await;
+    let before = c.restore_point_of(id).await;
+
+    // The server has uploaded the disk and not answered yet when it is revoked.
+    let (uploaded, hold) = (Arc::new(AtomicBool::new(false)), Arc::new(tokio::sync::Semaphore::new(0)));
+    c.n1.behavior.lock().unwrap().promote_hold = Some((uploaded.clone(), hold.clone()));
+    let promoting = tokio::spawn({
+        let c = c.clone();
+        async move { c.promote(qid, None).await }
+    });
+    wait_for("the server to upload the disk", || async { uploaded.load(Ordering::SeqCst) }).await;
+    cluster_ca::revoke_node(&c.db, "node-1").await.unwrap();
+    hold.add_permits(1);
+    let (code, refused) = promoting.await.unwrap();
+    assert_eq!(code, 409, "{refused}");
+    assert_eq!(c.restore_point_of(id).await, before);
+    let status: String =
+        sqlx::query_scalar("SELECT status FROM quarantined_disks WHERE id = $1").bind(qid).fetch_one(&c.db).await.unwrap();
+    assert_eq!(status, "quarantined");
+}
+
+/// A fenced server, and one on its way back after a fence, may report and do nothing else: no
+/// renewed certificates, no SSH sessions, Execution results, base image links or uploads.
+#[tokio::test]
+async fn a_fenced_or_returning_server_may_only_report() {
+    let c = TestCluster::start(0, 0).await;
+    let id = c.running_sandbox("fenced-sessions", "node-1").await;
+    let key = ortam_ssh::generate_ed25519_key().unwrap().public_key().to_openssh().unwrap();
+    let granted = c.http.put(c.url(&format!("/v1/sandboxes/{id}/ssh-access")));
+    assert_eq!(send(granted.json(&serde_json::json!({"keys": [{"user_id": "u1", "public_key": key}]}))).await.0, 200);
+    let fingerprint: String =
+        sqlx::query_scalar("SELECT key_fingerprint FROM ssh_access WHERE sandbox_id = $1").bind(id).fetch_one(&c.db).await.unwrap();
+    let (code, exec) = c.execute(id).await;
+    assert_eq!(code, 202, "{exec}");
+    let exec_id = json_uuid(&exec["id"]);
+
+    let verify = |node: &str| {
+        let request = c.internal(node, "/internal/v1/ssh/verify");
+        send(request.json(&ortam_proto::SshVerifySessionReq { sandbox_id: id, key_fingerprint: fingerprint.clone() }))
+    };
+    let base_link = |node: &str| send(c.internal(node, "/internal/v1/bases/link").json(&BaseLinkReq { version: TEST_BASE.into() }));
+    let host_key = ortam_ssh::generate_ed25519_key().unwrap().public_key().to_openssh().unwrap();
+    // A heartbeat that reports an SSH host key Control has not signed, with a node certificate
+    // in the last third of its life: whether it gets a host certificate and a renewal.
+    let credentials = |node: &'static str| {
+        let c = &c;
+        let host_key = host_key.clone();
+        async move {
+            sqlx::query(
+                "UPDATE nodes SET ssh_host_pubkey = NULL, cert_signed_at = NULL, tls_cert_issued_at = now() - interval '1 hour'
+                 WHERE id = $1",
+            )
+            .bind(node)
+            .execute(&c.db)
+            .await
+            .unwrap();
+            let creds = c.creds(node);
+            let aging = c.control.ca.issue(&ortam_pki::node_name(node), &creds.key.subject_public_key_info(), Duration::from_secs(60)).unwrap();
+            let aging = c.enroller.creds(creds.key.clone(), aging.pem);
+            let report = NodeHeartbeatReq { ssh_host_pubkey: Some(host_key), space_stamp: c.stamp_of(node), ..empty_heartbeat(1, None) };
+            let answer = aging.http.post(format!("{}/internal/v1/nodes/heartbeat", c.enroller.internal_url)).json(&report).send().await.unwrap();
+            assert_eq!(answer.status(), 200);
+            let answer: NodeHeartbeatResp = answer.json().await.unwrap();
+            (answer.signed_host_cert.is_some(), answer.node_certificate_pem.is_some())
+        }
+    };
+    // Every internal route that answers only a node in service, as `node`: the status each answers.
+    let other_routes = |node: &'static str| {
+        let c = &c;
+        async move {
+            let mut answered = vec![];
+            for route in internal_routes() {
+                if route.access != InternalAccess::Node {
+                    continue;
+                }
+                let url = format!("{}{}", c.enroller.internal_url, route.path.replace("{id}", &Uuid::new_v4().to_string()));
+                let request = c.creds(node).http.request(route.method.clone(), &url).json(&serde_json::json!({}));
+                answered.push((route.path, send(request).await.0));
+            }
+            answered
+        }
+    };
+    // Only these answer such a node, and give it nothing.
+    let also_fenced: Vec<&str> = internal_routes().iter().filter(|r| r.access == InternalAccess::AlsoFenced).map(|r| r.path).collect();
+    assert_eq!(also_fenced, ["/internal/v1/nodes/heartbeat", "/internal/v1/ssh/verify"]);
+    let refused_everywhere = |answered: Vec<(&'static str, u16)>| {
+        assert!(answered.len() >= 6, "{answered:?}");
+        for (path, code) in answered {
+            assert_eq!(code, 403, "{path}");
+        }
+    };
+
+    // In service, node-1 gets all of these.
+    assert_eq!(verify("node-1").await, (200, serde_json::json!({"valid": true})));
+    assert_eq!(base_link("node-1").await.0, 200);
+    assert_eq!(credentials("node-1").await, (true, true));
+
+    // Fenced, it may only report.
+    c.fence_lost_node("node-1").await;
+    assert_eq!(credentials("node-1").await, (false, false));
+    // Its open sessions are told to close, at once.
+    assert_eq!(verify("node-1").await, (200, serde_json::json!({"valid": false})));
+    assert_eq!(base_link("node-1").await.0, 403);
+    assert_eq!(c.complete_execution("node-1", exec_id, "exited", Some(0)).await, 403);
+    let (outcome, learned): (Option<String>, Option<serde_json::Value>) =
+        sqlx::query_as("SELECT outcome, learned_state FROM executions WHERE id = $1").bind(exec_id).fetch_one(&c.db).await.unwrap();
+    assert_eq!((outcome.as_deref(), learned), (Some("machine_lost"), None));
+    refused_everywhere(other_routes("node-1").await);
+
+    // Enrolled again, it reports until it has quarantined what it holds, and may do no more.
+    c.node_1_enrolls_again().await;
+    assert_eq!(credentials("node-1").await, (false, false));
+    assert_eq!(verify("node-1").await, (200, serde_json::json!({"valid": false})));
+    assert_eq!(base_link("node-1").await.0, 403);
+    refused_everywhere(other_routes("node-1").await);
+
+    // Back in service once it has, from the report that says so: that one brings its SSH host
+    // certificate.
+    let done = NodeHeartbeatReq {
+        local_disks_quarantined: true,
+        ssh_host_pubkey: Some(host_key.clone()),
+        space_stamp: c.stamp_of("node-1"),
+        ..empty_heartbeat(1, None)
+    };
+    let answer: NodeHeartbeatResp = c.internal("node-1", "/internal/v1/nodes/heartbeat").json(&done).send().await.unwrap().json().await.unwrap();
+    assert!(answer.signed_host_cert.is_some());
+    c.node_1_returns_with(vec![]).await;
+    assert_eq!(base_link("node-1").await.0, 200);
+    assert_eq!(credentials("node-1").await, (true, true));
 }

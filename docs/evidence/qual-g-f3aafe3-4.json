@@ -1,0 +1,30 @@
+{
+ "experiment": "qual-g",
+ "git_commit": "f3aafe3f39a8a8b354d9e33539866e40f7e37f6e",
+ "harness_commit": "a1cb708976ab3426f87523295feb8785209192eb",
+ "attempt": 4,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "probe-build",
+  "probe"
+ ],
+ "facts": {
+  "fixed_commit": "f3aafe3f39a8a8b354d9e33539866e40f7e37f6e",
+  "program_sha256": {
+   "p-fresh-1-ortam-control": "f5e78f670f8d59a96107652559b87988161eaf8f38b4b9ffadfa1b77f096ee4b",
+   "p-fresh-1-ortam-node": "5fd399f9661f02d9fde906ee842fda51af73cc9e2e16e11b96f4d32e7ad1189a",
+   "p-fresh-1-ortam-ssh": "1e9529eebdbbd53129c2eff9ec3c248a324ea4fcd6fc93b1978a203fc9841ec8",
+   "p-fresh-1-ortam-guest": "3d37a0adfff7ced7a7f7a1b2afdf7e9b393aeecfa4a8063173f5e5c34ae408c2",
+   "p-fresh-1-ortam-resume": "44181373098e78cdf3afbf3cc09a7f5f8dbd4d9cd53740dadbf076f59a7e073b",
+   "p-fresh-1-ortam": "55a17fcf7b542414b1312264a4a27bb6e5a99513f4b12738e1f9407a0a09a3eb"
+  },
+  "g_probe_passed": true,
+  "g_copy_source_status": 403,
+  "g_copy_source_fresh_status": 403,
+  "g_copy_source_fresh_absent": true
+ },
+ "rejected": [],
+ "unexpected": []
+}

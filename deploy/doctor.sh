@@ -22,8 +22,22 @@ VG=${ORTAM_VG:-ortam_vg}
 EXTENT_KIB=4096
 # The udev rule that keeps udev from probing and watching the node's volumes: blkid waits for a
 # suspended one, and would link a guest's filesystem UUID into the host's /dev.
-# The udev rule of the group $VG (groups named $VG* on a lab host): one file per group.
-udev_rule_file() { echo "/etc/udev/rules.d/12-ortam-$VG.rules"; }
+# The udev rule of the group $VG (groups named $VG* on a lab host): one file per group. Its number
+# puts it after 56-lvm.rules, which names a volume's group and volume (DM_VG_NAME, DM_LV_NAME),
+# and before 60-persistent-storage-dm.rules, which probes the volume unless
+# DM_UDEV_DISABLE_DISK_RULES_FLAG is set (Ubuntu 24.04). ortam-node checks the same file and text
+# (crates/node/src/udev.rs).
+UDEV_RULES_DIR=/etc/udev/rules.d
+udev_rule_file() { echo "$UDEV_RULES_DIR/59-ortam-$VG.rules"; }
+# After host-prepare.sh or setup.sh upgrade put the rule of $VG in place, on every run (one that
+# stopped half way left this undone): the file of release 0.1.0 goes (12-ortam-$VG.rules: before
+# 56-lvm.rules, it never matched), udev reads the rules, and looks at the volumes there are
+# already again, under the rule.
+udev_rule_apply() {
+    rm -f "$UDEV_RULES_DIR/12-ortam-$VG.rules"
+    udevadm control --reload
+    udevadm trigger --action=change --subsystem-match=block --property-match="DM_VG_NAME=$VG*"
+}
 # The host's kernel runs KVM, the device-mapper and the node's firewall; Sandboxes boot a
 # registered kernel of their own (ADR 0017). Ubuntu 24.04's first kernel is 6.8; the lab hosts
 # behind docs/evidence ran 6.8.0-146 and 6.8.0-151.
@@ -181,7 +195,7 @@ udev_rule() {
     cat <<EOF
 # Written by ortam-bm deploy/host-prepare.sh. udev neither probes nor watches the volumes of
 # ortam-node's groups $1*: blkid waits for a suspended one, and would link what a guest wrote.
-SUBSYSTEM=="block", ACTION!="remove", ENV{DM_VG_NAME}=="$1*", ENV{DM_LV_NAME}=="sbx_*|quar_*|trash_*|lane_*|base_*|probe", ENV{DM_UDEV_DISABLE_DISK_RULES_FLAG}="1", ENV{DM_UDEV_DISABLE_OTHER_RULES_FLAG}="1", OPTIONS+="nowatch"
+SUBSYSTEM=="block", ACTION!="remove", ENV{DM_VG_NAME}=="$1*", ENV{DM_LV_NAME}=="sbx_*|quar_*|trash_*|lane_*|base_*|probe", ENV{DM_UDEV_DISABLE_DISK_RULES_FLAG}="1", ENV{DM_UDEV_DISABLE_OTHER_RULES_FLAG}="1", OPTIONS:="nowatch"
 EOF
 }
 group_field() { vgs --noheadings --units k --nosuffix -o "$1" "$VG" | xargs; }
@@ -347,7 +361,16 @@ host_checks() {
             "replace the drive; until then whole volumes are served and nothing is made" group_is_whole
     fi
     check "LVM scans no logical volumes (devices/scan_lvs = 0)" "set scan_lvs = 0 in /etc/lvm/lvm.conf" lvm_scans_no_volumes
-    check "$(udev_rule_file) keeps udev off the node's volumes" "sudo deploy/host-prepare.sh" udev_rule_in_place
+    # Before an upgrade (host-prepare.sh --check, setup.sh upgrade: OLD_UDEV_RULE_WARNS=1), a server
+    # of release 0.1.0 has its file instead, and the upgrade writes this one. Anywhere else the node
+    # reports a storage fault without this one.
+    if [ "${OLD_UDEV_RULE_WARNS:-0}" = 1 ] && ! udev_rule_in_place && [ -e "$UDEV_RULES_DIR/12-ortam-$VG.rules" ]; then
+        record_warning "$(udev_rule_file) keeps udev off the node's volumes" \
+            "release 0.1.0's $UDEV_RULES_DIR/12-ortam-$VG.rules is there instead" \
+            "the upgrade writes the new rule (sudo deploy/setup.sh upgrade), as does sudo deploy/host-prepare.sh"
+    else
+        check "$(udev_rule_file) keeps udev off the node's volumes" "sudo deploy/host-prepare.sh" udev_rule_in_place
+    fi
     check "the user ortam-ssh exists" "sudo deploy/host-prepare.sh" getent passwd ortam-ssh
     check "the VM slots $1-$2 have their users (ortam-vm<slot>, uid $VM_UID_BASE + slot)" \
         "sudo deploy/host-prepare.sh --vm-slots $1-$2" vm_users_exist "$1" "$2"

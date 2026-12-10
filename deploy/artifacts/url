@@ -1,3 +1,3 @@
 # Where setup downloads the base image and kernel archives that base.json and kernel.json pin:
 # the release's assets on GitHub.
-https://github.com/mertozgun/ortam/releases/download/v0.1.0
+https://github.com/mertozgun/ortam/releases/download/v0.1.1

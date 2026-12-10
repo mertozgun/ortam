@@ -20,6 +20,13 @@ call runs over mutual TLS (ADR 0014). The cluster CA lives in the database, so i
 every restore and enrolled nodes keep working.
 
 Receipt items follow the ADR's "Acceptance" list (1-8) plus the startup guard.
+
+With `--gc-interval-secs N` (N > 0) Control's GC loop runs every N seconds besides the runs the
+drill asks for, as in production. A check that counts what one requested run deleted could then
+be raced by the loop, so in that mode those checks are judged by what they guard: what a kept
+backup needs still exists, the loop itself deletes what may be deleted, and while GC is paused the
+loop runs, deletes no pack and no manifest, and cluster status says why. Every item and check
+keeps its name in both modes.
 Storage keys, passphrases and presigned URLs are never printed or written to the receipt.
 """
 
@@ -35,6 +42,7 @@ import sys
 import threading
 import time
 import traceback
+import http.client
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -245,8 +253,12 @@ def main():
     ap.add_argument("--git-commit", required=True)
     ap.add_argument("--out-dir", default=str(slice.SLICE_DIR / "docs/evidence"))
     ap.add_argument("--host-label", default="", help="which lab host this run is on, for the receipt (for example lab2)")
+    ap.add_argument("--gc-interval-secs", type=int, default=0,
+                    help="Control's GC loop interval; 0 (the default) turns the loop off, so the drill asks for every run itself")
     slice.lab_images.add_arguments(ap)
     args = ap.parse_args()
+    assert args.gc_interval_secs >= 0, "--gc-interval-secs: 0 or more"
+    gc_loop = args.gc_interval_secs > 0
     slice.lab_images.configure(args)
     os.chdir("/")
 
@@ -347,8 +359,9 @@ def main():
             "--node-timeout-secs", str(node_timeout),
             "--gc-grace-secs", "0",
             "--backup-max-age-secs", str(max_age),
-            # The drill asks for every GC run and save itself, so what it counts is what it caused.
-            "--gc-interval-secs", "0",
+            # Without the loop the drill asks for every GC run and save itself, so what it counts
+            # is what it caused; with it, the checks below judge by what they guard.
+            "--gc-interval-secs", str(args.gc_interval_secs),
             "--save-retry-base-secs", "0",
         ]
 
@@ -469,6 +482,39 @@ def main():
         st, body = http_json("POST", f"{CONTROL}/v1/gc/run", timeout=180)
         assert st == 200, body
         return body
+
+    def loop_turns():
+        """With the loop on, time for it to run twice: what a check guards must hold after it."""
+        if gc_loop:
+            time.sleep(2 * args.gc_interval_secs + 2)
+
+    def gc_window(control_running=True):
+        """Where a window of the loop starts: how many packs and manifests are deleted or being
+        deleted, and the loop's last run as cluster status shows it (none before Control starts)."""
+        deleted = psql("SELECT (SELECT count(*) FROM packs WHERE gc_state <> 'live' OR deleted_at IS NOT NULL) + "
+                       "(SELECT count(*) FROM allocated_manifests WHERE gc_state <> 'live' OR deleted_at IS NOT NULL)")
+        last_run = (cluster_status().get("last_gc_run") or {}).get("started_at") if control_running else None
+        return {"deleted": int(deleted), "last_run": last_run}
+
+    def loop_ran_since(window, timeout=None):
+        """A deletion pass of the loop (only those report `has_more`) started in the window and
+        finished without an error. The loop's upkeep records its runs too, a moment before."""
+        def ran():
+            last = cluster_status().get("last_gc_run") or {}
+            return (last.get("trigger") == "interval" and last.get("ok") is True and "has_more" in last
+                    and last.get("started_at") != window["last_run"])
+        return wait_until(ran, timeout=timeout or args.gc_interval_secs + 30)
+
+    def none_deleted_while_paused(window, reason):
+        """With the loop on, before the run the drill asks for: the loop ran in the window, a
+        paused GC deleted no pack and no manifest in it, and cluster status says why."""
+        if not gc_loop:
+            return True
+        return loop_ran_since(window) and gc_window()["deleted"] == window["deleted"] and cluster_status()["gc_paused_reason"] == reason
+
+    def packs_gone(pack_ids):
+        rows = psql(f"SELECT count(*) FROM packs WHERE id IN ({', '.join(repr(p) for p in pack_ids)}) AND deleted_at IS NULL")
+        return rows == "0"
 
     cold_starts = []
 
@@ -615,7 +661,7 @@ def main():
             "archive_timeout": psql("SHOW archive_timeout", db="postgres"),
             "cloud_hypervisor_version": run_cmd([str(SPIKE_DIR / "bin/cloud-hypervisor"), "--version"]).stdout.strip(),
             "s3_server_version": rustfs_ver,
-            "control_flags": {"gc_grace_secs": 0, "node_timeout_secs": NODE_TIMEOUT_SECS},
+            "control_flags": {"gc_grace_secs": 0, "node_timeout_secs": NODE_TIMEOUT_SECS, "gc_interval_secs": args.gc_interval_secs},
         },
     }
 
@@ -642,6 +688,8 @@ def main():
         # restore of it needs that pack. Not reported yet, so GC stays paused below.
         pgbackrest("--type=full", "backup")
         backup_with_g = json.loads(pgbackrest("info", "--output=json").stdout)[0]["backup"][0]
+        # Before G is deleted: whatever a paused loop deletes of it from here on is counted.
+        window = gc_window()
         st, body = http_json("DELETE", f"{CONTROL}/v1/sandboxes/{g}")
         assert st == 200 and body.get("state") == "Deleted", body
         g_packs = psql(f"SELECT id || '|' || s3_prefix FROM packs WHERE upload_sandbox_id = '{g}' AND committed_at IS NOT NULL").splitlines()
@@ -653,8 +701,11 @@ def main():
             return sum(len(s3_keys(p.rstrip("/") + "/")) for p in g_prefixes)
 
         objects_before = g_objects()
+        loop_turns()
+        paused_alone = none_deleted_while_paused(window, "no_backup_reported")
         gc0 = gc()
-        i7.check("paused_when_no_backup_reported", gc0["paused_reason"] == "no_backup_reported" and not gc0["deleted_packs"] and g_objects() == objects_before > 0, gc0)
+        i7.check("paused_when_no_backup_reported", gc0["paused_reason"] == "no_backup_reported" and not gc0["deleted_packs"] and g_objects() == objects_before > 0
+                 and paused_alone, gc0)
         i7.check("status_says_why", cluster_status()["gc_paused_reason"] == "no_backup_reported", cluster_status().get("gc_paused_reason"))
 
         a = create("a")
@@ -664,6 +715,9 @@ def main():
         must_start(a, "node-1")
 
         backup_a, backup_a_s = take_backup(control_cli())
+        window = gc_window()
+        loop_turns()
+        loop_ran = not gc_loop or loop_ran_since(window)
         gc1 = gc()
         i7.check("unpaused_after_report_backup_ok", gc1["paused_reason"] is None, gc1)
         # GC first saw the packs unreferenced after the oldest kept backup was started: that
@@ -672,7 +726,14 @@ def main():
         i7.data["oldest_kept_backup"] = {"label": backup_with_g["label"], "started_at_unix": backup_with_g["timestamp"]["start"]}
         i7.data["g_packs_first_seen_unreferenced_at_unix"] = float(g_seen)
         assert float(g_seen) > backup_with_g["timestamp"]["start"], i7.data
-        i7.check("unreferenced_pack_kept_while_a_kept_backup_is_older", not gc1["deleted_packs"] and g_objects() == objects_before, gc1)
+        if gc_loop:
+            # The loop's runs may have deleted what was due before this one: G's packs, which
+            # the oldest kept backup needs, must all still be there.
+            kept = not set(g_pack_ids) & set(gc1["deleted_packs"]) and psql(
+                f"SELECT count(*) FROM packs WHERE id IN ({', '.join(repr(p) for p in g_pack_ids)}) AND (gc_state <> 'live' OR deleted_at IS NOT NULL)") == "0"
+            i7.check("unreferenced_pack_kept_while_a_kept_backup_is_older", loop_ran and kept and g_objects() == objects_before, gc1)
+        else:
+            i7.check("unreferenced_pack_kept_while_a_kept_backup_is_older", not gc1["deleted_packs"] and g_objects() == objects_before, gc1)
 
         # ================= Phase 1: two nodes, backup B, archived work, lost tail, D1 =================
         print(">>> Phase 1: node-2 joins, backup B, archived Stop, exact lost tail, disaster D1", flush=True)
@@ -743,10 +804,22 @@ def main():
 
         tail_sha = sh(b, "echo SAVED_IN_THE_LOST_TAIL > /home/developer/tail.txt && sync && sha256sum /home/developer/tail.txt | awk '{print $1}'")
         stopped_b = stop(b)
+        d_packs = psql(f"SELECT id || '|' || s3_prefix FROM packs WHERE upload_sandbox_id = '{d}' AND committed_at IS NOT NULL").splitlines()
+        d_pack_ids = [p.split("|")[0] for p in d_packs]
+        d_objects_before = sum(len(s3_keys(p.split("|")[1].rstrip("/") + "/")) for p in d_packs)
         st, body = http_json("DELETE", f"{CONTROL}/v1/sandboxes/{d}")
         assert st == 200 and body.get("state") == "Deleted", body
+        # No wait for the loop here: node-1 is stopped and the stale link ages. So the loop may not
+        # run in this short tail; that the loop keeps what a kept backup needs is shown at Phase 0.
         gc_tail = gc()
-        i7.check("pack_of_sandbox_deleted_after_backup_kept", gc_tail["paused_reason"] is None and not gc_tail["deleted_packs"], gc_tail)
+        if gc_loop:
+            # D's packs, which backup B needs, must all still be there, whichever run came first.
+            d_objects = sum(len(s3_keys(p.split("|")[1].rstrip("/") + "/")) for p in d_packs)
+            i7.check("pack_of_sandbox_deleted_after_backup_kept", gc_tail["paused_reason"] is None and d_pack_ids and not set(d_pack_ids) & set(gc_tail["deleted_packs"])
+                     and psql(f"SELECT count(*) FROM packs WHERE id IN ({', '.join(repr(p) for p in d_pack_ids)}) AND (gc_state <> 'live' OR deleted_at IS NOT NULL)") == "0"
+                     and d_objects == d_objects_before > 0, {"gc_tail": gc_tail, "d_objects": [d_objects_before, d_objects]})
+        else:
+            i7.check("pack_of_sandbox_deleted_after_backup_kept", gc_tail["paused_reason"] is None and not gc_tail["deleted_packs"], gc_tail)
         tail_prefixes = psql(f"SELECT s3_prefix FROM packs WHERE created_at >= '{tail_started}'").splitlines()
         tail_manifests = psql(f"SELECT s3_key FROM allocated_manifests WHERE created_at >= '{tail_started}'").splitlines()
         assert tail_prefixes, "the tail Stop allocated no pack"
@@ -777,7 +850,12 @@ def main():
         cold_start(i2, "b_without_tail", b, "node-2", {"b1.bin": b1, "tail.txt": "ABSENT"})
         if b_quar:
             stop(b)
-            st, body = http_json("POST", f"{CONTROL}/v1/quarantined-disks/{b_quar[0]['id']}/promote", timeout=180)
+            # The Stop saved the cold-started run, a later run than the one the disk is from: the
+            # disk replaces that restore point only with `force` (disaster-recovery.md step 11).
+            promote_url = f"{CONTROL}/v1/quarantined-disks/{b_quar[0]['id']}/promote"
+            st, body = http_json("POST", promote_url, timeout=180)
+            i2.check("promote_of_an_older_run_refused_without_force", st == 409 and str(body.get("error", "")).startswith("newer_restore_point_exists"), (st, body))
+            st, body = http_json("POST", promote_url, {"force": True}, timeout=180)
             i2.check("quarantined_disk_promoted", st == 200 and body.get("status") == "promoted", (st, body))
             must_start(b, "node-2")
             got = file_state(b, ["b1.bin", "tail.txt"])
@@ -895,8 +973,23 @@ def main():
         # Power off the dead node (its VMs), then confirm the fence.
         for u in node2_units_left_running:
             run_cmd(["systemctl", "stop", u], check=False)
-        st, body = http_json("POST", f"{CONTROL}/v1/nodes/node-2/fence-confirm")
-        i5.check("fence_confirm_lifts_barrier", st == 200 and body.get("barrier_lifted") is True and cluster_status()["restore_barrier_active"] is False, (st, body))
+        # Control refuses a fence-confirm for --node-timeout-secs after it starts and says how
+        # long to wait (disaster-recovery.md step 10): ask again until that has passed.
+        fence_deadline = time.monotonic() + NODE_TIMEOUT_SECS + 15
+        answer_lost = False
+        while True:
+            try:
+                st, body = http_json("POST", f"{CONTROL}/v1/nodes/node-2/fence-confirm")
+            except (OSError, http.client.HTTPException) as e:
+                st, body = None, {"error": f"{e}"}
+                answer_lost = True
+            again = st is None or (st == 409 and "Control started" in str(body.get("error", "")))
+            if not again or time.monotonic() > fence_deadline:
+                break
+            time.sleep(2)
+        # A retry after a lost answer finds the barrier lifted by the fence it repeats.
+        i5.check("fence_confirm_lifts_barrier", st == 200 and (body.get("barrier_lifted") is True or answer_lost)
+                 and cluster_status()["restore_barrier_active"] is False, (st, body))
         cold_start(i3, "d2_a", a, "node-1", {"a1.bin": a1, "a2.bin": a2})
         cold_start(i3, "d2_b_promoted", b, "node-1", {"b1.bin": b1, "tail.txt": tail_sha})
         one_vm_per_sandbox(i3, "d2", {"a": a, "b": b}, absent={"d": d})
@@ -929,6 +1022,8 @@ def main():
             expect_nodes=["node-1"],
         )
         epoch_4 = d4_rec["epoch_after_mark_restored"]
+        # GC is paused in the restored database from here on: with the loop on, it deletes nothing.
+        window_d4 = gc_window(control_running=False)
         i5.check("missing_node_listed_as_waiting", d4_rec["waiting_nodes"] == ["node-1", "node-2"], d4_rec)
         procs["node-2"].send_signal(signal.SIGSTOP)
         spawn_control()
@@ -960,22 +1055,44 @@ def main():
 
         # ================= Phase 5: GC with an old backup report, then allowed to delete =================
         print(">>> Phase 5: GC pauses on an old backup report; deletes once the horizon allows", flush=True)
+        loop_turns()
+        paused_alone = none_deleted_while_paused(window_d4, "no_backup_reported")
         gc_d4 = gc()
-        i7.check("paused_after_restoring_a_backup_that_predates_its_own_report", gc_d4["paused_reason"] == "no_backup_reported" and not gc_d4["deleted_packs"], gc_d4)
+        i7.check("paused_after_restoring_a_backup_that_predates_its_own_report", gc_d4["paused_reason"] == "no_backup_reported" and not gc_d4["deleted_packs"]
+                 and paused_alone, gc_d4)
         kill_proc("control", signal.SIGTERM)
         spawn_control(max_age=5)
         report_backup_ok(control_cli())
         time.sleep(6)
+        window = gc_window()
+        loop_turns()
+        paused_alone = none_deleted_while_paused(window, "last_backup_too_old")
         gc_old = gc()
-        i7.check("paused_when_last_backup_too_old", gc_old["paused_reason"] == "last_backup_too_old" and not gc_old["deleted_packs"] and g_objects() == objects_before, gc_old)
+        i7.check("paused_when_last_backup_too_old", gc_old["paused_reason"] == "last_backup_too_old" and not gc_old["deleted_packs"] and g_objects() == objects_before
+                 and paused_alone, gc_old)
         # GC deletes what it saw unreferenced before the oldest retained backup started. The
         # runs above saw G's packs; a new full backup, with the older ones expired, starts
         # after that.
         pgbackrest("--type=full", "backup")
         pgbackrest("--repo1-retention-full=1", "expire")
-        report_backup_ok(control_cli())
-        gc_new = gc()
-        i7.check("deletes_once_every_kept_backup_is_newer", set(g_pack_ids) <= set(gc_new["deleted_packs"]) and g_objects() == 0, gc_new)
+        if gc_loop:
+            # The loop deletes G's packs itself, before any run the drill asks for; with
+            # Control's default report age again, so that the report stays recent meanwhile.
+            kill_proc("control", signal.SIGTERM)
+            spawn_control()
+            report_backup_ok(control_cli())
+            window = gc_window()
+            loop_turns()
+            # Until the loop's deletion of them has finished, which may take a while in storage;
+            # then its pass, recorded once it is over, says it ran in the window.
+            gone = wait_until(lambda: packs_gone(g_pack_ids) and g_objects() == 0, timeout=180)
+            deleted_by_loop = gone and loop_ran_since(window, timeout=180)
+            gc_new = gc()
+            i7.check("deletes_once_every_kept_backup_is_newer", deleted_by_loop, gc_new)
+        else:
+            report_backup_ok(control_cli())
+            gc_new = gc()
+            i7.check("deletes_once_every_kept_backup_is_newer", set(g_pack_ids) <= set(gc_new["deleted_packs"]) and g_objects() == 0, gc_new)
 
         # Objects left in the bucket that no row in the final database accounts for (known gap).
         live_prefixes = psql("SELECT s3_prefix FROM packs WHERE deleted_at IS NULL").splitlines()
@@ -1042,7 +1159,7 @@ def main():
         text = json.dumps(report, indent=2)
         for secret in [s3_sk, "X-Amz-Signature"] + ([stale_link["put_url"]] if stale_link else []):
             assert secret not in text, "receipt would contain a secret"
-        suffix = f"-{args.host_label}" if args.host_label else ""
+        suffix = (f"-gc{args.gc_interval_secs}" if gc_loop else "") + (f"-{args.host_label}" if args.host_label else "")
         out = Path(args.out_dir) / f"exp16-restore-drill-{args.git_commit[:7]}{suffix}.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(text + "\n")
