@@ -1,0 +1,45 @@
+{
+  "experiment": "exp30-guest-throughput",
+  "git_commit": "bdb7093f9d6c03fb969955c0b3b3e2b6d65cd12c",
+  "label": "glibc-main-lab1",
+  "host_kernel": "6.8.0-151-generic",
+  "base": "ubuntu-24.04-38e3e6b651e2",
+  "guest": [
+    " x86-64, dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2",
+    "421716a73e31"
+  ],
+  "mib_per_s": {
+    "download_1_session": [
+      266,
+      277,
+      278,
+      299,
+      297
+    ],
+    "download_4_sessions_together": [
+      517,
+      534,
+      536,
+      512,
+      508
+    ],
+    "upload_1_session": [
+      206,
+      217,
+      209,
+      209,
+      210
+    ]
+  },
+  "mib_per_s_median": {
+    "download_1_session": 278,
+    "download_4_sessions_together": 517,
+    "upload_1_session": 209
+  },
+  "twenty_ssh_commands_s": [
+    2.56,
+    2.55,
+    2.52
+  ],
+  "guest_rss_kib": 7340
+}

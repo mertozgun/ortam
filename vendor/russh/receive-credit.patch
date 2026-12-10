@@ -1,0 +1,259 @@
+--- a/src/server/mod.rs
++++ b/src/server/mod.rs
+@@ -1,3 +1,4 @@
++// Modified by Ortam for receive credit and channel-close acknowledgement.
+ // Copyright 2016 Pierre-Étienne Meunier
+ //
+ // Licensed under the Apache License, Version 2.0 (the "License");
+@@ -81,6 +82,10 @@
+     pub limits: Limits,
+     /// The initial size of a channel (used for flow control).
+     pub window_size: u32,
++    /// Replenish inbound credit before application consumption. Defaults to true.
++    /// When false, channels a client opens start with no credit, and the application grants
++    /// credit, up to `window_size`, with [`Handle::channel_consumed`].
++    pub automatic_window_adjustment: bool,
+     /// The maximal size of a single packet.
+     pub maximum_packet_size: u32,
+     /// Buffer size for each channel (a number of unprocessed messages to store before propagating backpressure to the TCP stream)
+@@ -116,6 +121,7 @@
+             keys: Vec::new(),
+             certificates: Vec::new(),
+             window_size: 2097152,
++            automatic_window_adjustment: true,
+             maximum_packet_size: 32768,
+             channel_buffer_size: 100,
+             event_buffer_size: 10,
+--- a/src/server/encrypted.rs
++++ b/src/server/encrypted.rs
+@@ -1,3 +1,4 @@
++// Modified by Ortam for receive credit and channel-close acknowledgement.
+ // Copyright 2016 Pierre-Étienne Meunier
+ //
+ // Licensed under the Apache License, Version 2.0 (the "License");
+@@ -703,16 +704,64 @@
+             !handler.window_adjusted_called,
+             "window_adjusted was called before server-open channel confirmation"
+         );
++    }
++
++    #[tokio::test]
++    async fn channel_close_unknown_id_keeps_handler_untouched() {
++        let mut session = test_authenticated_session();
++        let mut handler = ChannelCallbackProbe::default();
++        let mut packet = vec![msg::CHANNEL_CLOSE];
++        ChannelId(999).encode(&mut packet).unwrap();
++        session.process_packet(&mut handler, &packet).await.unwrap();
++        assert_eq!(handler.close_called, 0);
++    }
++
++    #[tokio::test]
++    async fn channel_close_unconfirmed_server_open_keeps_both_records() {
++        let mut session = test_authenticated_session();
++        let channel = insert_unconfirmed_server_open(&mut session);
++        assert!(session.close(channel).is_err());
++        let mut handler = ChannelCallbackProbe::default();
++        let mut packet = vec![msg::CHANNEL_CLOSE];
++        channel.encode(&mut packet).unwrap();
++        session.process_packet(&mut handler, &packet).await.unwrap();
++        assert_eq!(handler.close_called, 0);
++        assert!(session.channels.contains_key(&channel));
++        assert!(session.common.encrypted.as_ref().unwrap().channels.contains_key(&channel));
+     }
+ 
++    #[tokio::test]
++    async fn channel_close_ack_releases_known_record_and_notifies_once() {
++        let mut session = test_authenticated_session();
++        let channel = insert_unconfirmed_server_open(&mut session);
++        session.common.encrypted.as_mut().unwrap().channels.get_mut(&channel).unwrap().confirmed = true;
++        session.close(channel).unwrap();
++        assert!(session.channels.contains_key(&channel));
++        assert!(!session.common.encrypted.as_ref().unwrap().channels.contains_key(&channel));
++        let mut handler = ChannelCallbackProbe::default();
++        let mut packet = vec![msg::CHANNEL_CLOSE];
++        channel.encode(&mut packet).unwrap();
++        session.process_packet(&mut handler, &packet).await.unwrap();
++        assert_eq!(handler.close_called, 1);
++        assert!(!session.channels.contains_key(&channel));
++        session.process_packet(&mut handler, &packet).await.unwrap();
++        assert_eq!(handler.close_called, 1);
++    }
++
+     #[derive(Default)]
+     struct ChannelCallbackProbe {
+         exec_called: bool,
+         window_adjusted_called: bool,
++        close_called: usize,
+     }
+ 
+     impl Handler for ChannelCallbackProbe {
+         type Error = Error;
++
++        async fn channel_close(&mut self, _channel: ChannelId, _session: &mut Session) -> Result<(), Self::Error> {
++            self.close_called += 1;
++            Ok(())
++        }
+ 
+         async fn exec_request(
+             &mut self,
+@@ -1444,7 +1493,9 @@
+             msg::CHANNEL_CLOSE => {
+                 let channel_num = map_err!(ChannelId::decode(r))?;
+                 map_err!(ensure_end(r))?;
+-                if !self.common.is_established_channel(channel_num) {
++                let locally_closed = self.channels.contains_key(&channel_num)
++                    && self.common.encrypted.as_ref().is_some_and(|enc| !enc.channels.contains_key(&channel_num));
++                if !self.common.is_established_channel(channel_num) && !locally_closed {
+                     return Ok(());
+                 }
+                 if let Some(ref mut enc) = self.common.encrypted {
+@@ -1491,11 +1542,15 @@
+ 
+                 #[allow(clippy::collapsible_if)]
+                 if let Some(ref mut enc) = self.common.encrypted {
+-                    if enc.adjust_window_size(channel_num, &data, target)? {
+-                        let window = handler.adjust_window(channel_num, self.target_window_size);
+-                        if window > 0 {
+-                            self.target_window_size = window
++                    if self.common.config.automatic_window_adjustment {
++                        if enc.adjust_window_size(channel_num, &data, target)? {
++                            let window = handler.adjust_window(channel_num, self.target_window_size);
++                            if window > 0 {
++                                self.target_window_size = window;
++                            }
+                         }
++                    } else {
++                        enc.consume_window(channel_num, data.len())?;
+                     }
+                 }
+                 self.flush()?;
+@@ -2036,6 +2091,12 @@
+         } else {
+             unreachable!()
+         };
++        // With manual receive credit, a channel opens with none: the application grants it.
++        let initial_window = if self.common.config.automatic_window_adjustment {
++            self.common.config.window_size
++        } else {
++            0
++        };
+         let channel_params = ChannelParams {
+             recipient_channel: msg.recipient_channel,
+ 
+@@ -2043,7 +2104,7 @@
+             sender_channel,
+ 
+             recipient_window_size: msg.recipient_window_size,
+-            sender_window_size: self.common.config.window_size,
++            sender_window_size: initial_window,
+             recipient_maximum_packet_size: msg.recipient_maximum_packet_size,
+             sender_maximum_packet_size: self.common.config.maximum_packet_size,
+             confirmed: true,
+@@ -2064,7 +2125,7 @@
+         let pending = PendingChannelOpen {
+             recipient_channel: msg.recipient_channel,
+             sender_channel,
+-            window_size: self.common.config.window_size,
++            window_size: initial_window,
+             packet_size: self.common.config.maximum_packet_size,
+             channel_ref,
+             channel_params,
+--- a/src/server/session.rs
++++ b/src/server/session.rs
+@@ -1,3 +1,4 @@
++// Modified by Ortam for receive credit and channel-close acknowledgement.
+ use std::collections::{HashMap, VecDeque};
+ use std::io::ErrorKind;
+ use std::sync::Arc;
+@@ -33,6 +34,10 @@
+ 
+ #[derive(Debug)]
+ pub enum Msg {
++    Consumed {
++        channel: ChannelId,
++        amount: u32,
++    },
+     ChannelOpenAgent {
+         channel_ref: ChannelRef,
+     },
+@@ -116,6 +121,14 @@
+ }
+ 
+ impl Handle {
++    /// Return credit for bytes consumed with automatic window adjustment disabled.
++    pub async fn channel_consumed(&self, channel: ChannelId, amount: u32) -> Result<(), ()> {
++        self.sender
++            .send(Msg::Consumed { channel, amount })
++            .await
++            .map_err(|_| ())
++    }
++
+     /// Send data to the session referenced by this handler.
+     pub async fn data(
+         &self,
+@@ -532,6 +545,13 @@
+             ) => {
+                 self.exit_signal_request(id, signal_name, core_dumped, &error_message, &lang_tag)?;
+             }
++            Msg::Consumed { channel, amount } => {
++                if !self.common.config.automatic_window_adjustment
++                    && let Some(enc) = self.common.encrypted.as_mut()
++                {
++                    enc.replenish_window(channel, amount, self.common.config.window_size)?;
++                }
++            }
+             Msg::Channel(id, ChannelMsg::WindowAdjusted { new_size }) => {
+                 debug!("window adjusted to {new_size:?} for channel {id:?}");
+             }
+@@ -1150,6 +1170,9 @@
+     /// Close a channel.
+     pub fn close(&mut self, channel: ChannelId) -> Result<(), Error> {
+         if let Some(ref mut enc) = self.common.encrypted {
++            if enc.channels.get(&channel).is_some_and(|state| !state.confirmed) {
++                return Err(Error::Inconsistent);
++            }
+             enc.close(channel)
+         } else {
+             unreachable!()
+--- a/src/session.rs
++++ b/src/session.rs
+@@ -1,3 +1,4 @@
++// Modified by Ortam for receive credit and channel-close acknowledgement.
+ // Copyright 2016 Pierre-Étienne Meunier
+ //
+ // Licensed under the Apache License, Version 2.0 (the "License");
+@@ -299,7 +300,34 @@
+             channel.sender_window_size as usize
+         } else {
+             0
++        }
++    }
++
++    pub fn consume_window(&mut self, channel: ChannelId, amount: usize) -> Result<(), crate::Error> {
++        let amount = u32::try_from(amount).map_err(|_| crate::Error::Inconsistent)?;
++        let channel = self.channels.get_mut(&channel).ok_or(crate::Error::Inconsistent)?;
++        channel.sender_window_size = channel.sender_window_size
++            .checked_sub(amount).ok_or(crate::Error::Inconsistent)?;
++        Ok(())
++    }
++
++    pub fn replenish_window(
++        &mut self,
++        channel: ChannelId,
++        amount: u32,
++        target: u32,
++    ) -> Result<(), crate::Error> {
++        let Some(channel) = self.channels.get_mut(&channel) else { return Ok(()); };
++        let amount = amount.min(target.saturating_sub(channel.sender_window_size));
++        if amount > 0 {
++            channel.sender_window_size += amount;
++            push_packet!(self.write, {
++                self.write.push(msg::CHANNEL_WINDOW_ADJUST);
++                channel.recipient_channel.encode(&mut self.write)?;
++                amount.encode(&mut self.write)?;
++            });
+         }
++        Ok(())
+     }
+ 
+     pub fn adjust_window_size(

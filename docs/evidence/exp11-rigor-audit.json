@@ -1,0 +1,134 @@
+{
+  "experiment": "exp11_rigor_audit",
+  "timestamp": "2026-11-30T22:34:40Z",
+  "test_11a_no_freeze_xfs": {
+    "backend": "xfs_reflink",
+    "median_stall_ms": 77.16,
+    "stalls": [
+      {
+        "idx": 0,
+        "pause_ms": 2.28,
+        "cow_ms": 74.07,
+        "resume_ms": 1.64,
+        "total_stall_ms": 78.0,
+        "floor_id": 36
+      },
+      {
+        "idx": 1,
+        "pause_ms": 2.15,
+        "cow_ms": 71.53,
+        "resume_ms": 1.59,
+        "total_stall_ms": 75.27,
+        "floor_id": 45
+      },
+      {
+        "idx": 2,
+        "pause_ms": 2.25,
+        "cow_ms": 71.06,
+        "resume_ms": 1.54,
+        "total_stall_ms": 74.84,
+        "floor_id": 53
+      },
+      {
+        "idx": 3,
+        "pause_ms": 2.27,
+        "cow_ms": 73.27,
+        "resume_ms": 1.63,
+        "total_stall_ms": 77.16,
+        "floor_id": 62
+      },
+      {
+        "idx": 4,
+        "pause_ms": 2.28,
+        "cow_ms": 104.9,
+        "resume_ms": 1.75,
+        "total_stall_ms": 108.93,
+        "floor_id": 71
+      }
+    ],
+    "postgres_crash_recovered": true,
+    "row_count": 71,
+    "max_id": 71,
+    "expected_floor_id": 71,
+    "all_committed_present": true
+  },
+  "test_11a_no_freeze_lvm": {
+    "backend": "lvm_thin",
+    "median_stall_ms": 274.32,
+    "stalls": [
+      {
+        "idx": 0,
+        "pause_ms": 2.11,
+        "cow_ms": 273.97,
+        "resume_ms": 1.95,
+        "total_stall_ms": 278.03,
+        "floor_id": 43
+      },
+      {
+        "idx": 1,
+        "pause_ms": 2.27,
+        "cow_ms": 288.02,
+        "resume_ms": 1.9,
+        "total_stall_ms": 292.19,
+        "floor_id": 54
+      },
+      {
+        "idx": 2,
+        "pause_ms": 2.3,
+        "cow_ms": 267.33,
+        "resume_ms": 2.0,
+        "total_stall_ms": 271.63,
+        "floor_id": 63
+      },
+      {
+        "idx": 3,
+        "pause_ms": 2.32,
+        "cow_ms": 268.45,
+        "resume_ms": 2.01,
+        "total_stall_ms": 272.79,
+        "floor_id": 73
+      },
+      {
+        "idx": 4,
+        "pause_ms": 2.35,
+        "cow_ms": 270.07,
+        "resume_ms": 1.9,
+        "total_stall_ms": 274.32,
+        "floor_id": 85
+      }
+    ],
+    "postgres_crash_recovered": true,
+    "row_count": 85,
+    "max_id": 85,
+    "expected_floor_id": 85,
+    "all_committed_present": true
+  },
+  "test_11b_lvm_thin_delta": {
+    "thin_delta_ms": 47.32,
+    "chunk_bytes": 65536,
+    "same_blocks": 19475,
+    "changed_mib": 59.4,
+    "zeroed_mib": 551.8,
+    "sha256_s2": "fdfaa8c1d3a40f90458bb8fbc30f5497e5b61e3af10b9e879fa09db0d38b65e5",
+    "sha256_reconstructed": "fdfaa8c1d3a40f90458bb8fbc30f5497e5b61e3af10b9e879fa09db0d38b65e5",
+    "bit_for_bit_identical": true
+  },
+  "test_11c_host_readonly_modules": {
+    "boot_ready_s": 1.318,
+    "modules_img_mib": 203.0,
+    "modules_mounted_ro": true,
+    "vsock_and_overlay_loaded": true,
+    "docker_overlay2_ok": true,
+    "detail": "/dev/vdb on /usr/lib/modules type ext4 (ro,nosuid,nodev,noatime)\ntouch: cannot touch '/lib/modules/evil': Read-only file system\nMODS_RO_ENFORCED\noverlay               212992  0\nvmw_vsock_virtio_transport    20480  1\nvmw_vsock_virtio_transport_common    57344  1 vmw_vsock_virtio_transport\nvsock                  61440  7 vmw_vsock_virtio_transport_common,vmw_vsock_virtio_transport\noverlay2"
+  },
+  "test_11d_codex_sse_completion": {
+    "run1_exit_code": 0,
+    "run1_has_reply": true,
+    "run2_exit_code": 0,
+    "run2_has_reply": true,
+    "v1_key_seen": true,
+    "v2_key_seen": true,
+    "run1_stdout_tail": "SPIKE_CODEX_OK",
+    "run2_stdout_tail": "SPIKE_CODEX_OK"
+  }
+}

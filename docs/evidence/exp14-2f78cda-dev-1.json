@@ -1,0 +1,760 @@
+{
+  "experiment": "exp14_vertical_slice_2node_hardened",
+  "timestamp": "2026-12-04T18:17:16Z",
+  "setup": "2-node loopback on single bare-metal host + real authenticated RustFS 1.0.7 S3 (zero S3 keys on compute nodes!) + real PostgreSQL 16 + real LVM (a volume group of its own per node, on a loop file) + Cloud Hypervisor v55.0",
+  "provenance": {
+    "host_uname": "Linux dev-1 6.8.0-146-generic #146-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep  3 16:12:30 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "host_kernel": "6.8.0-146-generic",
+    "host_label": "dev-1",
+    "guest_kernel": {
+      "version": "linux-6.8.0-149-generic-a3c3653032d5",
+      "kernel_release": "6.8.0-149-generic",
+      "vmlinuz_sha256": "9e9bb539fbf5e25c3fa737180e3586dacd0922257cdffe319daf8e5ceecaeaf0",
+      "apt_snapshot": "20261201T000000Z"
+    },
+    "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+    "lvm_version": "LVM version:     2.03.16(2) (2022-05-18)",
+    "volume_groups_gib": {
+      "ortam_vg_n1": 272,
+      "ortam_vg_n2": 152,
+      "ortam_vg_n3": 90,
+      "ortam_vg_x": 1,
+      "ortam_vg_ksm": 1
+    },
+    "s3_server_version": "rustfs 1.0.7\nbuild time   : 2026-11-26 03:54:01 +00:00\nbuild profile: release\nbuild os     : linux-x86_64\nbuild target : x86_64-unknown-linux-musl\nrust version : rustc 1.100.0 (0ef1bc386 2026-11-09)\nrust channel : stable-x86_64-unknown-linux-musl\ngit branch   : \ngit commit   : 03c8a1733d57a6ffc3095f63f765d396f5d04a3a\ngit tag      : 1.0.7\ngit status   :",
+    "compute_nodes_have_zero_s3_keys": true,
+    "git_commit": "2f78cda",
+    "master_key_0600_rejected": true,
+    "harness_sha256": "1a42a7876ebe261495b29e5555035635b998586445e66a241e1af6b2bcc34f24",
+    "unattended_upgrade_timers_held_for_the_run": [],
+    "volume_groups_wiped_s": 1024.2,
+    "wipe_mode": {
+      "node1": "zeros",
+      "node2": "zeros",
+      "node3": null
+    }
+  },
+  "gates_requested": [
+    "14A",
+    "14L",
+    "14B",
+    "14C",
+    "14D",
+    "14E",
+    "14F",
+    "14I"
+  ],
+  "gates": {
+    "14a_node1_ssh_exec_output": {
+      "boot_ms": 1853,
+      "small_lv_gib": 20,
+      "internal_route_on_public_listener_status": 404,
+      "internal_plain_http_refused": true,
+      "internal_without_certificate_status": 401,
+      "other_nodes_execution_completion_status": 403,
+      "node_rpc_with_another_nodes_certificate_status": 403,
+      "node_rpc_without_certificate_refused": true,
+      "join_token_reuse_refused": true,
+      "split_brain_start_status": 409,
+      "async_live_streaming_before_exit_ok": true,
+      "guest_sshd_count": 0,
+      "sigkill_nonzero_exit_ok": true,
+      "pty_ok": true,
+      "sftp_ok": true,
+      "direct_tcpip_forward_ok": true,
+      "controlmaster_32_concurrent_ok": true,
+      "passed": true
+    },
+    "14l_reported_facts": {
+      "revoke": {
+        "revocation_delivered": true,
+        "processes_ended": true,
+        "answered_ms": 35,
+        "client_cut_off_ms": 35,
+        "session_processes_left": 0,
+        "passed": true
+      },
+      "revoke_resisted": {
+        "kill_files_hidden": "2",
+        "revocation_delivered": true,
+        "processes_ended": false,
+        "answered_ms": 1027,
+        "client_cut_off_ms": 1027,
+        "session_processes_left": 1,
+        "passed": true
+      },
+      "cgroup_kill_timing": {
+        "cgroup_empty_after_kill_us": {
+          "1": [
+            4383,
+            2876,
+            2513,
+            2750,
+            2483
+          ],
+          "50": [
+            8475,
+            10757,
+            8352,
+            8327,
+            8914
+          ],
+          "500": [
+            52060,
+            55457,
+            50424,
+            53569,
+            54787
+          ]
+        },
+        "slowest_us": 55457,
+        "guest_wait_us": 1000000,
+        "passed": true
+      },
+      "cancel": {
+        "running": {
+          "status": 200,
+          "outcome": "cancelled",
+          "processes_left": 0
+        },
+        "ended": {
+          "status": 200,
+          "outcome": "exited",
+          "guest_answer": {
+            "ev": "ok",
+            "detail": "no such Execution is running"
+          }
+        },
+        "racing_statuses": [
+          200
+        ],
+        "passed": true
+      },
+      "credentials": {
+        "deliver": {
+          "ev": "ok",
+          "detail": null
+        },
+        "filesystem_owner_mode": [
+          "tmpfs",
+          "1000:1000",
+          "700",
+          "1000:1000",
+          "700",
+          "1000:1000",
+          "600",
+          "1000:1000",
+          "600"
+        ],
+        "developer_reads_them": true,
+        "withdraw": {
+          "ev": "ok",
+          "detail": null
+        },
+        "withdraw_again": {
+          "ev": "ok",
+          "detail": null
+        },
+        "after_withdraw": "gone",
+        "passed": true
+      },
+      "ssh_host_certificate": {
+        "admin_socket_served_while_waiting": true,
+        "no_connection_while_waiting": true,
+        "served_after_certificate_ms": 903,
+        "exit_code_for_a_file_that_is_no_certificate": 1,
+        "it_said": [
+          "    2: invalid Base64 encoding"
+        ],
+        "passed": true
+      },
+      "snapshots_in_a_row": {
+        "first": 201,
+        "second": 201,
+        "passed": true
+      },
+      "paged_listing": {
+        "pages": 6,
+        "keys": 12,
+        "reached_the_last_page": true,
+        "bad_pages": [],
+        "passed": true
+      },
+      "signature_error": {
+        "error": "presigned GET http://127.0.0.1:9000/ortam-slice/probe/signature-error-57c97bcc-3540-404a-b4fa-aa7e63a2bf44/0000000000000000?<redacted> failed (403 Forbidden): SignatureDoesNotMatch (body withheld: it repeats signing data)",
+        "names_code": true,
+        "passed": true,
+        "refused": true,
+        "shows_signing_data": false
+      },
+      "passed": true
+    },
+    "14b_control_and_node_restart_survival": {
+      "ssh_survived_control_outage": true,
+      "new_ssh_failed_closed_during_outage": true,
+      "vm_survived_node_restart_and_exec_ok": true,
+      "post_restart_second_vm_no_tap_cid_collision": true,
+      "passed": true
+    },
+    "14c_rustfs_presigned_incremental_node2_revoke_and_shared_pack_gc": {
+      "live_snapshot_stall_ms": 0,
+      "stop_sync_ok": true,
+      "incremental_stop_upload_ms": 792.8,
+      "node2_cold_restore_ms": 3213,
+      "node2_boot_ms": 1580,
+      "node2_512m_and_unsynced_file_match": true,
+      "node2_same_host_ca_ssh_ok": true,
+      "control_push_revoke_delivered": true,
+      "control_push_revoke_processes_ended": true,
+      "mid_session_revoke_ok": true,
+      "mid_session_revoke_ms": 32.7,
+      "guest_background_process_killed": true,
+      "gc_deleted_packs_count": 3,
+      "gc_retained_packs_count": 1,
+      "shared_pack_retained_after_source_delete": true,
+      "snapshot_clone_after_source_delete_and_gc_sha_match": true,
+      "passed": true
+    },
+    "14d_real_heartbeat_expiry_exclusion_and_fence_confirm": {
+      "auto_sweeper_marked_lost": true,
+      "lost_recovery_state": "rollback_to_restore_point",
+      "start_on_node2_while_node1_unreachable_status": 409,
+      "start_on_node2_after_fence_confirm_status": 200,
+      "recovered_from_s3_on_node2": true,
+      "passed": true
+    },
+    "14e_mark_restored_quarantine_promote_discard": {
+      "cluster_epoch_after_mark_restored": 1796409401239789,
+      "waiting_nodes": [
+        "node-2"
+      ],
+      "fenced_nodes_preserved": [
+        "node-1"
+      ],
+      "node2_auto_stopped_vm_quarantined_and_cleared_barrier": true,
+      "quarantined_lv_name": "quar_9a2412f2e7c042e4cb3c1c17ed68889b",
+      "same_node_cold_restore_from_s3": true,
+      "restored_from_backup_at_reported": true,
+      "host_ca_pubkey_preserved": true,
+      "deleted_sandbox_stayed_deleted_status": 409,
+      "post_restore_512m_sha_match": true,
+      "post_restore_same_known_hosts_ssh_ok": true,
+      "operator_promote_recovered_unsaved_file": true,
+      "operator_discard_removed_quar_lv": true,
+      "passed": true
+    },
+    "14f_periodic_autosave": {
+      "interval_secs": 10,
+      "first_save": {
+        "at": "2026-12-04T18:37:33.010006679Z",
+        "captured_at": "2026-12-04T18:37:31.930113200Z",
+        "changed_bytes": 46137344,
+        "compared": false,
+        "incremental": false,
+        "node_ms": 1055,
+        "outcome": "saved",
+        "pause_ms": 21,
+        "queued_ms": 0,
+        "rounds": 2,
+        "staged_bytes": 48758784,
+        "total_ms": 1102,
+        "upload_ms": 344,
+        "uploaded_bytes": 1365849
+      },
+      "idle_attempts": [
+        {
+          "at": "2026-12-04T18:37:43.375190958Z",
+          "captured_at": "2026-12-04T18:37:43.046392318Z",
+          "changed_bytes": 6291456,
+          "compared": false,
+          "incremental": true,
+          "node_ms": 311,
+          "outcome": "saved",
+          "pause_ms": 9,
+          "queued_ms": 0,
+          "rounds": 2,
+          "staged_bytes": 6356992,
+          "total_ms": 355,
+          "upload_ms": 168,
+          "uploaded_bytes": 109520
+        },
+        {
+          "at": "2026-12-04T18:37:53.716847937Z",
+          "captured_at": "2026-12-04T18:37:53.407412946Z",
+          "changed_bytes": 2097152,
+          "compared": false,
+          "incremental": true,
+          "node_ms": 288,
+          "outcome": "saved",
+          "pause_ms": 1,
+          "queued_ms": 0,
+          "rounds": 2,
+          "staged_bytes": 2097152,
+          "total_ms": 333,
+          "upload_ms": 157,
+          "uploaded_bytes": 12053
+        },
+        {
+          "at": "2026-12-04T18:38:03.733989125Z",
+          "captured_at": "2026-12-04T18:37:59.827402Z",
+          "changed_bytes": 0,
+          "checked_by": "write_counter",
+          "compared": false,
+          "incremental": true,
+          "node_ms": 0,
+          "outcome": "unchanged",
+          "pause_ms": 0,
+          "queued_ms": 0,
+          "rounds": 0,
+          "staged_bytes": 0,
+          "total_ms": 7,
+          "upload_ms": 0,
+          "uploaded_bytes": 0
+        }
+      ],
+      "idle_unchanged_count": 1,
+      "small_write_8m": {
+        "at": "2026-12-04T18:38:14.251713482Z",
+        "captured_at": "2026-12-04T18:38:13.766821062Z",
+        "changed_bytes": 13631488,
+        "compared": false,
+        "incremental": true,
+        "node_ms": 465,
+        "outcome": "saved",
+        "pause_ms": 0,
+        "queued_ms": 0,
+        "rounds": 2,
+        "staged_bytes": 13631488,
+        "total_ms": 509,
+        "upload_ms": 335,
+        "uploaded_bytes": 8673937
+      },
+      "small_write_attempts": [
+        {
+          "at": "2026-12-04T18:38:14.251713482Z",
+          "captured_at": "2026-12-04T18:38:13.766821062Z",
+          "changed_bytes": 13631488,
+          "compared": false,
+          "incremental": true,
+          "node_ms": 465,
+          "outcome": "saved",
+          "pause_ms": 0,
+          "queued_ms": 0,
+          "rounds": 2,
+          "staged_bytes": 13631488,
+          "total_ms": 509,
+          "upload_ms": 335,
+          "uploaded_bytes": 8673937
+        }
+      ],
+      "large_write_512m": {
+        "at": "2026-12-04T18:38:27.216533113Z",
+        "captured_at": "2026-12-04T18:38:24.290136057Z",
+        "changed_bytes": 543162368,
+        "compared": false,
+        "incremental": true,
+        "node_ms": 2872,
+        "outcome": "saved",
+        "pause_ms": 0,
+        "queued_ms": 0,
+        "rounds": 2,
+        "staged_bytes": 543162368,
+        "total_ms": 2955,
+        "upload_ms": 2234,
+        "uploaded_bytes": 537316608
+      },
+      "large_write_attempts": [
+        {
+          "at": "2026-12-04T18:38:27.216533113Z",
+          "captured_at": "2026-12-04T18:38:24.290136057Z",
+          "changed_bytes": 543162368,
+          "compared": false,
+          "incremental": true,
+          "node_ms": 2872,
+          "outcome": "saved",
+          "pause_ms": 0,
+          "queued_ms": 0,
+          "rounds": 2,
+          "staged_bytes": 543162368,
+          "total_ms": 2955,
+          "upload_ms": 2234,
+          "uploaded_bytes": 537316608
+        }
+      ],
+      "large_upload_mib_per_s": 231.9,
+      "max_pause_ms": 90,
+      "pause_within_300_ms": true,
+      "writer_3000_iops": {
+        "autosaves": 10,
+        "converged": 9,
+        "writer": {
+          "secs": 125,
+          "writes": 328784,
+          "longest_gap_ms": 191,
+          "mean_latency_us": 2932.9824018200397,
+          "longest_latency_us": 191039,
+          "unsure_secs": 0.2
+        },
+        "attempts": [
+          {
+            "at": "2026-12-04T18:40:39.705604864Z",
+            "captured_at": "2026-12-04T18:40:30.179456729Z",
+            "changed_bytes": 1090519040,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 9476,
+            "outcome": "saved",
+            "pause_ms": 90,
+            "queued_ms": 0,
+            "rounds": 10,
+            "staged_bytes": 1983119360,
+            "total_ms": 9551,
+            "upload_ms": 3646,
+            "uploaded_bytes": 2377809
+          },
+          {
+            "at": "2026-12-04T18:40:51.232142077Z",
+            "host_detail": {
+              "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 278a22f0-ca72-4b4b-923a-405209ad45cb was written faster than it could be copied\"}"
+            },
+            "outcome": "failed",
+            "total_ms": 9017
+          },
+          {
+            "at": "2026-12-04T18:41:08.052217482Z",
+            "captured_at": "2026-12-04T18:41:01.262301067Z",
+            "changed_bytes": 1102053376,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6735,
+            "outcome": "saved",
+            "pause_ms": 75,
+            "queued_ms": 0,
+            "rounds": 9,
+            "staged_bytes": 1784741888,
+            "total_ms": 6808,
+            "upload_ms": 2323,
+            "uploaded_bytes": 7734804
+          },
+          {
+            "at": "2026-12-04T18:41:19.687056208Z",
+            "captured_at": "2026-12-04T18:41:13.080215155Z",
+            "changed_bytes": 1094713344,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6549,
+            "outcome": "saved",
+            "pause_ms": 64,
+            "queued_ms": 0,
+            "rounds": 9,
+            "staged_bytes": 1758265344,
+            "total_ms": 6627,
+            "upload_ms": 2144,
+            "uploaded_bytes": 5193813
+          },
+          {
+            "at": "2026-12-04T18:41:30.866570702Z",
+            "captured_at": "2026-12-04T18:41:24.715934514Z",
+            "changed_bytes": 1093664768,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6104,
+            "outcome": "saved",
+            "pause_ms": 4,
+            "queued_ms": 0,
+            "rounds": 8,
+            "staged_bytes": 1701904384,
+            "total_ms": 6169,
+            "upload_ms": 2109,
+            "uploaded_bytes": 5488980
+          },
+          {
+            "at": "2026-12-04T18:41:42.358560055Z",
+            "captured_at": "2026-12-04T18:41:35.887903524Z",
+            "changed_bytes": 1093664768,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6423,
+            "outcome": "saved",
+            "pause_ms": 70,
+            "queued_ms": 0,
+            "rounds": 9,
+            "staged_bytes": 1776812032,
+            "total_ms": 6486,
+            "upload_ms": 1915,
+            "uploaded_bytes": 5282489
+          },
+          {
+            "at": "2026-12-04T18:41:54.109494556Z",
+            "captured_at": "2026-12-04T18:41:47.382225549Z",
+            "changed_bytes": 1095761920,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6678,
+            "outcome": "saved",
+            "pause_ms": 70,
+            "queued_ms": 0,
+            "rounds": 9,
+            "staged_bytes": 1781792768,
+            "total_ms": 6744,
+            "upload_ms": 2175,
+            "uploaded_bytes": 5415522
+          },
+          {
+            "at": "2026-12-04T18:42:05.947168387Z",
+            "captured_at": "2026-12-04T18:41:59.133884299Z",
+            "changed_bytes": 1091567616,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6762,
+            "outcome": "saved",
+            "pause_ms": 65,
+            "queued_ms": 0,
+            "rounds": 9,
+            "staged_bytes": 1799553024,
+            "total_ms": 6831,
+            "upload_ms": 2088,
+            "uploaded_bytes": 5057027
+          },
+          {
+            "at": "2026-12-04T18:42:17.519124058Z",
+            "captured_at": "2026-12-04T18:42:10.975717383Z",
+            "changed_bytes": 1092616192,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6496,
+            "outcome": "saved",
+            "pause_ms": 64,
+            "queued_ms": 0,
+            "rounds": 9,
+            "staged_bytes": 1784414208,
+            "total_ms": 6566,
+            "upload_ms": 2020,
+            "uploaded_bytes": 5525389
+          },
+          {
+            "at": "2026-12-04T18:42:28.474718011Z",
+            "captured_at": "2026-12-04T18:42:22.546150202Z",
+            "changed_bytes": 1093664768,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 5884,
+            "outcome": "saved",
+            "pause_ms": 73,
+            "queued_ms": 0,
+            "rounds": 9,
+            "staged_bytes": 1702559744,
+            "total_ms": 5949,
+            "upload_ms": 1825,
+            "uploaded_bytes": 5059293
+          }
+        ],
+        "passed": true
+      },
+      "snapshot_during_another_autosave": {
+        "tries": [
+          {
+            "snapshot_status": 201,
+            "snapshot_secs": 0.322,
+            "autosave": {
+              "at": "2026-12-04T18:42:59.179169225Z",
+              "captured_at": "2026-12-04T18:42:55.406743940Z",
+              "changed_bytes": 743440384,
+              "compared": false,
+              "incremental": true,
+              "node_ms": 3742,
+              "outcome": "saved",
+              "pause_ms": 0,
+              "queued_ms": 0,
+              "rounds": 2,
+              "staged_bytes": 743440384,
+              "total_ms": 3803,
+              "upload_ms": 2982,
+              "uploaded_bytes": 737671323
+            },
+            "snapshot_during_autosave": true
+          }
+        ],
+        "passed": true
+      },
+      "status_after_large_write": {
+        "state": "Running",
+        "save_status": "current",
+        "save_behind": false,
+        "last_saved_at": "2026-12-04T18:38:24.290136Z",
+        "restore_point": {
+          "age_secs": 3,
+          "captured_at": "2026-12-04T18:38:24.290136Z",
+          "id": "d55ba8f2-2ae5-4f87-91d4-a3166aeced7e"
+        }
+      },
+      "stop_during_autosave": {
+        "node_reported_save_in_flight_before_stop": true,
+        "node_cancelled_a_save_that_was_uploading": true,
+        "lane_waited_for_reader_ms": [
+          20
+        ],
+        "autosave_cancelled_by_stop": true,
+        "stop_ms": 9552,
+        "autosave_recorded_after_stop": {
+          "at": "2026-12-04T18:43:23.607454755Z",
+          "host_detail": {
+            "error": "node snapshot failed: HTTP 409 Conflict: {\"error\":\"the save of 278a22f0-ca72-4b4b-923a-405209ad45cb was cancelled before it ended\"}"
+          },
+          "outcome": "cancelled",
+          "total_ms": 6700
+        },
+        "final_restore_point_kept": true,
+        "save_left_in_flight": false,
+        "data_intact_after_start": true
+      },
+      "idle_skipped_by_write_counter": 1,
+      "idle_allocation_rows_added": 4,
+      "uncommitted_save": {
+        "saw_save_in_flight_before_control_kill": true,
+        "node_finished_without_that_control": true,
+        "node_reported_save_pending": true,
+        "control_killed_before_commit": true,
+        "next_autosave_after_control_restart": {
+          "at": "2026-12-04T18:39:24.468117935Z",
+          "captured_at": "2026-12-04T18:39:05.625600658Z",
+          "changed_bytes": 3238002688,
+          "compared": false,
+          "incremental": true,
+          "node_ms": 18718,
+          "outcome": "saved",
+          "pause_ms": 0,
+          "queued_ms": 0,
+          "rounds": 2,
+          "staged_bytes": 3238002688,
+          "total_ms": 18860,
+          "upload_ms": 14682,
+          "uploaded_bytes": 3230105719
+        },
+        "next_autosave_attempts": [
+          {
+            "at": "2026-12-04T18:39:24.468117935Z",
+            "captured_at": "2026-12-04T18:39:05.625600658Z",
+            "changed_bytes": 3238002688,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 18718,
+            "outcome": "saved",
+            "pause_ms": 0,
+            "queued_ms": 0,
+            "rounds": 2,
+            "staged_bytes": 3238002688,
+            "total_ms": 18860,
+            "upload_ms": 14682,
+            "uploaded_bytes": 3230105719
+          }
+        ],
+        "passed": true
+      },
+      "node_restart_with_pending_save": {
+        "save_pending_before_restart": true,
+        "next_autosave_after_node_restart": {
+          "at": "2026-12-04T18:40:19.997984009Z",
+          "captured_at": "2026-12-04T18:40:05.080664548Z",
+          "changed_bytes": 14680064,
+          "compared": true,
+          "incremental": true,
+          "node_ms": 14899,
+          "outcome": "saved",
+          "pause_ms": 0,
+          "queued_ms": 0,
+          "rounds": 2,
+          "staged_bytes": 14680064,
+          "total_ms": 14945,
+          "upload_ms": 410,
+          "uploaded_bytes": 8677672
+        },
+        "next_autosave_attempts": [
+          {
+            "at": "2026-12-04T18:40:19.997984009Z",
+            "captured_at": "2026-12-04T18:40:05.080664548Z",
+            "changed_bytes": 14680064,
+            "compared": true,
+            "incremental": true,
+            "node_ms": 14899,
+            "outcome": "saved",
+            "pause_ms": 0,
+            "queued_ms": 0,
+            "rounds": 2,
+            "staged_bytes": 14680064,
+            "total_ms": 14945,
+            "upload_ms": 410,
+            "uploaded_bytes": 8677672
+          },
+          {
+            "at": "2026-12-04T18:40:20.146544984Z",
+            "captured_at": "2026-12-04T18:40:20.025562936Z",
+            "changed_bytes": 0,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 106,
+            "outcome": "unchanged",
+            "pause_ms": 0,
+            "queued_ms": 0,
+            "rounds": 2,
+            "staged_bytes": 0,
+            "total_ms": 140,
+            "upload_ms": 0,
+            "uploaded_bytes": 0
+          }
+        ],
+        "passed": true
+      },
+      "disaster_restore": {
+        "last_autosave_before_disaster": {
+          "at": "2026-12-04T18:43:57.510854559Z",
+          "captured_at": "2026-12-04T18:43:57.019298308Z",
+          "changed_bytes": 6291456,
+          "compared": false,
+          "incremental": true,
+          "node_ms": 471,
+          "outcome": "saved",
+          "pause_ms": 0,
+          "queued_ms": 0,
+          "rounds": 3,
+          "staged_bytes": 6291456,
+          "total_ms": 513,
+          "upload_ms": 234,
+          "uploaded_bytes": 510298
+        },
+        "restore_point_at_restore": {
+          "age_secs": 14,
+          "captured_at": "2026-12-04T18:43:57.019298Z",
+          "id": "7f3b86a8-5d70-42c1-8e41-565227102c4d"
+        },
+        "autosaved_data_restored_and_later_write_lost": true
+      },
+      "passed": true
+    },
+    "14i_fenced_node_returns": {
+      "fenced_node_with_old_certificate_quarantined_its_disk": true,
+      "still_fenced_after_heartbeats": true,
+      "start_on_fenced_node_status": 409,
+      "one_vm_while_fenced": true,
+      "start_on_returned_node_status": 200,
+      "recovered_sandbox_untouched": true,
+      "one_vm_per_sandbox_at_end": true,
+      "quarantined_disk_kept_unsaved_data": true,
+      "passed": true
+    }
+  },
+  "tables_kept_after_node_shutdown": [
+    "table inet ortam_170_caps",
+    "table inet ortam_194_caps",
+    "table inet ortam_194",
+    "table arp ortam_194",
+    "table inet ortam_170",
+    "table arp ortam_170"
+  ],
+  "volume_groups_left": {
+    "volume_groups": [],
+    "loop_devices": [],
+    "files": []
+  },
+  "all_passed": true
+}

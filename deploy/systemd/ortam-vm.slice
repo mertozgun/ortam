@@ -1,0 +1,14 @@
+# The slice every Sandbox VM unit runs in (ortam-node starts them with --slice ortam-vm.slice;
+# without this file systemd creates the slice with the same defaults).
+#
+# CPU: each VM's weight is 100 per vCPU and counts among the VMs in this slice. The slice as a
+# whole has the default weight, the same as system.slice: when the server is out of CPU, all
+# Sandboxes together and the server's own services (ortam-node, ortam-control, PostgreSQL)
+# get half each, so no load in the Sandboxes starves the services that run them.
+#
+# To hold memory or CPU back for the server itself, set MemoryMax= or CPUQuota= in a drop-in
+# (sudo systemctl edit ortam-vm.slice): setup.sh upgrade replaces this file, and ortam-doctor
+# fails while it differs from what setup installed.
+[Unit]
+Description=Ortam Sandbox VMs
+# What this unit confines and why: docs/decisions/0020-host-privilege-model.md

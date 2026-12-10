@@ -1,0 +1,426 @@
+{
+ "experiment": "exp28 test 1: classic dm-snapshot captures (transient store) under dm-era, over snapshot-origin over a thin LV, under memory pressure",
+ "host": "lab-3, EPYC 7232P (16 threads), 125 GiB RAM, SAMSUNG MZVL22T0HBLB NVMe (firmware GXB7801Q), Ubuntu 24.04, kernel 6.8.0-146-generic",
+ "storage": "linear LVs of ortam_vg on one NVMe partition (the empty thin pool of the lab was removed for the run and recreated afterwards); no loop files for I/O results",
+ "where": "inside a VM on lab-3 (Cloud Hypervisor, the host's kernel image and modules, 4 vCPU, 1 GiB RAM, its disk a real NVMe LV). NOT run on the host.",
+ "scripts": [
+  "spike/exp28_x.c",
+  "spike/exp28_dm.h",
+  "spike/exp28_vm.sh",
+  "spike/exp28_vmbatch.sh"
+ ],
+ "verdict": "dead: a write stalled 21.3 s (4 KiB chunks) and 10.5 s (16 KiB), over the 5 s limit; 64 KiB chunks 0.3 s in one 40 s run, but the cycle is structural",
+ "mechanism": [
+  "__origin_write holds _origins_lock and snap->lock for read and sleeps in mempool_alloc(pending pool, reserve 256) when the slab fails; the sleep ends at a free to THAT pool or after 5 s",
+  "pending_complete returns its element only after alloc_completed_exception(GFP_NOIO, no reserve), down_read(snap->lock) and retry_origin_bios -> down_read(_origins_lock)",
+  "any capture create/drop on any disk (register/unregister/reregister, origin resume/postsuspend) queues a writer on _origins_lock; `dmsetup status` and an invalidation queue one on snap->lock; queued writers block the completion's readers",
+  "dm_kcopyd_copy's job pool (reserve 8) is waited on under _origins_lock, too",
+  "dm-era's single worker is one of the tasks that sleeps"
+ ],
+ "source": "Ubuntu linux-source-6.8.0 6.8.0-146.146, read in full: dm-snap.c, dm-snap-transient.c, dm-kcopyd.c, dm-io.c, mempool.c, rwsem.c; no FAULT_INJECTION in the kernel, so pressure is real (hog processes killed by the OOM killer, about 700 in 40 s)",
+ "runs_40s_pressure": {
+  "none_osc": {
+   "result": {
+    "mode": "none",
+    "hog": "osc",
+    "poll": "status",
+    "chunk": 32,
+    "secs": 59,
+    "writes": 348585,
+    "write_errors": 0,
+    "first_errno": 0,
+    "max_write_inflight_ms_warm": 11.3,
+    "max_write_inflight_ms": 112.6,
+    "captures": 0,
+    "invalidated": 0,
+    "cap_op_failures": 0,
+    "cap_last_err": 0,
+    "cap_err_op": "",
+    "polls": 0,
+    "max_cap_op_ms": 0.0,
+    "max_cap_op": "",
+    "max_pause_ms": 0.0,
+    "oom_kills": 649,
+    "allocstalls": 176272,
+    "probe_first_ms": -1.0,
+    "probe_clear_ms": -1.0,
+    "probe_other_max_ms": 0.0,
+    "per_disk": [
+     {
+      "kind": "a",
+      "n": 166316,
+      "p50_us": 192,
+      "p99_us": 18432,
+      "p999_us": 65536,
+      "max_ms": 112.6
+     },
+     {
+      "kind": "b",
+      "n": 8316,
+      "p50_us": 768,
+      "p99_us": 36864,
+      "p999_us": 81920,
+      "max_ms": 108.1
+     },
+     {
+      "kind": "c",
+      "n": 16658,
+      "p50_us": 576,
+      "p99_us": 24576,
+      "p999_us": 81920,
+      "max_ms": 95.3
+     },
+     {
+      "kind": "s",
+      "n": 133054,
+      "p50_us": 240,
+      "p99_us": 20480,
+      "p999_us": 73728,
+      "max_ms": 107.2
+     }
+    ]
+   },
+   "hung_task_lines": 0,
+   "oom_kills_in_kernel_log": 649
+  },
+  "thin_osc": {
+   "result": {
+    "mode": "thin",
+    "hog": "osc",
+    "poll": "status",
+    "chunk": 32,
+    "secs": 59,
+    "writes": 194576,
+    "write_errors": 0,
+    "first_errno": 0,
+    "max_write_inflight_ms_warm": 62.6,
+    "max_write_inflight_ms": 391.9,
+    "captures": 38,
+    "invalidated": 0,
+    "cap_op_failures": 0,
+    "cap_last_err": 0,
+    "cap_err_op": "",
+    "polls": 0,
+    "max_cap_op_ms": 131.2,
+    "max_cap_op": "era_suspend",
+    "max_pause_ms": 281.4,
+    "oom_kills": 697,
+    "allocstalls": 179067,
+    "probe_first_ms": -1.0,
+    "probe_clear_ms": -1.0,
+    "probe_other_max_ms": 0.0,
+    "per_disk": [
+     {
+      "kind": "a",
+      "n": 71665,
+      "p50_us": 2560,
+      "p99_us": 131072,
+      "p999_us": 229376,
+      "max_ms": 339.8
+     },
+     {
+      "kind": "b",
+      "n": 8300,
+      "p50_us": 40960,
+      "p99_us": 229376,
+      "p999_us": 327680,
+      "max_ms": 381.7
+     },
+     {
+      "kind": "c",
+      "n": 16586,
+      "p50_us": 40960,
+      "p99_us": 212992,
+      "p999_us": 262144,
+      "max_ms": 328.5
+     },
+     {
+      "kind": "s",
+      "n": 73784,
+      "p50_us": 1408,
+      "p99_us": 131072,
+      "p999_us": 229376,
+      "max_ms": 391.9
+     }
+    ]
+   },
+   "hung_task_lines": 0,
+   "oom_kills_in_kernel_log": 697
+  },
+  "classic_osc_128": {
+   "result": {
+    "mode": "classic",
+    "hog": "osc",
+    "poll": "status",
+    "chunk": 128,
+    "secs": 60,
+    "writes": 280869,
+    "write_errors": 0,
+    "first_errno": 0,
+    "max_write_inflight_ms_warm": 81.2,
+    "max_write_inflight_ms": 318.4,
+    "captures": 63,
+    "invalidated": 31,
+    "cap_op_failures": 0,
+    "cap_last_err": -1,
+    "cap_err_op": "read",
+    "polls": 1853,
+    "max_cap_op_ms": 111.8,
+    "max_cap_op": "read",
+    "max_pause_ms": 132.4,
+    "oom_kills": 697,
+    "allocstalls": 179723,
+    "probe_first_ms": -1.0,
+    "probe_clear_ms": -1.0,
+    "probe_other_max_ms": 0.0,
+    "per_disk": [
+     {
+      "kind": "a",
+      "n": 115530,
+      "p50_us": 5120,
+      "p99_us": 65536,
+      "p999_us": 114688,
+      "max_ms": 148.8
+     },
+     {
+      "kind": "b",
+      "n": 8324,
+      "p50_us": 18432,
+      "p99_us": 122880,
+      "p999_us": 163840,
+      "max_ms": 218.5
+     },
+     {
+      "kind": "c",
+      "n": 16650,
+      "p50_us": 18432,
+      "p99_us": 147456,
+      "p999_us": 212992,
+      "max_ms": 318.4
+     },
+     {
+      "kind": "s",
+      "n": 116424,
+      "p50_us": 2560,
+      "p99_us": 73728,
+      "p999_us": 131072,
+      "max_ms": 193.9
+     }
+    ]
+   },
+   "hung_task_lines": 0,
+   "oom_kills_in_kernel_log": 697
+  },
+  "classic_osc_32": {
+   "result": {
+    "mode": "classic",
+    "hog": "osc",
+    "poll": "status",
+    "chunk": 32,
+    "secs": 60,
+    "writes": 188965,
+    "write_errors": 0,
+    "first_errno": 0,
+    "max_write_inflight_ms_warm": 64.8,
+    "max_write_inflight_ms": 10542.5,
+    "captures": 44,
+    "invalidated": 19,
+    "cap_op_failures": 0,
+    "cap_last_err": -1,
+    "cap_err_op": "read",
+    "polls": 1498,
+    "max_cap_op_ms": 10412.4,
+    "max_cap_op": "o_resume",
+    "max_pause_ms": 10463.9,
+    "oom_kills": 702,
+    "allocstalls": 193526,
+    "probe_first_ms": -1.0,
+    "probe_clear_ms": -1.0,
+    "probe_other_max_ms": 0.0,
+    "per_disk": [
+     {
+      "kind": "a",
+      "n": 71246,
+      "p50_us": 4096,
+      "p99_us": 106496,
+      "p999_us": 180224,
+      "max_ms": 10486.4
+     },
+     {
+      "kind": "b",
+      "n": 6964,
+      "p50_us": 24576,
+      "p99_us": 245760,
+      "p999_us": 9437184,
+      "max_ms": 10488.7
+     },
+     {
+      "kind": "c",
+      "n": 13846,
+      "p50_us": 24576,
+      "p99_us": 180224,
+      "p999_us": 9437184,
+      "max_ms": 10492.9
+     },
+     {
+      "kind": "s",
+      "n": 72961,
+      "p50_us": 1664,
+      "p99_us": 98304,
+      "p999_us": 180224,
+      "max_ms": 10542.5
+     }
+    ]
+   },
+   "hung_task_lines": 0,
+   "oom_kills_in_kernel_log": 702,
+   "stacks": [
+    "mempool_alloc+",
+    "__origin_write",
+    "process_deferred_bios",
+    "rwsem_down_write_slowpath",
+    "rwsem_down_read_slowpath",
+    "pending_complete",
+    "io_schedule_timeout"
+   ]
+  },
+  "classic_osc_8": {
+   "result": {
+    "mode": "classic",
+    "hog": "osc",
+    "poll": "status",
+    "chunk": 8,
+    "secs": 59,
+    "writes": 130183,
+    "write_errors": 0,
+    "first_errno": 0,
+    "max_write_inflight_ms_warm": 124.3,
+    "max_write_inflight_ms": 21337.0,
+    "captures": 28,
+    "invalidated": 7,
+    "cap_op_failures": 0,
+    "cap_last_err": -1,
+    "cap_err_op": "read",
+    "polls": 948,
+    "max_cap_op_ms": 20769.1,
+    "max_cap_op": "status",
+    "max_pause_ms": 5076.1,
+    "oom_kills": 758,
+    "allocstalls": 191288,
+    "probe_first_ms": -1.0,
+    "probe_clear_ms": -1.0,
+    "probe_other_max_ms": 0.0,
+    "per_disk": [
+     {
+      "kind": "a",
+      "n": 53230,
+      "p50_us": 2048,
+      "p99_us": 163840,
+      "p999_us": 4718592,
+      "max_ms": 15614.1
+     },
+     {
+      "kind": "b",
+      "n": 4751,
+      "p50_us": 73728,
+      "p99_us": 3145728,
+      "p999_us": 20971520,
+      "max_ms": 21337.0
+     },
+     {
+      "kind": "c",
+      "n": 8449,
+      "p50_us": 32768,
+      "p99_us": 4718592,
+      "p999_us": 15728640,
+      "max_ms": 20856.5
+     },
+     {
+      "kind": "s",
+      "n": 40422,
+      "p50_us": 1920,
+      "p99_us": 196608,
+      "p999_us": 4718592,
+      "max_ms": 15630.2
+     }
+    ]
+   },
+   "hung_task_lines": 71,
+   "oom_kills_in_kernel_log": 758,
+   "stacks": [
+    "register_snapshot",
+    "mempool_alloc+",
+    "__origin_write",
+    "process_deferred_bios",
+    "rwsem_down_write_slowpath",
+    "rwsem_down_read_slowpath",
+    "pending_complete",
+    "io_schedule_timeout"
+   ]
+  },
+  "classic_osc_ev": {
+   "result": {
+    "mode": "classic",
+    "hog": "osc",
+    "poll": "events",
+    "chunk": 8,
+    "secs": 59,
+    "writes": 154505,
+    "write_errors": 0,
+    "first_errno": 0,
+    "max_write_inflight_ms_warm": 174.5,
+    "max_write_inflight_ms": 767.5,
+    "captures": 50,
+    "invalidated": 19,
+    "cap_op_failures": 0,
+    "cap_last_err": -1,
+    "cap_err_op": "read",
+    "polls": 1354,
+    "max_cap_op_ms": 272.6,
+    "max_cap_op": "read",
+    "max_pause_ms": 265.7,
+    "oom_kills": 708,
+    "allocstalls": 187689,
+    "probe_first_ms": -1.0,
+    "probe_clear_ms": -1.0,
+    "probe_other_max_ms": 0.0,
+    "per_disk": [
+     {
+      "kind": "a",
+      "n": 58182,
+      "p50_us": 5120,
+      "p99_us": 212992,
+      "p999_us": 327680,
+      "max_ms": 464.2
+     },
+     {
+      "kind": "b",
+      "n": 8308,
+      "p50_us": 73728,
+      "p99_us": 491520,
+      "p999_us": 589824,
+      "max_ms": 767.5
+     },
+     {
+      "kind": "c",
+      "n": 14629,
+      "p50_us": 90112,
+      "p99_us": 393216,
+      "p999_us": 524288,
+      "max_ms": 646.5
+     },
+     {
+      "kind": "s",
+      "n": 50231,
+      "p50_us": 1920,
+      "p99_us": 229376,
+      "p999_us": 393216,
+      "max_ms": 660.4
+     }
+    ]
+   },
+   "hung_task_lines": 0,
+   "oom_kills_in_kernel_log": 708
+  }
+ }
+}

@@ -1,0 +1,45 @@
+{
+ "experiment": "qual-f-final",
+ "git_commit": "273ffaf454dbdcad3e8d1a4560bd6af2b240d90d",
+ "harness_commit": "781c1e4925adc4439a8584719570bbe76d44535d",
+ "attempt": 1,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "place",
+  "reboot",
+  "back"
+ ],
+ "facts": {
+  "fixed_commit": "2ce1a60f2650dcef581beaee30581c5565dc2458",
+  "program_sha256": {
+   "p-fresh-2-ortam-control": "3304d5ce94d8e47985969fa91847411cfb976db4f31a531f0ecd0c3e82275426",
+   "p-fresh-2-ortam-node": "a86f75cd5ce89c9ed9fb915bcc3fd7a6980a6a4b20606d3a4dcf5459eca2e087",
+   "p-fresh-2-ortam-ssh": "a7745a97c52cfa5a5ec340ce76b4dddf8eb6aca2813e350d0aff0c63a7707d94",
+   "p-fresh-2-ortam-guest": "b416148b7638dd61693efe46f4f06d43cc60d193e645ede6f8509694a2a10ec8",
+   "p-fresh-2-ortam-resume": "19c99935395ed7a18e5845345f789288c91370c0dee52baf6b318fe44fce7579",
+   "p-fresh-2-ortam": "28c0910244f2d964b921e1b770f35df8e7e48f7550e624278950dd31ffeb82f2"
+  },
+  "f_seconds_to_unreachable": -1.0,
+  "f_seconds_to_online": 83.7,
+  "f_health_200_throughout": true,
+  "f_state_after_reboot": "Stopped",
+  "f_start_status": 200,
+  "f_started_from_own_disk": true,
+  "f_same_bytes": true,
+  "f_snapshot_status": 201,
+  "resume_active": {
+   "fresh-2": true
+  },
+  "f_doctor_ok": {
+   "fresh-2": true
+  },
+  "f_doctor_failed": {
+   "fresh-2": []
+  },
+  "f_status_problems": []
+ },
+ "rejected": [],
+ "unexpected": []
+}

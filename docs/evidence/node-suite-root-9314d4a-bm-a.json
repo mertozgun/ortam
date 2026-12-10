@@ -1,0 +1,45 @@
+{
+ "experiment": "node-suite-root",
+ "date": "2026-12-09",
+ "host": "bm-a",
+ "git_commit": "9314d4a9",
+ "question": "Do the node's tests pass as root on a lab server at the release's dependencies (serde_json 1.0.157, serde 1.0.230, pin-project-lite 0.2.19, ecdsa 0.17.1)?",
+ "setup": "bm-a reinstalled, deploy/host-prepare.sh --lab, the release build of the workspace, then the node's tests as root.",
+ "command": "cargo test --release -p ortam-node, as root",
+ "exit_status": 101,
+ "result": "FAILED. 332 passed; 2 failed; 6 ignored; 0 measured; 0 filtered out; finished in 38.69s",
+ "failed": [
+  {
+   "test": "jail::tests::a_run_directory_is_new_private_and_the_users_only_one",
+   "panic": "crates/node/src/jail.rs:590:37: called `Result::unwrap_err()` on an `Ok` value: ()"
+  },
+  {
+   "test": "jail::tests::a_vm_user_owns_its_disk_and_no_other_device",
+   "panic": "crates/node/src/jail.rs:565:81: called `Result::unwrap()` on an `Err` value: give /tmp/.tmp2vNWoT/dm-2 to uid 0"
+  }
+ ],
+ "why_they_fail_as_root": "Both tests assume the user running them is not root. a_run_directory_is_new_private_and_the_users_only_one expects giving a directory to another user to fail ('a test cannot give a directory away'); as root it succeeds. a_vm_user_owns_its_disk_and_no_other_device makes a hand-over to uid 0 fail as a device that was removed, then hands the disk to the test's own uid; as root that uid is 0 too.",
+ "jail_tests_unprivileged": {
+  "command": "the same test binary, filtered to jail::, as user nobody with HOME and TMPDIR set to /tmp",
+  "result": "ok. 11 passed; 0 failed; 0 ignored; 0 measured; 329 filtered out; finished in 0.00s",
+  "tests": {
+   "jail::tests::paths_named_in_a_unit_must_read_as_one_path": "ok",
+   "jail::tests::every_slot_has_a_user_of_its_own": "ok",
+   "jail::tests::a_larger_vm_gets_more_memory_and_cpu_and_the_same_jail": "ok",
+   "jail::tests::a_run_directory_is_new_private_and_the_users_only_one": "ok",
+   "jail::tests::the_node_runs_vms_only_with_ksm_off": "ok",
+   "jail::tests::the_run_directories_filesystem_is_sized_for_the_nodes_slots": "ok",
+   "jail::tests::a_slot_whose_user_has_a_process_is_not_free": "ok",
+   "jail::tests::the_unit_of_a_vm_is_the_golden_one": "ok",
+   "jail::tests::dev_kvm_must_be_the_vm_groups_alone": "ok",
+   "jail::tests::a_slot_without_a_user_stops_the_node": "ok",
+   "jail::tests::a_vm_user_owns_its_disk_and_no_other_device": "ok"
+  },
+  "note": "The per-test lines are from a second identical run three minutes later; the run in the script gave the same summary, 11 passed, 0 failed."
+ },
+ "host_state": {
+  "what": "the host's ortam_ nftables tables, the count of otap interfaces and the md5 of `ip rule show`, before and after the suite",
+  "before": "no tables, 0 interfaces, 49f24fc1221a",
+  "after": "no tables, 0 interfaces, 49f24fc1221a"
+ }
+}

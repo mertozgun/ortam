@@ -1,0 +1,380 @@
+{
+  "experiment": "exp16-restore-drill",
+  "adr": "docs/decisions/0012-postgres-is-the-only-control-state.md",
+  "timestamp": "2026-12-02T15:14:57Z",
+  "setup": "2 nodes on one bare-metal host, LVM-thin, Cloud Hypervisor, RustFS for Sandbox packs; Control database in PostgreSQL 16 cluster 16/drill, archived by pgBackRest (stanza drill, archive-async=n) to the repository named under provenance. Disaster = SIGKILL Control and all PostgreSQL processes, delete the data directory.",
+  "provenance": {
+    "git_commit": "2aa3dcadd2e597f9bc66de8b4984499fc56ed7e7",
+    "harness_sha256": "689ad342c0a162edb9bace8953ae4bf43de30680ac94d887ad553868251b2a77",
+    "host_kernel": "6.8.0-146-generic",
+    "host_label": "lab2",
+    "pgbackrest_repository": {
+      "type": "posix",
+      "path": "/var/lib/pgbackrest",
+      "on_this_host": true
+    },
+    "postgres_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+    "pgbackrest_version": "pgBackRest 2.50",
+    "archive_timeout": "10s",
+    "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+    "s3_server_version": "rustfs 1.0.7\nbuild time   : 2026-11-26 03:54:01 +00:00\nbuild profile: release\nbuild os     : linux-x86_64\nbuild target : x86_64-unknown-linux-musl\nrust version : rustc 1.100.0 (0ef1bc386 2026-11-09)\nrust channel : stable-x86_64-unknown-linux-musl\ngit branch   : \ngit commit   : 03c8a1733d57a6ffc3095f63f765d396f5d04a3a\ngit tag      : 1.0.7\ngit status   :",
+    "control_flags": {
+      "backup_retention_secs": 3600,
+      "gc_grace_secs": 0,
+      "node_timeout_secs": 30
+    }
+  },
+  "server_left_clean": {
+    "pgbackrest_check_ok": true,
+    "vm_units": [],
+    "lvs": [],
+    "processes": []
+  },
+  "items": {
+    "1_clean_restore": {
+      "title": "Restore with pgBackRest, mark-restored, cold-start every Sandbox, data matches",
+      "passed": true,
+      "checks": {
+        "barrier_lifted_after_both_nodes_reported": true,
+        "nodes_stopped_every_vm": true,
+        "running_disk_quarantined_on_node": true,
+        "a_cold_start_from_storage": true,
+        "a_data_matches": true,
+        "d1_exactly_one_vm_per_running_sandbox": true,
+        "d1_exactly_one_open_activation_per_running_sandbox": true,
+        "d1_d_has_no_vm": true
+      }
+    },
+    "2_lost_wal_tail": {
+      "title": "A save and a delete after the last archived WAL: save absent but its disk quarantined and promotable; delete reappears",
+      "passed": true,
+      "checks": {
+        "nothing_archived_after_tail_start": true,
+        "save_and_delete_acknowledged_in_tail": true,
+        "tail_save_not_in_restored_database": true,
+        "tail_save_disk_quarantined_on_node": true,
+        "b_without_tail_cold_start_from_storage": true,
+        "b_without_tail_data_matches": true,
+        "quarantined_disk_promoted": true,
+        "promoted_disk_has_tail_save": true,
+        "tail_delete_reappears": true,
+        "d_reappeared_cold_start_from_storage": true,
+        "d_reappeared_data_matches": true
+      },
+      "tail_objects_left_in_storage_without_rows": 6
+    },
+    "3_repeated_and_earlier_restore": {
+      "title": "Same backup twice and an earlier point: one authority, one VM per Sandbox, epochs increase",
+      "passed": true,
+      "checks": {
+        "d2_a_cold_start_from_storage": true,
+        "d2_a_data_matches": true,
+        "d2_b_promoted_cold_start_from_storage": true,
+        "d2_b_promoted_data_matches": true,
+        "d2_exactly_one_vm_per_running_sandbox": true,
+        "d2_exactly_one_open_activation_per_running_sandbox": true,
+        "d2_d_has_no_vm": true,
+        "d3_same_database_state_as_d1": true,
+        "d3_barrier_lifted": true,
+        "d3_nodes_stopped_every_vm": true,
+        "d3_a_cold_start_from_storage": true,
+        "d3_a_data_matches": true,
+        "d3_b_cold_start_from_storage": true,
+        "d3_b_data_matches": true,
+        "d3_d_cold_start_from_storage": true,
+        "d3_d_data_matches": true,
+        "d3_exactly_one_vm_per_running_sandbox": true,
+        "d3_exactly_one_open_activation_per_running_sandbox": true,
+        "d4_sandboxes_created_after_backup_are_gone": true,
+        "d4_a_cold_start_from_storage": true,
+        "d4_a_data_matches": true,
+        "d4_exactly_one_vm_per_running_sandbox": true,
+        "d4_exactly_one_open_activation_per_running_sandbox": true,
+        "d4_b_has_no_vm": true,
+        "d4_d_has_no_vm": true,
+        "epochs_strictly_increase": true,
+        "nodes_hold_the_newest_epoch": true
+      },
+      "epochs": [
+        1,
+        1796224589887497,
+        1796224640555812,
+        1796224675256524,
+        1796224700602102
+      ]
+    },
+    "4_zombie_control": {
+      "title": "A Control on the old database and epoch cannot start a VM or get an operation accepted",
+      "passed": true,
+      "checks": {
+        "zombie_is_on_old_epoch": true,
+        "zombie_start_refused_by_node": true,
+        "zombie_exec_refused_by_node": true,
+        "zombie_stop_refused_by_node": true,
+        "zombie_rejects_report_from_node_on_new_epoch": true,
+        "late_completion_was_accepted_from_the_owning_node": true,
+        "late_completion_does_not_change_restored_outcome": true,
+        "real_sandboxes_untouched": true,
+        "after_zombie_exactly_one_vm_per_running_sandbox": true,
+        "after_zombie_exactly_one_open_activation_per_running_sandbox": true
+      },
+      "zombie_start": {
+        "status": 502,
+        "body": "{\"error\": \"node start not done: HTTP 409 Conflict: {\\\"error\\\":\\\"stale Start cluster_epoch for e5f74711-a512-4b72-b8c7-1a7b39a8e97e: requested 1 < node observed_cluster_epoch 1796224589887497\\\"}\"}"
+      },
+      "zombie_exec": {
+        "status": 502,
+        "body": "{\"error\": \"node exec not launched: HTTP 409 Conflict: {\\\"error\\\":\\\"stale Exec cluster_epoch for 92df39bd-36a9-4661-9e0e-4a9f2afb8b1c: requested 1 < node observed_cluster_epoch 1796224589887497\\\"}\"}"
+      },
+      "zombie_stop": {
+        "status": 502,
+        "body": "{\"error\": \"node stop failed: HTTP 409 Conflict: {\\\"error\\\":\\\"stale Stop cluster_epoch for 92df39bd-36a9-4661-9e0e-4a9f2afb8b1c: requested 1 < node observed_cluster_epoch 1796224589887497\\\"}\"}"
+      },
+      "node_report_to_zombie": {
+        "status": 409,
+        "body": "{\"error\": \"node_epoch_ahead_of_control: node 'node-1' holds cluster_epoch 1796224589887497 > Control cluster_epoch 1; if the database was restored, run `ortam-control mark-restored --min-epoch 1796224589887498`\"}"
+      },
+      "late_completion_from_before_restore": {
+        "status": 200,
+        "outcome_before": "machine_lost",
+        "outcome_after": "machine_lost"
+      }
+    },
+    "5_unreachable_and_missing_node": {
+      "title": "An unreachable node and a node missing from the restored database hold the barrier until handled",
+      "passed": true,
+      "checks": {
+        "node1_reports_in_and_node2_keeps_barrier": true,
+        "barrier_still_held_by_unreachable_node": true,
+        "start_refused_while_barrier_held": true,
+        "fence_confirm_lifts_barrier": true,
+        "missing_node_listed_as_waiting": true,
+        "missing_node_alone_holds_barrier": true,
+        "missing_node_is_refused_until_it_joins_again": true,
+        "missing_node_reports_in_and_barrier_lifts": true,
+        "missing_node_stopped_its_vms": true
+      },
+      "unreachable_node_vms_still_running_before_fence": 2,
+      "missing_node_heartbeat_status_before_rejoin": 403
+    },
+    "6_stale_presigned_links": {
+      "title": "An upload through a link issued before the restore lands as an object no restore point references",
+      "passed": true,
+      "checks": {
+        "late_upload_accepted_by_storage": true,
+        "link_is_create_only": true,
+        "its_pack_is_retired_and_uncommitted": true,
+        "no_restore_point_references_it": true,
+        "gc_does_not_delete_it_inside_the_backup_window": true
+      },
+      "link_age_at_upload_s": 35.8,
+      "adr_item_fully_proven": false,
+      "sweep": "not observed: a retired allocation is swept 3660 s after retirement (longest link lifetime + 60 s) and, after mark-restored, not before the backup retention has passed",
+      "objects_without_any_row_in_final_database": 72,
+      "stale_upload_is_one_of_them": true,
+      "known_gap": "objects whose allocation rows are not in the restored database are never swept"
+    },
+    "7_gc_backup_horizon": {
+      "title": "GC pauses without a recent backup report and keeps what a retained backup needs",
+      "passed": true,
+      "checks": {
+        "paused_when_no_backup_reported": true,
+        "status_says_why": true,
+        "unpaused_after_report_backup_ok": true,
+        "unreferenced_pack_kept_inside_backup_retention": true,
+        "pack_of_sandbox_deleted_after_backup_kept": true,
+        "reappeared_sandbox_data_still_in_storage": true,
+        "paused_after_restoring_a_backup_that_predates_its_own_report": true,
+        "paused_when_last_backup_too_old": true,
+        "deletes_only_after_report_and_past_retention": true
+      }
+    },
+    "8_measured": {
+      "title": "Loss window, restore time, barrier time, cold-start time",
+      "passed": true,
+      "checks": {
+        "loss_window_within_archive_timeout_plus_push": true,
+        "every_restore_measured": true,
+        "barrier_time_measured": true
+      },
+      "loss_window": {
+        "archive_timeout": "10s",
+        "seconds_since_last_archived_segment_at_disaster": 3.22,
+        "measured_loss_s": 3.81,
+        "last_committed_marker_age_at_disaster_s": 0.42,
+        "method": "a marker row committed every 0.5 s; loss = disaster time minus the newest marker in the restored database"
+      },
+      "restores": [
+        {
+          "disaster": "d1",
+          "restore_args": [],
+          "pgbackrest_restore_s": 5.8,
+          "postgres_start_to_writable_s": 3.1,
+          "timeline_after": 2,
+          "epoch_in_restored_database": 1,
+          "sandboxes_fingerprint_in_restored_database": "900f075c2f480d15cb28ad2367e27efd",
+          "epoch_after_mark_restored": 1796224589887497,
+          "nodes_in_restored_database": [
+            "node-1",
+            "node-2"
+          ],
+          "waiting_nodes": [
+            "node-1",
+            "node-2"
+          ],
+          "sandboxes_to_cold_restore": 3,
+          "mark_restored_to_barrier_lifted_s": 4.9
+        },
+        {
+          "disaster": "d2",
+          "restore_args": [],
+          "pgbackrest_restore_s": 5.8,
+          "postgres_start_to_writable_s": 3.2,
+          "timeline_after": 3,
+          "epoch_in_restored_database": 1796224589887497,
+          "sandboxes_fingerprint_in_restored_database": "27d55f842f10a0916177e5b671133dac",
+          "epoch_after_mark_restored": 1796224640555812,
+          "nodes_in_restored_database": [
+            "node-1",
+            "node-2"
+          ],
+          "waiting_nodes": [
+            "node-1",
+            "node-2"
+          ],
+          "sandboxes_to_cold_restore": 3
+        },
+        {
+          "disaster": "d3",
+          "restore_args": [
+            "--set=20261202-151536F_20261202-151608D",
+            "--target-timeline=1"
+          ],
+          "pgbackrest_restore_s": 5.8,
+          "postgres_start_to_writable_s": 3.1,
+          "timeline_after": 4,
+          "epoch_in_restored_database": 1,
+          "sandboxes_fingerprint_in_restored_database": "900f075c2f480d15cb28ad2367e27efd",
+          "epoch_after_mark_restored": 1796224675256524,
+          "nodes_in_restored_database": [
+            "node-1",
+            "node-2"
+          ],
+          "waiting_nodes": [
+            "node-1",
+            "node-2"
+          ],
+          "sandboxes_to_cold_restore": 3,
+          "mark_restored_to_barrier_lifted_s": 5.8
+        },
+        {
+          "disaster": "d4",
+          "restore_args": [
+            "--set=20261202-151536F",
+            "--type=immediate",
+            "--target-action=promote"
+          ],
+          "pgbackrest_restore_s": 5.7,
+          "postgres_start_to_writable_s": 3.1,
+          "timeline_after": 5,
+          "epoch_in_restored_database": 1,
+          "sandboxes_fingerprint_in_restored_database": "8bbc26838b5155ec37aca45f6a27b782",
+          "epoch_after_mark_restored": 1796224700602102,
+          "nodes_in_restored_database": [
+            "node-1"
+          ],
+          "waiting_nodes": [
+            "node-1",
+            "node-2"
+          ],
+          "sandboxes_to_cold_restore": 1
+        }
+      ],
+      "cold_starts": [
+        {
+          "sandbox": "a",
+          "node": "node-2",
+          "wall_ms": 3075,
+          "restore_ms": 1562,
+          "boot_ms": 1409
+        },
+        {
+          "sandbox": "b_without_tail",
+          "node": "node-2",
+          "wall_ms": 2969,
+          "restore_ms": 1506,
+          "boot_ms": 1379
+        },
+        {
+          "sandbox": "d_reappeared",
+          "node": "node-1",
+          "wall_ms": 3015,
+          "restore_ms": 1594,
+          "boot_ms": 1334
+        },
+        {
+          "sandbox": "d2_a",
+          "node": "node-1",
+          "wall_ms": 3111,
+          "restore_ms": 1528,
+          "boot_ms": 1488
+        },
+        {
+          "sandbox": "d2_b_promoted",
+          "node": "node-1",
+          "wall_ms": 3073,
+          "restore_ms": 1562,
+          "boot_ms": 1408
+        },
+        {
+          "sandbox": "d3_a",
+          "node": "node-1",
+          "wall_ms": 3097,
+          "restore_ms": 1622,
+          "boot_ms": 1385
+        },
+        {
+          "sandbox": "d3_b",
+          "node": "node-2",
+          "wall_ms": 3013,
+          "restore_ms": 1474,
+          "boot_ms": 1441
+        },
+        {
+          "sandbox": "d3_d",
+          "node": "node-2",
+          "wall_ms": 3000,
+          "restore_ms": 1548,
+          "boot_ms": 1370
+        },
+        {
+          "sandbox": "d4_a",
+          "node": "node-1",
+          "wall_ms": 3050,
+          "restore_ms": 1557,
+          "boot_ms": 1397
+        }
+      ],
+      "database_size_mib": 38,
+      "diff_backup_s": {
+        "backup_a": 8.6,
+        "backup_b": 3.1
+      }
+    },
+    "startup_guard": {
+      "title": "Control refuses to start on a restored database before mark-restored",
+      "passed": true,
+      "checks": {
+        "d1_refused": true,
+        "d1_dry_run_changes_nothing": true,
+        "d2_refused": true,
+        "d2_dry_run_changes_nothing": true,
+        "d3_refused": true,
+        "d3_dry_run_changes_nothing": true,
+        "d4_refused": true,
+        "d4_dry_run_changes_nothing": true
+      }
+    }
+  },
+  "all_passed": true
+}

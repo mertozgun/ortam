@@ -1,0 +1,37 @@
+{
+  "experiment": "exp8_resize_fiemap_loopback",
+  "timestamp": "2026-11-30T22:22:44Z",
+  "online_resize_12g_to_60g": {
+    "df_before_resize": "12G",
+    "resize2fs_ms": 387.1,
+    "resize2fs_ok": true,
+    "df_after_resize": "59G",
+    "post_resize_write_trim_docker_ok": true,
+    "live_snap_60g_ms": 207.2,
+    "snap_logical_gib": 60.0,
+    "snap_actual_mib": 1409.0
+  },
+  "fiemap_delta_reconstruction": {
+    "image_gib": 12.0,
+    "total_1m_slots": 12288,
+    "fiemap_diff_ms": 24.9,
+    "extents_s1": 1159,
+    "extents_s2": 1865,
+    "unchanged_slots": 11612,
+    "changed_data_slots_mib": 225,
+    "newly_zero_slots_mib": 451,
+    "sha256_s2": "de759e444f30073188fc38244e2f8b1372f9603606b485612ebff23e84c7378b",
+    "sha256_reconstructed": "de759e444f30073188fc38244e2f8b1372f9603606b485612ebff23e84c7378b",
+    "bit_for_bit_identical": true
+  },
+  "loopback_xfs_fallback": {
+    "ok": true,
+    "clone_ms": 50.93,
+    "boot_s": 1.314,
+    "live_snap_stall_ms": 223.91,
+    "fio_read_iops": 71341.5,
+    "fio_write_iops": 30651.3,
+    "fio_write_p99_us": 4177.9
+  },
+  "all_passed": true
+}

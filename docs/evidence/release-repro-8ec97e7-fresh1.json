@@ -1,0 +1,47 @@
+{
+  "experiment": "release-repro",
+  "what": "The same commit built from two checkout paths on one host with deploy/build-release.sh, and the base image and kernel built from each release with images/build-base.sh and images/build-kernel.sh --rebuild into separate output directories.",
+  "git_commit": "8ec97e70ef6138a1aff5cfe7d324adefb60d8bd2",
+  "host": "fresh-1 (AMD EPYC 8024P, Ubuntu 24.04.5, a fresh OS), Rust 1.100.1",
+  "checkouts": [
+    "~/ortam",
+    "~/elsewhere/another-checkout/ortam"
+  ],
+  "release_binaries_sha256": {
+    "ortam": "ea973184e0ec99debba785b425b4b7cef9ba20a3e98785706d7bd255e1a0287a",
+    "ortam-control": "287ef3680ef63882cf639d6ae60e227ab38d2ba8c3de8951b25ab87f578a9537",
+    "ortam-guest": "3997a662dd83f794c6ca586389fc9267aabfdca1eadb1f799d5a91b6936376d3",
+    "ortam-node": "384a68d4f2e6db5766f4b3e73a015b563962cf7aa84c5ab756d5b5564d95be36",
+    "ortam-ssh": "ce5b83403bcf1f212bb3c98a6e14c21c2b53fc9e3d99b912bf6ea294e5340eb0"
+  },
+  "binaries_identical_across_checkouts": true,
+  "images": {
+    "base": {
+      "version": "ubuntu-24.04-7e2a4edba763",
+      "raw_sha256": "7e2a4edba7635eb439ba614041e57e1cf81f40bd46cdb307a891dca18f8ac616",
+      "archive_sha256": "4af0946c654de128a1923e60e6cb5006304ff66ba97aa80b09c9b67bbdaf2c62",
+      "identical_from_both_checkouts": true,
+      "build_seconds": {
+        "first, packages downloaded": 398,
+        "second, packages cached": 89
+      }
+    },
+    "kernel": {
+      "version": "linux-6.8.0-151-generic-5b908c7e9c63",
+      "raw_sha256": "5b908c7e9c63ef1bbfb1c7ae25a6c68eae266fe7ab4f59ad4ce2688845bd31cb",
+      "archive_sha256": "282bd7ea902e474d6cff7522f7ed06e3e24c00998587d6f3ef63619739b098f3",
+      "identical_from_both_checkouts": true,
+      "also_identical_to": "the kernel built on the same host the day before for install-layout1-99f1aff (same version)",
+      "build_seconds": {
+        "first": 109,
+        "second": 12
+      }
+    }
+  },
+  "pinned_in": "deploy/artifacts/base.json and kernel.json at f7b5ab7; later releases built from the same Rust code carry the same ortam-guest (3997a662...), checked by setup",
+  "tarball": {
+    "at_8ec97e7": "differed between the two checkouts (file times and gzip header)",
+    "at_eaa68d4": "after making the tarball deterministic: 80a2e771752ae400de50739bdc6ee9138e86f839e7650747df15b68d8a8faaed from both checkouts and from a third build of the first checkout"
+  },
+  "not_shown": "a build on another host, another user's home (another CARGO_HOME path), or another gcc; ortam-guest links no C code"
+}

@@ -1,0 +1,136 @@
+{
+  "experiment": "exp16-restore-drill",
+  "adr": "docs/decisions/0012-postgres-is-the-only-control-state.md",
+  "timestamp": "2026-12-05T06:59:48Z",
+  "setup": "2 nodes on one bare-metal host, each with a volume group of its own on a loop file, Cloud Hypervisor, RustFS for Sandbox packs; Control database in PostgreSQL 16 cluster 16/drill, archived by pgBackRest (stanza drill, archive-async=n) to the repository named under provenance; cluster and stanza created empty at the start of the run. Disaster = SIGKILL Control and all PostgreSQL processes, delete the data directory.",
+  "provenance": {
+    "git_commit": "8f9420d",
+    "harness_sha256": "8a3661d062f91ac075da916d211f5f02b055ea3b8ff97ffcc8cd81d1cef000ca",
+    "unattended_upgrade_timers_held_for_the_run": [
+      "apt-daily.timer",
+      "apt-daily-upgrade.timer"
+    ],
+    "host_kernel": "6.8.0-146-generic",
+    "host_label": "fresh-2",
+    "pgbackrest_repository": {
+      "type": "posix",
+      "path": "/var/lib/pgbackrest",
+      "on_this_host": true
+    },
+    "postgres_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+    "pgbackrest_version": "pgBackRest 2.50",
+    "archive_timeout": "10s",
+    "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+    "s3_server_version": "rustfs 1.0.7\nbuild time   : 2026-11-26 03:54:01 +00:00\nbuild profile: release\nbuild os     : linux-x86_64\nbuild target : x86_64-unknown-linux-musl\nrust version : rustc 1.100.0 (0ef1bc386 2026-11-09)\nrust channel : stable-x86_64-unknown-linux-musl\ngit branch   : \ngit commit   : 03c8a1733d57a6ffc3095f63f765d396f5d04a3a\ngit tag      : 1.0.7\ngit status   :",
+    "control_flags": {
+      "gc_grace_secs": 0,
+      "node_timeout_secs": 30
+    },
+    "images": [
+      {
+        "what": "base",
+        "pin": "deploy/artifacts/base.json",
+        "how": "reused",
+        "version": "ubuntu-24.04-e6bc099fef6b",
+        "sha256": "e6bc099fef6bd1371e87910038a3640576c9428501af09af23874f2e22635384",
+        "archive_sha256": "e948117f2409f0e253cf68433246871b5dfd7969e4297980d5e7c84f55cc8145",
+        "matches_pin": true,
+        "seconds": 0.3
+      },
+      {
+        "what": "kernel 6.8.0-151",
+        "pin": "deploy/artifacts/kernel.json",
+        "how": "reused",
+        "version": "linux-6.8.0-151-generic-5b908c7e9c63",
+        "sha256": "5b908c7e9c63ef1bbfb1c7ae25a6c68eae266fe7ab4f59ad4ce2688845bd31cb",
+        "archive_sha256": "282bd7ea902e474d6cff7522f7ed06e3e24c00998587d6f3ef63619739b098f3",
+        "matches_pin": true,
+        "seconds": 0.2
+      }
+    ]
+  },
+  "error": "AssertionError: (503, {'error': 'disk_being_settled: node \\'node-2\\' holds a disk of the Sandbox that Control decides about first; try again: {\"error\":\"disk_being_settled\",\"retry_after_secs\":10}'})",
+  "traceback": "Traceback (most recent call last):\n  File \"/srv/ortam-bm-slice/spike/exp16_restore_drill.py\", line 782, in main\n    must_start(b, \"node-2\")\n  File \"/srv/ortam-bm-slice/spike/exp16_restore_drill.py\", line 432, in must_start\n    assert st == 200 and body[\"state\"] == \"Running\", (st, body)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: (503, {'error': 'disk_being_settled: node \\'node-2\\' holds a disk of the Sandbox that Control decides about first; try again: {\"error\":\"disk_being_settled\",\"retry_after_secs\":10}'})\n",
+  "server_left_clean": {
+    "pgbackrest_check_ok": true,
+    "vm_units": [],
+    "lvs": [],
+    "processes": []
+  },
+  "items": {
+    "1_clean_restore": {
+      "title": "Restore with pgBackRest, mark-restored, cold-start every Sandbox, data matches",
+      "passed": true,
+      "checks": {
+        "barrier_lifted_after_both_nodes_reported": true,
+        "nodes_stopped_every_vm": true,
+        "running_disk_quarantined_on_node": true,
+        "a_cold_start_from_storage": true,
+        "a_data_matches": true
+      }
+    },
+    "2_lost_wal_tail": {
+      "title": "A save and a delete after the last archived WAL: save absent but its disk quarantined and promotable; delete reappears",
+      "passed": true,
+      "checks": {
+        "nothing_archived_after_tail_start": true,
+        "save_and_delete_acknowledged_in_tail": true,
+        "tail_save_not_in_restored_database": true,
+        "tail_save_disk_quarantined_on_node": true,
+        "b_without_tail_cold_start_from_storage": true,
+        "b_without_tail_data_matches": true,
+        "quarantined_disk_promoted": true
+      }
+    },
+    "3_repeated_and_earlier_restore": {
+      "title": "Same backup twice and an earlier point: one authority, one VM per Sandbox, epochs increase",
+      "passed": false,
+      "checks": {}
+    },
+    "4_zombie_control": {
+      "title": "A Control on the old database and epoch cannot start a VM or get an operation accepted",
+      "passed": false,
+      "checks": {}
+    },
+    "5_unreachable_and_missing_node": {
+      "title": "An unreachable node and a node missing from the restored database hold the barrier until handled",
+      "passed": false,
+      "checks": {}
+    },
+    "6_stale_presigned_links": {
+      "title": "An upload through a link issued before the restore lands as an object no restore point references",
+      "passed": false,
+      "checks": {}
+    },
+    "7_gc_backup_horizon": {
+      "title": "GC pauses without a recent backup report and keeps what a retained backup needs",
+      "passed": true,
+      "checks": {
+        "paused_when_no_backup_reported": true,
+        "status_says_why": true,
+        "unpaused_after_report_backup_ok": true,
+        "unreferenced_pack_kept_while_a_kept_backup_is_older": true,
+        "pack_of_sandbox_deleted_after_backup_kept": true
+      },
+      "oldest_kept_backup": {
+        "label": "20261205-071800F",
+        "started_at_unix": 1796455080
+      },
+      "g_packs_first_seen_unreferenced_at_unix": 1796455083.897776
+    },
+    "8_measured": {
+      "title": "Loss window, restore time, barrier time, cold-start time",
+      "passed": false,
+      "checks": {}
+    },
+    "startup_guard": {
+      "title": "Control refuses to start on a restored database before mark-restored",
+      "passed": true,
+      "checks": {
+        "d1_refused": true,
+        "d1_dry_run_changes_nothing": true
+      }
+    }
+  },
+  "all_passed": false
+}

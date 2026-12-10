@@ -1,0 +1,40 @@
+{
+  "experiment": "exp18-boot-time",
+  "git_commit": "89e4d05",
+  "label": "baseline-lab1",
+  "host_kernel": "6.8.0-151-generic",
+  "guest_kernel": "6.8.0-151-generic",
+  "kernel_artifact": "linux-6.8.0-151-generic-5b908c7e9c63",
+  "guest_loaded_a_module__modules_mount": [
+    "1",
+    "ro"
+  ],
+  "first_boot_ms": 1658,
+  "warm_boot_ms": [
+    1552,
+    1443,
+    1449,
+    1450,
+    1621,
+    1510,
+    1483,
+    1571,
+    1559,
+    1544,
+    2308,
+    1452,
+    1524,
+    1421,
+    1509,
+    1529,
+    1488,
+    1433,
+    1456,
+    1499
+  ],
+  "warm_boot_ms_median": 1504.0,
+  "warm_boot_ms_min_max": [
+    1421,
+    2308
+  ]
+}

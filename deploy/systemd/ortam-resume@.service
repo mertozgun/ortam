@@ -1,0 +1,21 @@
+# Resumes Sandbox disks that a cut holds for too long (ADR 0025, point 6). Installed with ortam-node as
+# ortam-resume@<volume group>.service, the node's --vg. The node and this process share the group's table: one table per
+# group, so two nodes of one host never share one. The node makes no cut while the table's clock stands still.
+[Unit]
+Description=Ortam: resume Sandbox disks held too long
+DefaultDependencies=no
+After=systemd-tmpfiles-setup.service
+Before=ortam-node.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/local/bin/ortam-resume %i /run/ortam/resume-%i.table
+Restart=always
+RestartSec=100ms
+OOMScoreAdjust=-1000
+LimitMEMLOCK=infinity
+# Both map the table file once: it is never removed while either runs.
+ExecStartPre=/usr/bin/mkdir -p /run/ortam
+
+[Install]
+WantedBy=multi-user.target

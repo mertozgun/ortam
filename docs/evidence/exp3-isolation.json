@@ -1,0 +1,25 @@
+{
+  "experiment": "exp3_isolation_jail_firewall",
+  "timestamp": "2026-11-30T22:05:19Z",
+  "vmm": "cloud-hypervisor",
+  "kernel": "ubuntu-stock.vmlinuz",
+  "checks": {
+    "host_listener_positive_control": true,
+    "sibling_listener_positive_control": true,
+    "host_tap_port_blocked": true,
+    "host_public_ip_blocked": true,
+    "metadata_blocked": true,
+    "sibling_vm_tap_blocked": true,
+    "sibling_vsock_cid_blocked": true,
+    "sibling_vsock_detail": "BLOCKED: TimeoutError timed out",
+    "unprivileged_vsock_port_denied": true,
+    "outbound_https_works": true,
+    "vmm_seccomp_mode": 2,
+    "vmm_seccomp_enabled": true,
+    "nft_tables": [
+      "table inet ortam"
+    ],
+    "ortam_table_isolated": true
+  },
+  "all_passed": true
+}

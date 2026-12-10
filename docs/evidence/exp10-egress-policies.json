@@ -1,0 +1,20 @@
+{
+  "experiment": "exp10_egress_policies",
+  "timestamp": "2026-11-30T22:23:31Z",
+  "allowlist_ip": "104.20.23.154",
+  "checks": {
+    "mode_internet": {
+      "example_com_ok": true,
+      "other_public_ip_ok": true
+    },
+    "mode_allowlist": {
+      "allowlisted_ip_ok": true,
+      "non_allowlisted_ip_blocked": true
+    },
+    "mode_isolated": {
+      "outbound_blocked": true,
+      "vsock_exec_works": true
+    }
+  },
+  "all_passed": true
+}

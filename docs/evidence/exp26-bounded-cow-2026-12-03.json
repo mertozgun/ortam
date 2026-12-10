@@ -1,0 +1,2487 @@
+{
+ "experiment": "exp26-bounded-cow",
+ "date": "2026-12-03",
+ "host": {
+  "label": "lab-1",
+  "kernel": "6.8.0-151-generic",
+  "os": "Ubuntu 24.04",
+  "thin-provisioning-tools": "0.9.0",
+  "lvm2": "2.03.16",
+  "storage": "throwaway VGs on loop files over ext4 on NVMe"
+ },
+ "kernel_source": "findings about dm-thin and persistent-data come from the approved v6.8 copies; dm-snapshot, kcopyd, loop and LVM sources were not read",
+ "summary": {
+  "outcome": "both candidates stopped by the coordinator; nothing here is a shipped design",
+  "design_c_partial": {
+   "what": "classic dm-snapshot capture, transient CoW store of 64 MiB outside the pool, store filled 100 times under an unlimited writer (1,056 MiB/s)",
+   "invalidated": 100,
+   "writer_errors": 0,
+   "leftovers": 0,
+   "event_counter_moved": 100,
+   "latency": {
+    "capture_life_whole": {
+     "n": 467708,
+     "p50_us": 3282.0,
+     "p99_us": 14695.8,
+     "p999_us": 108208.4,
+     "max_us": 141875.4
+    },
+    "capture_active_before_invalidation": {
+     "n": 11305,
+     "p50_us": 11840.1,
+     "p99_us": 118526.1,
+     "p999_us": 128058.1,
+     "max_us": 141875.4
+    },
+    "event_window_pm1s": {
+     "n": 394935,
+     "p50_us": 3277.6,
+     "p99_us": 16455.6,
+     "p999_us": 111320.5,
+     "max_us": 141875.4
+    },
+    "event_window_pm100ms": {
+     "n": 7791,
+     "p50_us": 11574.0,
+     "p99_us": 121356.0,
+     "p999_us": 131622.2,
+     "max_us": 141875.4
+    },
+    "inflight_at_invalidation": {
+     "n": 800,
+     "p50_us": 13029.2,
+     "p99_us": 129005.6,
+     "p999_us": 138131.9,
+     "max_us": 141875.4
+    },
+    "during_create_unpaused": {
+     "n": 2716,
+     "p50_us": 3865.1,
+     "p99_us": 57339.7,
+     "p999_us": 61002.9,
+     "max_us": 61992.2
+    },
+    "during_remove": {
+     "n": 5588,
+     "p50_us": 3267.9,
+     "p99_us": 9406.8,
+     "p999_us": 18461.8,
+     "max_us": 19057.8
+    }
+   },
+   "baseline": {
+    "n": 25677,
+    "p50_us": 2989.8,
+    "p99_us": 7472.0,
+    "p999_us": 11768.7,
+    "max_us": 23028.0
+   },
+   "kernel_lines": [
+    "Buffer I/O error on dev dm-13, logical block 1, async page read",
+    "Buffer I/O error on dev dm-13, logical block 1048190, async page read",
+    "Buffer I/O error on dev dm-13, logical block 1048448, async page read",
+    "Buffer I/O error on dev dm-13, logical block 1048452, async page read",
+    "Buffer I/O error on dev dm-13, logical block 1048484, async page read",
+    "Buffer I/O error on dev dm-13, logical block 1048526, async page read",
+    "Buffer I/O error on dev dm-13, logical block 65, async page read",
+    "device-mapper: snapshots: Invalidating snapshot: Unable to allocate exception."
+   ],
+   "not_run": [
+    "memory-pressure (possible deadlock) test",
+    "pool bound",
+    "write cost",
+    "correctness of saves",
+    "crash"
+   ]
+  },
+  "rule_1x_K_H": {
+   "argument": "a chunk is handed out only if free in the committed and the current map, one worker allocates; per running disk overshoot between two commits is min(|D|, limiter window 1,050 MiB + 2Q); holds only for a pool with no error and no crash and with a bounded Q",
+   "stopped_because": [
+    "holds only without I/O errors and crashes (leaks below)",
+    "Q is not a constant: the guest sets it, and a cap needs another device in the data path",
+    "leaked chunks are not attributed to any volume",
+    "dmsetup status and other ioctl commits run outside the pool thread and race the out-of-space mode switch"
+   ],
+   "sweep_of_H": "not run",
+   "cloud_hypervisor_v55_one_vm": {
+    "plain": [
+     {
+      "mark": "PROBE_START writes1m",
+      "seconds": 13.08,
+      "era_write_MiB": 1644.0,
+      "max_MiB_in_any_1s": 291.5,
+      "max_bios_in_flight": 31
+     },
+     {
+      "mark": "PROBE_START zeroout",
+      "seconds": 29.4,
+      "era_write_MiB": 4096.0,
+      "max_MiB_in_any_1s": 288.5,
+      "max_bios_in_flight": 52
+     },
+     {
+      "mark": "PROBE_START big16",
+      "seconds": 18.48,
+      "era_write_MiB": 2912.0,
+      "max_MiB_in_any_1s": 292.0,
+      "max_bios_in_flight": 58
+     },
+     {
+      "mark": "PROBE_DONE",
+      "seconds": 0.04,
+      "era_write_MiB": 0.0,
+      "max_MiB_in_any_1s": 0.0,
+      "max_bios_in_flight": 1
+     }
+    ],
+    "slow_device_2s_big_writes": [
+     {
+      "mark": "PROBE_START big16",
+      "seconds": 25.77,
+      "era_write_MiB": 1492.0,
+      "max_MiB_in_any_1s": 374.6,
+      "max_bios_in_flight": 520,
+      "max_chunks_allocated_not_replaced": 6178
+     },
+     {
+      "mark": "PROBE_DONE",
+      "seconds": 0.02,
+      "era_write_MiB": 0.0,
+      "max_MiB_in_any_1s": 0.0,
+      "max_bios_in_flight": 1,
+      "max_chunks_allocated_not_replaced": 0
+     }
+    ],
+    "write_zeroes": "offered to the guest; the host answers EINVAL on this stack and the guest falls back to limited writes",
+    "q_note": "6,178 chunks in flight is what this guest asked for (100 threads of 4 MiB), not an upper bound",
+    "loop_cap": "run failed (harness timeout), unmeasured"
+   }
+  },
+  "scripts_never_run": [
+   "exp26_thin.py run and hsweep",
+   "exp26_memvm.sh",
+   "exp26_batch.sh b, c, e",
+   "exp26_bounded_cow.py q1 and q3 to q6"
+  ],
+  "leak_failed_copies": {
+   "every_write_fails_for_3_s": "no leak in this run: the commit's own flush failed too, the transaction aborted, the pool went read-only. Shorter failures, or writes that fail while flushes succeed, are not covered by it",
+   "only_the_free_region_fails": {
+    "guest_write_errors": 40087,
+    "orphans": 39936,
+    "kernel_used": 48128,
+    "pool_total": 49152,
+    "thin_check_rc": 0,
+    "after_thin_repair_orphans": 0
+   }
+  },
+  "leak_crash": {
+   "emulation": "committed metadata copied while copies were in flight on a slow data device, pool brought back on that copy; no host crash",
+   "rounds": [
+    {
+     "in_flight_at_commit": 1000,
+     "orphans_after_restart": 1000,
+     "kernel_used_after_restart": 9192
+    },
+    {
+     "in_flight_at_commit": 940,
+     "orphans_after_restart": 1940,
+     "kernel_used_after_restart": 10132
+    },
+    {
+     "in_flight_at_commit": 934,
+     "orphans_after_restart": 2874,
+     "kernel_used_after_restart": 11066
+    }
+   ],
+   "survives_rewrite_of_the_disk": 2874,
+   "thin_check_rc": 0,
+   "after_thin_repair_orphans": 0
+  },
+  "detection": {
+   "used_minus_mapped_no_sharing": 1011,
+   "used_minus_mapped_with_one_clone": -7181,
+   "repair": "thin_repair of a copy of the inactive metadata, written back and the pool reactivated, brought used back to mapped (measured without clones and without a held metadata snapshot)",
+   "read_only_check": "not found: thin_repair prints no data count and thin_check returns 0 on a leaking pool; comparing used chunks cannot see leaked metadata references"
+  },
+  "status_cost": {
+   "idle_none": {
+    "status_calls": 0,
+    "tmeta_write_ios_in_8s": 0,
+    "status_ms_p50": null,
+    "status_ms_max": null,
+    "writer_p99_us": null
+   },
+   "idle_noflush": {
+    "status_calls": 77,
+    "tmeta_write_ios_in_8s": 0,
+    "status_ms_p50": 4.28,
+    "status_ms_max": 5.85,
+    "writer_p99_us": null
+   },
+   "idle_plain": {
+    "status_calls": 69,
+    "tmeta_write_ios_in_8s": 207,
+    "status_ms_p50": 16.08,
+    "status_ms_max": 21.22,
+    "writer_p99_us": null
+   },
+   "idle_lvs_pool": {
+    "status_calls": 56,
+    "tmeta_write_ios_in_8s": 0,
+    "status_ms_p50": 43.75,
+    "status_ms_max": 64.63,
+    "writer_p99_us": null
+   },
+   "idle_lvs_volumes": {
+    "status_calls": 56,
+    "tmeta_write_ios_in_8s": 0,
+    "status_ms_p50": 43.75,
+    "status_ms_max": 74.03,
+    "writer_p99_us": null
+   },
+   "with_writer_none": {
+    "status_calls": 0,
+    "tmeta_write_ios_in_8s": 334,
+    "status_ms_p50": null,
+    "status_ms_max": null,
+    "writer_p99_us": 8192
+   },
+   "with_writer_noflush": {
+    "status_calls": 77,
+    "tmeta_write_ios_in_8s": 342,
+    "status_ms_p50": 4.71,
+    "status_ms_max": 5.76,
+    "writer_p99_us": 8192
+   },
+   "with_writer_plain": {
+    "status_calls": 69,
+    "tmeta_write_ios_in_8s": 1793,
+    "status_ms_p50": 15.03,
+    "status_ms_max": 32.69,
+    "writer_p99_us": 18432
+   },
+   "with_writer_lvs_pool": {
+    "status_calls": 58,
+    "tmeta_write_ios_in_8s": 335,
+    "status_ms_p50": 39.9,
+    "status_ms_max": 49.13,
+    "writer_p99_us": 20480
+   },
+   "with_writer_lvs_volumes": {
+    "status_calls": 57,
+    "tmeta_write_ios_in_8s": 334,
+    "status_ms_p50": 40.34,
+    "status_ms_max": 56.57,
+    "writer_p99_us": 20480
+   }
+  },
+  "snapshot_lifetime_source_only": "dm-thin keeps 24 bits of mapping time and adds one per thin snapshot: 48 disks captured every 5 minutes is 13,824 a day, 2^24 after about 3.3 years (60 disks: 2.7 years), before clones; from there the unmasked time bit changes the stored block number. Applies to every design that takes thin snapshots. Design C would add one per clone only. Not tested.",
+  "status_reading_note": "the status and lvs latency figures include the writer's own metadata writes (334 in 8 s); net of them a plain status adds about 21 metadata writes per call under load. lvs adds none but raised the writer's p99 to 20.5 ms at about 7 calls a second, as plain status did (18.4 ms)",
+  "lab_notes": [
+   "LVM left four files of its own in /etc/lvm on lab-1 (listed, not deleted): backup/exp26q2mn_vg, archive/exp26q2mn_vg_00000-1570881621.vg, archive/exp26q2mn_vg_00001-1593427074.vg, archive/exp26t_vg_00000-1030871589.vg",
+   "dm_era, dm_delay, dm_flakey were loaded by these runs and unloaded at the end"
+  ]
+ },
+ "raw": {
+  "chprobe_delay": {
+   "version": "cloud-hypervisor v55.0",
+   "args": [
+    "plain",
+    "delay=2000"
+   ],
+   "base_used_chunks": 65536,
+   "vm_rc": 124,
+   "vm_output": "cloud-hypervisor:  16.759506s: <_disk0_q0> WARN:virtio-devices/src/block.rs:376 -- Request failed: Request { request_type: WriteZeroes, sector: 0, data_descriptors: [(GuestAddress(13b0e50), 10)], writeback: true, start: Instant { tv_sec: dfef, tv_nsec: 33229a89 } } AsyncWriteZeroes(WriteZeroes(Os { code: 22, kind: InvalidInput, message: \"Invalid argument\" }))\n",
+   "guest": [
+    "Q write_zeroes_max_bytes 2199023255040",
+    "Q discard_max_bytes 0",
+    "Q max_hw_sectors_kb 2147483647",
+    "Q max_sectors_kb 1280",
+    "Q max_segments 126",
+    "Q max_segment_size 4294967295",
+    "Q nr_requests 256",
+    "PROBE_START writes1m",
+    "big threads 8 MiB_each 1 total_MiB 8 seconds 13.28",
+    "PROBE_START zeroout"
+   ],
+   "phases": [
+    {
+     "mark": "PROBE_START writes1m",
+     "seconds": 16.3,
+     "era_write_MiB": 8.0,
+     "max_MiB_in_any_1s": 5.6,
+     "max_bios_in_flight": 27,
+     "max_chunks_allocated_not_replaced": 120
+    },
+    {
+     "mark": "PROBE_START zeroout",
+     "seconds": 165.28,
+     "era_write_MiB": 704.0,
+     "max_MiB_in_any_1s": 32.0,
+     "max_bios_in_flight": 96,
+     "max_chunks_allocated_not_replaced": 512
+    }
+   ],
+   "pool": {
+    "used": 65536,
+    "total": 196608,
+    "meta": "4401/262144",
+    "held": "-",
+    "mode": "rw"
+   }
+  },
+  "chprobe_delay_big": {
+   "version": "cloud-hypervisor v55.0",
+   "args": [
+    "plain",
+    "delay=2000",
+    "big"
+   ],
+   "base_used_chunks": 65536,
+   "vm_rc": 0,
+   "vm_output": "",
+   "guest": [
+    "Q write_zeroes_max_bytes 2199023255040",
+    "Q discard_max_bytes 0",
+    "Q max_hw_sectors_kb 2147483647",
+    "Q max_sectors_kb 1280",
+    "Q max_segments 126",
+    "Q max_segment_size 4294967295",
+    "Q nr_requests 256",
+    "Q after raise max_sectors_kb 2147483647",
+    "PROBE_START big16",
+    "big threads 100 MiB_each 4 total_MiB 1492 seconds 25.72",
+    "PROBE_DONE"
+   ],
+   "phases": [
+    {
+     "mark": "PROBE_START big16",
+     "seconds": 25.77,
+     "era_write_MiB": 1492.0,
+     "max_MiB_in_any_1s": 374.6,
+     "max_bios_in_flight": 520,
+     "max_chunks_allocated_not_replaced": 6178
+    },
+    {
+     "mark": "PROBE_DONE",
+     "seconds": 0.02,
+     "era_write_MiB": 0.0,
+     "max_MiB_in_any_1s": 0.0,
+     "max_bios_in_flight": 1,
+     "max_chunks_allocated_not_replaced": 0
+    }
+   ],
+   "pool": {
+    "used": 65536,
+    "total": 196608,
+    "meta": "4401/262144",
+    "held": "-",
+    "mode": "rw"
+   }
+  },
+  "chprobe_plain": {
+   "version": "cloud-hypervisor v55.0",
+   "args": [],
+   "vm_rc": 0,
+   "vm_output": "cloud-hypervisor:  13.549167s: <_disk0_q0> WARN:virtio-devices/src/block.rs:376 -- Request failed: Request { request_type: WriteZeroes, sector: 0, data_descriptors: [(GuestAddress(12ae070), 10)], writeback: true, start: Instant { tv_sec: df99, tv_nsec: 4d18622 } } AsyncWriteZeroes(WriteZeroes(Os { code: 22, kind: InvalidInput, message: \"Invalid argument\" }))\n",
+   "guest": [
+    "Q write_zeroes_max_bytes 2199023255040",
+    "Q discard_max_bytes 0",
+    "Q max_hw_sectors_kb 2147483647",
+    "Q max_sectors_kb 1280",
+    "Q max_segments 126",
+    "Q max_segment_size 4294967295",
+    "Q nr_requests 256",
+    "PROBE_START writes1m",
+    "big threads 8 MiB_each 1 total_MiB 1652 seconds 10.09",
+    "PROBE_START zeroout",
+    "BLKZEROOUT rc 0 errno 0 bytes 4294967296 seconds 26.39",
+    "Q after raise max_sectors_kb 2147483647",
+    "PROBE_START big16",
+    "big threads 128 MiB_each 4 total_MiB 2912 seconds 18.44",
+    "PROBE_DONE"
+   ],
+   "phases": [
+    {
+     "mark": "PROBE_START writes1m",
+     "seconds": 13.08,
+     "era_write_MiB": 1644.0,
+     "max_MiB_in_any_1s": 291.5,
+     "max_bios_in_flight": 31
+    },
+    {
+     "mark": "PROBE_START zeroout",
+     "seconds": 29.4,
+     "era_write_MiB": 4096.0,
+     "max_MiB_in_any_1s": 288.5,
+     "max_bios_in_flight": 52
+    },
+    {
+     "mark": "PROBE_START big16",
+     "seconds": 18.48,
+     "era_write_MiB": 2912.0,
+     "max_MiB_in_any_1s": 292.0,
+     "max_bios_in_flight": 58
+    },
+    {
+     "mark": "PROBE_DONE",
+     "seconds": 0.04,
+     "era_write_MiB": 0.0,
+     "max_MiB_in_any_1s": 0.0,
+     "max_bios_in_flight": 1
+    }
+   ],
+   "pool": {
+    "used": 65536,
+    "total": 196608,
+    "meta": "4401/262144",
+    "held": "-",
+    "mode": "rw"
+   }
+  },
+  "leak_crash": {
+   "cmd": [
+    "crash",
+    "3"
+   ],
+   "elapsed_s": 39.7,
+   "result": {
+    "rounds": [
+     {
+      "before": {
+       "kernel_used_chunks": 8192,
+       "kernel_total_chunks": 49152,
+       "mode": "rw",
+       "sum_mapped_chunks": 8192,
+       "orphans_used_minus_mapped": 0,
+       "lvs": {
+        "d0": "100.00",
+        "pool": "16.67"
+       }
+      },
+      "in_flight_chunks_at_commit": 1000,
+      "activation_rc": [
+       0,
+       0
+      ],
+      "activation_err": "",
+      "after_restart": {
+       "kernel_used_chunks": 9192,
+       "kernel_total_chunks": 49152,
+       "mode": "rw",
+       "sum_mapped_chunks": 8192,
+       "orphans_used_minus_mapped": 1000,
+       "lvs": {
+        "d0": "100.00",
+        "pool": "18.70"
+       }
+      },
+      "kernel": []
+     },
+     {
+      "before": {
+       "kernel_used_chunks": 9192,
+       "kernel_total_chunks": 49152,
+       "mode": "rw",
+       "sum_mapped_chunks": 8192,
+       "orphans_used_minus_mapped": 1000,
+       "lvs": {
+        "d0": "100.00",
+        "pool": "18.70"
+       }
+      },
+      "in_flight_chunks_at_commit": 940,
+      "activation_rc": [
+       0,
+       0
+      ],
+      "activation_err": "",
+      "after_restart": {
+       "kernel_used_chunks": 10132,
+       "kernel_total_chunks": 49152,
+       "mode": "rw",
+       "sum_mapped_chunks": 8192,
+       "orphans_used_minus_mapped": 1940,
+       "lvs": {
+        "d0": "100.00",
+        "pool": "20.61"
+       }
+      },
+      "kernel": []
+     },
+     {
+      "before": {
+       "kernel_used_chunks": 10132,
+       "kernel_total_chunks": 49152,
+       "mode": "rw",
+       "sum_mapped_chunks": 8192,
+       "orphans_used_minus_mapped": 1940,
+       "lvs": {
+        "d0": "100.00",
+        "pool": "20.61"
+       }
+      },
+      "in_flight_chunks_at_commit": 934,
+      "activation_rc": [
+       0,
+       0
+      ],
+      "activation_err": "",
+      "after_restart": {
+       "kernel_used_chunks": 11066,
+       "kernel_total_chunks": 49152,
+       "mode": "rw",
+       "sum_mapped_chunks": 8192,
+       "orphans_used_minus_mapped": 2874,
+       "lvs": {
+        "d0": "100.00",
+        "pool": "22.51"
+       }
+      },
+      "kernel": []
+     }
+    ],
+    "after_healthy_rewrite": {
+     "kernel_used_chunks": 11066,
+     "kernel_total_chunks": 49152,
+     "mode": "rw",
+     "sum_mapped_chunks": 8192,
+     "orphans_used_minus_mapped": 2874,
+     "lvs": {
+      "d0": "100.00",
+      "pool": "22.51"
+     }
+    },
+    "thin_check_rc": 0,
+    "thin_check_out": "TRANSACTION_ID=7\nMETADATA_FREE_BLOCKS=262143\nexamining superblock\nexamining devices tree\nexamining mapping tree\nchecking space map counts",
+    "thin_check_quiet_rc": 0,
+    "thin_repair_rc": 0,
+    "thin_repair_out": "",
+    "after_repair": {
+     "kernel_used_chunks": 8192,
+     "kernel_total_chunks": 49152,
+     "mode": "rw",
+     "sum_mapped_chunks": 8192,
+     "orphans_used_minus_mapped": 0,
+     "lvs": {
+      "d0": "100.00",
+      "pool": "16.67"
+     }
+    },
+    "after_disk_deleted_used_chunks": 0
+   }
+  },
+  "leak_failedcopy": {
+   "cmd": [
+    "failedcopy"
+   ],
+   "elapsed_s": 19.3,
+   "result": {
+    "steps": [
+     {
+      "writer": {
+       "ios": 171159,
+       "errors": 171159,
+       "first_errno": 5,
+       "first_error_monotonic_s": 58279.625,
+       "MiBs": 222.4,
+       "iops": 56928,
+       "p50_us": 240,
+       "p99_us": 2048,
+       "p999_us": 2816,
+       "max_ms": 391.1
+      },
+      "after": {
+       "kernel_used_chunks": 8192,
+       "kernel_total_chunks": 49152,
+       "mode": "ro",
+       "sum_mapped_chunks": 8192,
+       "orphans_used_minus_mapped": 0,
+       "lvs": {
+        "d0": "100.00",
+        "pool": "16.67"
+       }
+      },
+      "kernel": [
+       "device-mapper: thin: 252:7: reached low water mark for data device: sending event.",
+       "device-mapper: thin metadata: pre-commit callback failed",
+       "device-mapper: thin: 252:7: metadata operation 'dm_pool_commit_metadata' failed: error = -5",
+       "device-mapper: thin: 252:7: aborting current metadata transaction"
+      ]
+     },
+     {
+      "writer": {
+       "ios": 468284,
+       "errors": 468284,
+       "first_errno": 5,
+       "first_error_monotonic_s": 58284.246,
+       "MiBs": 608.6,
+       "iops": 155794,
+       "p50_us": 192,
+       "p99_us": 352,
+       "p999_us": 384,
+       "max_ms": 1.2
+      },
+      "after": {
+       "kernel_used_chunks": 8192,
+       "kernel_total_chunks": 49152,
+       "mode": "ro",
+       "sum_mapped_chunks": 8192,
+       "orphans_used_minus_mapped": 0,
+       "lvs": {
+        "d0": "100.00",
+        "pool": "16.67"
+       }
+      },
+      "kernel": []
+     },
+     {
+      "writer": {
+       "ios": 480898,
+       "errors": 480898,
+       "first_errno": 5,
+       "first_error_monotonic_s": 58288.876,
+       "MiBs": 624.9,
+       "iops": 159968,
+       "p50_us": 192,
+       "p99_us": 352,
+       "p999_us": 384,
+       "max_ms": 1.6
+      },
+      "after": {
+       "kernel_used_chunks": 8192,
+       "kernel_total_chunks": 49152,
+       "mode": "ro",
+       "sum_mapped_chunks": 8192,
+       "orphans_used_minus_mapped": 0,
+       "lvs": {
+        "d0": "100.00",
+        "pool": "16.67"
+       }
+      },
+      "kernel": []
+     }
+    ],
+    "before": {
+     "kernel_used_chunks": 8192,
+     "kernel_total_chunks": 49152,
+     "mode": "rw",
+     "sum_mapped_chunks": 8192,
+     "orphans_used_minus_mapped": 0,
+     "lvs": {
+      "d0": "100.00",
+      "pool": "16.67"
+     }
+    },
+    "after_healthy_rewrite": {
+     "kernel_used_chunks": 8192,
+     "kernel_total_chunks": 49152,
+     "mode": "ro",
+     "sum_mapped_chunks": 8192,
+     "orphans_used_minus_mapped": 0,
+     "lvs": {
+      "d0": "100.00",
+      "pool": "16.67"
+     }
+    },
+    "thin_check_rc": 0,
+    "thin_check_out": "TRANSACTION_ID=3\nMETADATA_FREE_BLOCKS=262143\nexamining superblock\nexamining devices tree\nexamining mapping tree\nchecking space map counts",
+    "thin_check_quiet_rc": 0,
+    "thin_repair_rc": 0,
+    "thin_repair_out": "",
+    "after_repair": {
+     "kernel_used_chunks": 8192,
+     "kernel_total_chunks": 49152,
+     "mode": "rw",
+     "sum_mapped_chunks": 8192,
+     "orphans_used_minus_mapped": 0,
+     "lvs": {
+      "d0": "100.00",
+      "pool": "16.67"
+     }
+    },
+    "after_disk_deleted_used_chunks": 0
+   }
+  },
+  "leak_part": {
+   "cmd": [
+    "failedcopy",
+    "part"
+   ],
+   "elapsed_s": 26.4,
+   "result": {
+    "steps": [
+     {
+      "writer": {
+       "ios": 48280,
+       "errors": 40087,
+       "first_errno": 5,
+       "first_error_monotonic_s": 58315.439,
+       "MiBs": 43.7,
+       "iops": 11197,
+       "p50_us": 1152,
+       "p99_us": 2816,
+       "p999_us": 12288,
+       "max_ms": 2518.0
+      },
+      "after": {
+       "kernel_used_chunks": 48128,
+       "kernel_total_chunks": 49152,
+       "mode": "rw",
+       "sum_mapped_chunks": 8192,
+       "orphans_used_minus_mapped": 39936,
+       "lvs": {
+        "d0": "100.00",
+        "pool": "97.92"
+       }
+      },
+      "kernel": [
+       "device-mapper: thin: 252:7: switching pool to out-of-data-space (queue IO) mode",
+       "device-mapper: thin: 252:7: switching pool to write mode"
+      ]
+     },
+     {
+      "writer": {
+       "ios": 3423,
+       "errors": 0,
+       "first_errno": 0,
+       "first_error_monotonic_s": 0.0,
+       "MiBs": 3.0,
+       "iops": 759,
+       "p50_us": 1920,
+       "p99_us": 1310720,
+       "p999_us": 2883584,
+       "max_ms": 2966.8
+      },
+      "after": {
+       "kernel_used_chunks": 48128,
+       "kernel_total_chunks": 49152,
+       "mode": "rw",
+       "sum_mapped_chunks": 8192,
+       "orphans_used_minus_mapped": 39936,
+       "lvs": {
+        "d0": "100.00",
+        "pool": "97.92"
+       }
+      },
+      "kernel": [
+       "device-mapper: thin: 252:7: switching pool to out-of-data-space (queue IO) mode",
+       "device-mapper: thin: 252:7: switching pool to write mode",
+       "device-mapper: thin: 252:7: switching pool to out-of-data-space (queue IO) mode",
+       "device-mapper: thin: 252:7: switching pool to write mode"
+      ]
+     },
+     {
+      "writer": {
+       "ios": 6082,
+       "errors": 0,
+       "first_errno": 0,
+       "first_error_monotonic_s": 0.0,
+       "MiBs": 5.3,
+       "iops": 1352,
+       "p50_us": 384,
+       "p99_us": 1835008,
+       "p999_us": 2097152,
+       "max_ms": 2342.2
+      },
+      "after": {
+       "kernel_used_chunks": 48128,
+       "kernel_total_chunks": 49152,
+       "mode": "rw",
+       "sum_mapped_chunks": 8192,
+       "orphans_used_minus_mapped": 39936,
+       "lvs": {
+        "d0": "100.00",
+        "pool": "97.92"
+       }
+      },
+      "kernel": [
+       "device-mapper: thin: 252:7: switching pool to out-of-data-space (queue IO) mode",
+       "device-mapper: thin: 252:7: switching pool to write mode",
+       "device-mapper: thin: 252:7: switching pool to out-of-data-space (queue IO) mode",
+       "device-mapper: thin: 252:7: switching pool to write mode"
+      ]
+     }
+    ],
+    "before": {
+     "kernel_used_chunks": 8192,
+     "kernel_total_chunks": 49152,
+     "mode": "rw",
+     "sum_mapped_chunks": 8192,
+     "orphans_used_minus_mapped": 0,
+     "lvs": {
+      "d0": "100.00",
+      "pool": "16.67"
+     }
+    },
+    "after_healthy_rewrite": {
+     "kernel_used_chunks": 48128,
+     "kernel_total_chunks": 49152,
+     "mode": "rw",
+     "sum_mapped_chunks": 8192,
+     "orphans_used_minus_mapped": 39936,
+     "lvs": {
+      "d0": "100.00",
+      "pool": "97.92"
+     }
+    },
+    "thin_check_rc": 0,
+    "thin_check_out": "TRANSACTION_ID=3\nMETADATA_FREE_BLOCKS=262143\nexamining superblock\nexamining devices tree\nexamining mapping tree\nchecking space map counts",
+    "thin_check_quiet_rc": 0,
+    "thin_repair_rc": 0,
+    "thin_repair_out": "",
+    "after_repair": {
+     "kernel_used_chunks": 8192,
+     "kernel_total_chunks": 49152,
+     "mode": "rw",
+     "sum_mapped_chunks": 8192,
+     "orphans_used_minus_mapped": 0,
+     "lvs": {
+      "d0": "100.00",
+      "pool": "16.67"
+     }
+    },
+    "after_disk_deleted_used_chunks": 0
+   }
+  },
+  "leak_shared": {
+   "cmd": [
+    "shared"
+   ],
+   "elapsed_s": 16.0,
+   "result": {
+    "no_clone": {
+     "kernel_used_chunks": 9203,
+     "kernel_total_chunks": 49152,
+     "mode": "rw",
+     "sum_mapped_chunks": 8192,
+     "orphans_used_minus_mapped": 1011,
+     "lvs": {
+      "d0": "100.00",
+      "pool": "18.72"
+     }
+    },
+    "with_clone": {
+     "kernel_used_chunks": 9203,
+     "kernel_total_chunks": 49152,
+     "mode": "rw",
+     "sum_mapped_chunks": 16384,
+     "orphans_used_minus_mapped": -7181,
+     "lvs": {
+      "c1": "100.00",
+      "d0": "100.00",
+      "pool": "18.72"
+     }
+    },
+    "thin_check_rc": 0,
+    "thin_check_out": "TRANSACTION_ID=5\nMETADATA_FREE_BLOCKS=262143\nexamining superblock\nexamining devices tree\nexamining mapping tree\nchecking space map counts",
+    "thin_check_quiet_rc": 0,
+    "thin_repair_rc": 0,
+    "thin_repair_out": "",
+    "after_repair": {
+     "kernel_used_chunks": 8192,
+     "kernel_total_chunks": 49152,
+     "mode": "rw",
+     "sum_mapped_chunks": 8192,
+     "orphans_used_minus_mapped": 0,
+     "lvs": {
+      "d0": "100.00",
+      "pool": "16.67"
+     }
+    }
+   }
+  },
+  "q2_MN": {
+   "cmd": "q2",
+   "args": [
+    "MN",
+    "100",
+    "64"
+   ],
+   "elapsed_s": 391.6,
+   "result": {
+    "variant": "MN",
+    "cycles": 100,
+    "cow_mib": 64,
+    "threads": 8,
+    "bs": [
+     4096,
+     1048576
+    ],
+    "chunk_sectors": 128,
+    "wrap": "none",
+    "host_nvme": false,
+    "early_remove": false,
+    "rate_MiBs": 0,
+    "iops_cap": 0,
+    "rows": [
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.32,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0278,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55630.960224539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.248,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0192,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55634.30450054
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.233,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0185,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55637.62215754
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.289,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.018,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55640.999944539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.306,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0213,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55644.38892154
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.327,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0264,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55647.80629154
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.235,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0149,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55651.13780054
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.288,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0256,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55654.50974954
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.288,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0205,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55657.88374354
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.319,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0218,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55661.29337454
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.242,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0129,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55664.635261539996
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.238,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.024,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55667.95372954
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.24,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.02,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55671.286847539996
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.274,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0195,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55674.645730539996
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.325,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0145,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55678.06068654
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.294,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0171,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55681.440021539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.288,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0174,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55684.81961754
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.356,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0161,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55688.263034539996
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.182,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0186,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55691.54052954
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.327,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0173,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55694.94332354
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.237,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0285,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55698.26709054
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.257,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0133,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55701.62969854
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.266,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0217,
+      "left_after_remove": [],
+      "era_relevant_lines": [
+       "Buffer I/O error on dev dm-13, logical block 65, async page read"
+      ],
+      "t_inv": 55704.97850254
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.245,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0232,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55708.319451539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.248,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0228,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55711.66097954
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.252,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0218,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55715.00610854
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.237,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0241,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55718.32370054
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.243,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0158,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55721.67215954
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.327,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.028,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55725.08592054
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.239,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.019,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55728.41982954
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.282,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0191,
+      "left_after_remove": [],
+      "era_relevant_lines": [
+       "Buffer I/O error on dev dm-13, logical block 1048526, async page read"
+      ],
+      "t_inv": 55731.78456554
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.244,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0298,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55735.11597854
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.239,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0278,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55738.45520854
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.257,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.017,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55741.807955539996
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.235,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0215,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55745.124083539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.248,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0211,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55748.45571754
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.287,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0224,
+      "left_after_remove": [],
+      "era_relevant_lines": [
+       "Buffer I/O error on dev dm-13, logical block 1, async page read",
+       "Buffer I/O error on dev dm-13, logical block 1, async page read"
+      ],
+      "t_inv": 55751.83781854
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.242,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0253,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55755.16729754
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.248,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0198,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55758.50346454
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.317,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0219,
+      "left_after_remove": [],
+      "era_relevant_lines": [
+       "Buffer I/O error on dev dm-13, logical block 1048190, async page read"
+      ],
+      "t_inv": 55761.91652554
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.246,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0165,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55765.24000754
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.236,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0164,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55768.56057854
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.244,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.018,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55771.881394539996
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.241,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0227,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55775.22211754
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.256,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.026,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55778.557285539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.237,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0221,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55781.89620854
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.233,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0198,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55785.22801354
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.348,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0272,
+      "left_after_remove": [],
+      "era_relevant_lines": [
+       "Buffer I/O error on dev dm-13, logical block 1, async page read",
+       "Buffer I/O error on dev dm-13, logical block 1, async page read"
+      ],
+      "t_inv": 55788.659289539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.233,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0257,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55791.99347054
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.237,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0117,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55795.32367554
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.341,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0224,
+      "left_after_remove": [],
+      "era_relevant_lines": [
+       "Buffer I/O error on dev dm-13, logical block 1048452, async page read"
+      ],
+      "t_inv": 55798.74568054
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.336,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0264,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55802.17129954
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.241,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0209,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55805.504198539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.242,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0278,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55808.82566754
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.242,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.016,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55812.162429539996
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.254,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0243,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55815.50004154
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.24,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0176,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55818.83576754
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.324,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0176,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55822.24763254
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.324,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0241,
+      "left_after_remove": [],
+      "era_relevant_lines": [
+       "Buffer I/O error on dev dm-13, logical block 1048484, async page read"
+      ],
+      "t_inv": 55825.659760539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.261,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0217,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55829.019393539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.27,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0226,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55832.38028354
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.354,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0231,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55835.827014539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.242,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0175,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55839.15837954
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.271,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0315,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55842.51293054
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.248,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0224,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55845.850057539996
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.329,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0141,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55849.27237754
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.303,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0226,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55852.66431054
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.244,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0168,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55856.00473054
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.235,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0228,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55859.32339254
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.24,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0135,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55862.653055539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.35,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0235,
+      "left_after_remove": [],
+      "era_relevant_lines": [
+       "Buffer I/O error on dev dm-13, logical block 1048448, async page read"
+      ],
+      "t_inv": 55866.084128539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.242,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0244,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55869.42092354
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.245,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0232,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55872.74953954
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.24,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0202,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55876.078715539996
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.268,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0165,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55879.43741454
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.253,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0157,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55882.78075054
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.235,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0147,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55886.10502954
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.277,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0191,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55889.46685154
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.341,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0206,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55892.90314954
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.253,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0205,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55896.24276254
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.33,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0224,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55899.662686539996
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.238,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0298,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55902.98859054
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.337,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0175,
+      "left_after_remove": [],
+      "era_relevant_lines": [
+       "Buffer I/O error on dev dm-13, logical block 1048448, async page read"
+      ],
+      "t_inv": 55906.42942254
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.329,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0151,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55909.83913454
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.248,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0253,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55913.16598254
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.239,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0227,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55916.49978154
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.253,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.017,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55919.84571154
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.239,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0258,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55923.17186654
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.261,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0205,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55926.532379539996
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.274,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0229,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55929.898433539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.235,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.02,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55933.22857754
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.336,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0289,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55936.64481554
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.244,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.018,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55939.98214454
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.24,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0187,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55943.30460554
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.252,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0183,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55946.64227454
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.326,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0258,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55950.05984154
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.241,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.021,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55953.39634154
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.245,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0145,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55956.726859539995
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.322,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0237,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55960.13429854
+     },
+     {
+      "ev_after_create": 0,
+      "state_seen": "Invalid",
+      "poll_invalid_after_s": 0.242,
+      "status_before_remove": {
+       "state": "Invalid"
+      },
+      "ev_before_remove": 1,
+      "remove_s": 0.0145,
+      "left_after_remove": [],
+      "era_relevant_lines": [],
+      "t_inv": 55963.457412539996
+     }
+    ],
+    "kmsg_minus_monotonic_s": 18.267563,
+    "writer_kernel_stacks": {
+     "thread_samples": 149059,
+     "hits": {
+      "cow_throttle": 0,
+      "origin_write": 44,
+      "mempool_wait": 0,
+      "chunk_io": 0,
+      "do_origin": 45
+     }
+    },
+    "writer": {
+     "ios": 728263,
+     "errors": 0,
+     "first_errno": 0,
+     "elapsed_s": 345.92,
+     "iops": 2105,
+     "MiBs": 1056.4,
+     "p50_us": 3258.9,
+     "p99_us": 12100.9,
+     "p999_us": 101397.9,
+     "max_us": 141875.4,
+     "rc": 0
+    },
+    "writer_errors_in_log": 0,
+    "baseline_no_capture": {
+     "n": 25677,
+     "p50_us": 2989.8,
+     "p99_us": 7472.0,
+     "p999_us": 11768.7,
+     "max_us": 23028.0
+    },
+    "latency": {
+     "capture_life_whole": {
+      "n": 467708,
+      "p50_us": 3282.0,
+      "p99_us": 14695.8,
+      "p999_us": 108208.4,
+      "max_us": 141875.4
+     },
+     "capture_active_before_invalidation": {
+      "n": 11305,
+      "p50_us": 11840.1,
+      "p99_us": 118526.1,
+      "p999_us": 128058.1,
+      "max_us": 141875.4
+     },
+     "event_window_pm1s": {
+      "n": 394935,
+      "p50_us": 3277.6,
+      "p99_us": 16455.6,
+      "p999_us": 111320.5,
+      "max_us": 141875.4
+     },
+     "event_window_pm100ms": {
+      "n": 7791,
+      "p50_us": 11574.0,
+      "p99_us": 121356.0,
+      "p999_us": 131622.2,
+      "max_us": 141875.4
+     },
+     "inflight_at_invalidation": {
+      "n": 800,
+      "p50_us": 13029.2,
+      "p99_us": 129005.6,
+      "p999_us": 138131.9,
+      "max_us": 141875.4
+     },
+     "during_create_unpaused": {
+      "n": 2716,
+      "p50_us": 3865.1,
+      "p99_us": 57339.7,
+      "p999_us": 61002.9,
+      "max_us": 61992.2
+     },
+     "during_remove": {
+      "n": 5588,
+      "p50_us": 3267.9,
+      "p99_us": 9406.8,
+      "p999_us": 18461.8,
+      "max_us": 19057.8
+     }
+    },
+    "summary": {
+     "cycles": 100,
+     "invalidated": 100,
+     "states_seen": [
+      "Invalid"
+     ],
+     "event_counter_moved_when_invalid": 100,
+     "event_counter_moved_when_valid": 0,
+     "invalid_after_s": {
+      "n": 100,
+      "p50": 0.252,
+      "max": 0.356
+     },
+     "remove_s": {
+      "n": 100,
+      "p50": 0.021,
+      "max": 0.0315
+     },
+     "leftovers": 0,
+     "kernel_line_kinds": [
+      "Buffer I/O error on dev dm-13, logical block 1, async page read",
+      "Buffer I/O error on dev dm-13, logical block 1048190, async page read",
+      "Buffer I/O error on dev dm-13, logical block 1048448, async page read",
+      "Buffer I/O error on dev dm-13, logical block 1048452, async page read",
+      "Buffer I/O error on dev dm-13, logical block 1048484, async page read",
+      "Buffer I/O error on dev dm-13, logical block 1048526, async page read",
+      "Buffer I/O error on dev dm-13, logical block 65, async page read",
+      "device-mapper: snapshots: Invalidating snapshot: Unable to allocate exception."
+     ],
+     "era_relevant_lines": 11,
+     "writer_errors": 0,
+     "writer_ios": 728263,
+     "run_s": 345.9
+    }
+   }
+  },
+  "status_cost": {
+   "cmd": [
+    "status"
+   ],
+   "elapsed_s": 103.3,
+   "result": {
+    "idle_none": {
+     "status_calls": 0,
+     "tmeta_write_ios_in_8s": 0,
+     "status_ms_p50": null,
+     "status_ms_max": null
+    },
+    "idle_noflush": {
+     "status_calls": 77,
+     "tmeta_write_ios_in_8s": 0,
+     "status_ms_p50": 4.28,
+     "status_ms_max": 5.85
+    },
+    "idle_plain": {
+     "status_calls": 69,
+     "tmeta_write_ios_in_8s": 207,
+     "status_ms_p50": 16.08,
+     "status_ms_max": 21.22
+    },
+    "idle_lvs_pool": {
+     "status_calls": 56,
+     "tmeta_write_ios_in_8s": 0,
+     "status_ms_p50": 43.75,
+     "status_ms_max": 64.63
+    },
+    "idle_lvs_volumes": {
+     "status_calls": 56,
+     "tmeta_write_ios_in_8s": 0,
+     "status_ms_p50": 43.75,
+     "status_ms_max": 74.03
+    },
+    "with_writer_none": {
+     "status_calls": 0,
+     "tmeta_write_ios_in_8s": 334,
+     "status_ms_p50": null,
+     "status_ms_max": null,
+     "writer": {
+      "ios": 16454,
+      "errors": 0,
+      "first_errno": 0,
+      "first_error_monotonic_s": 0.0,
+      "MiBs": 162.4,
+      "iops": 1367,
+      "p50_us": 192,
+      "p99_us": 8192,
+      "p999_us": 13312,
+      "max_ms": 18.5
+     }
+    },
+    "with_writer_noflush": {
+     "status_calls": 77,
+     "tmeta_write_ios_in_8s": 342,
+     "status_ms_p50": 4.71,
+     "status_ms_max": 5.76,
+     "writer": {
+      "ios": 16300,
+      "errors": 0,
+      "first_errno": 0,
+      "first_error_monotonic_s": 0.0,
+      "MiBs": 162.4,
+      "iops": 1355,
+      "p50_us": 192,
+      "p99_us": 8192,
+      "p999_us": 15360,
+      "max_ms": 17.0
+     }
+    },
+    "with_writer_plain": {
+     "status_calls": 69,
+     "tmeta_write_ios_in_8s": 1793,
+     "status_ms_p50": 15.03,
+     "status_ms_max": 32.69,
+     "writer": {
+      "ios": 16414,
+      "errors": 0,
+      "first_errno": 0,
+      "first_error_monotonic_s": 0.0,
+      "MiBs": 162.4,
+      "iops": 1362,
+      "p50_us": 208,
+      "p99_us": 18432,
+      "p999_us": 26624,
+      "max_ms": 33.6
+     }
+    },
+    "with_writer_lvs_pool": {
+     "status_calls": 58,
+     "tmeta_write_ios_in_8s": 335,
+     "status_ms_p50": 39.9,
+     "status_ms_max": 49.13,
+     "writer": {
+      "ios": 16335,
+      "errors": 0,
+      "first_errno": 0,
+      "first_error_monotonic_s": 0.0,
+      "MiBs": 162.5,
+      "iops": 1356,
+      "p50_us": 192,
+      "p99_us": 20480,
+      "p999_us": 30720,
+      "max_ms": 35.2
+     }
+    },
+    "with_writer_lvs_volumes": {
+     "status_calls": 57,
+     "tmeta_write_ios_in_8s": 334,
+     "status_ms_p50": 40.34,
+     "status_ms_max": 56.57,
+     "writer": {
+      "ios": 16283,
+      "errors": 0,
+      "first_errno": 0,
+      "first_error_monotonic_s": 0.0,
+      "MiBs": 162.3,
+      "iops": 1352,
+      "p50_us": 192,
+      "p99_us": 20480,
+      "p999_us": 28672,
+      "max_ms": 36.0
+     }
+    }
+   }
+  }
+ }
+}

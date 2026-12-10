@@ -1,0 +1,86 @@
+{
+  "experiment": "exp22_upgrade",
+  "git_commit": "2e96ba7",
+  "steps": {
+    "control_upgraded": {
+      "control_down_s": 0.21,
+      "control": {
+        "database_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+        "protocol": 2,
+        "version": "0.1.1"
+      },
+      "node": {
+        "version": "0.1.0",
+        "protocol": 1,
+        "protocol_supported": true
+      },
+      "sandbox_runs": true,
+      "same_vm": true,
+      "execution_through_it": {
+        "outcome": "exited",
+        "exit_code": 0,
+        "lines": 30
+      }
+    },
+    "node_upgraded": {
+      "node_down_s": 0.58,
+      "node": {
+        "version": "0.1.1",
+        "protocol": 2,
+        "protocol_supported": true
+      },
+      "same_vm": true,
+      "marker": "kept",
+      "execution_through_it": {
+        "finished": false,
+        "outcome": "unknown",
+        "exit_code": null,
+        "lines_read": 1,
+        "command_reached_in_guest": "1"
+      }
+    },
+    "rolled_back_nodes_first": {
+      "control": {
+        "database_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+        "protocol": 1,
+        "version": "0.1.0"
+      },
+      "same_vm": true,
+      "marker": "kept"
+    },
+    "node_ahead_of_control_refused": {
+      "node_log": "2026-12-03T00:06:01.614947Z  WARN ortam_node: heartbeat returned 412 Precondition Failed: {\"error\":\"the node speaks protocol 2 and Control speaks protocol 1: upgrade Control first, then the nodes\"} held_cluster_epoch=1",
+      "control_log": "2026-12-03T00:06:01.614544Z  WARN ortam_control::cluster_ca: the node speaks protocol 2 and Control speaks protocol 1: upgrade Control first, then the nodes event=\"node_protocol_refused\" node_id=\"node-1\" path=\"/internal/v1/nodes/heartbeat\"",
+      "vm_unit_while_refused": "active",
+      "status_while_refused": {
+        "status": "online",
+        "version": "0.1.1",
+        "protocol": 2,
+        "protocol_supported": false
+      },
+      "served_again_after_node_rollback": true,
+      "same_vm": true
+    },
+    "refused_past_node_timeout": {
+      "node_status": "unreachable",
+      "sandbox_while_refused": {
+        "state": "Lost",
+        "recovery_state": "rollback_to_restore_point"
+      },
+      "vm_unit_while_refused": "active",
+      "sandbox_after_node_returned": {
+        "state": "Running",
+        "recovery_state": null
+      },
+      "vm_unit_after_node_returned": "active",
+      "marker": "kept",
+      "same_vm": true
+    },
+    "execution_cut_off_by_node_upgrade_after_stop": {
+      "finished": true,
+      "outcome": "unknown",
+      "exit_code": null
+    }
+  },
+  "ok": true
+}

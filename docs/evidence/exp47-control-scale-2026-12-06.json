@@ -1,0 +1,1315 @@
+{
+  "experiment": "exp47-control-scale",
+  "date": "2026-12-06",
+  "host": "fresh-2 (AMD EPYC 8124P, 32 threads, 124 GiB RAM, NVMe; Control, PostgreSQL 16, RustFS and one node on one host)",
+  "question": "How many servers one Control runs, and what limits it first",
+  "commits": {
+    "before": "c236a290 (local-disks-final head)",
+    "after": "6ed04526 (exp47-control-scale: heartbeat reads cluster_state without a lock while the barrier is down, two indexes, save loops look at most once a second, upload-check request turns, 16 internal DB connections, LimitNOFILE)"
+  },
+  "audit": {
+    "commit": "c236a290 (same control code as 6b9d9e9, where the audit was made)",
+    "notation": "N nodes, S Sandboxes (all states), R running Sandboxes, k = running Sandboxes on one node, c = cached (stopped or running) disks one node reports, C = all cached disks, A = activation rows ever (one per Start, never deleted), H = Sandbox rows ever (Deleted ones stay), P = restore points",
+    "per_heartbeat": {
+      "rate": "N / 3 s",
+      "file": "crates/control/src/nodes.rs api_node_heartbeat (lines 370-1640)",
+      "statements": "about 16 + 4k + 2c: before the transaction 1 point read of nodes; in it: shared advisory lock, now(), cluster_state FOR UPDATE, nodes row FOR NO KEY UPDATE, UPDATE nodes (whole report incl. cached_sandboxes JSON), open activations of the node (idx_activations_node_live), the node's sandboxes FOR UPDATE (pkey ANY), quarantined_disks of the node FOR UPDATE (idx_quarantined_disks_node_status); per running Sandbox: SELECT sandboxes (pkey), SELECT activations FOR UPDATE (pkey), UPDATE activations, UPDATE sandboxes; open activations FOR UPDATE again; UPDATE nodes reserved_disk_mib with SUM over the node's open activations; per cached disk: SELECT sandboxes with two EXISTS on activations (idx_activations_one_live_per_sandbox), SELECT EXISTS activations later run (pkey range) / restore_points (pkey) / allocated_manifests (pkey); after commit: Deleted-unconfirmed of the node (idx_sandboxes_node_state), ssh_revocations pending (partial index), bases (3 tiny subqueries)",
+      "indexed": "every statement is a point or per-node index read",
+      "growth": "O(k + c) per heartbeat; O(R + C) per second in all: linear",
+      "writes": "every heartbeat rewrites the node row (cached_sandboxes JSON of c entries) and one activation row and one sandbox row per running Sandbox: R/3 + R/3 row updates per second, all HOT-eligible only if no indexed column changes (updated_at is not indexed)",
+      "locks": "cluster_state id=1 FOR UPDATE for the whole transaction: every heartbeat of every node runs one at a time, and none runs while any Start, Stop, Execution admission, Snapshot/save pre-transaction, Delete or quarantine promote holds cluster_state FOR SHARE (they take it first, Tier 1). The row is needed exclusively only to clear restore_barrier_active (nodes.rs:1522); cluster_state is read FOR UPDATE on every heartbeat (nodes.rs:465)",
+      "object_storage": "none",
+      "cpu": "JSON parse of the report, SSH host certificate signing only when the key changed or every 12 h, TLS handshake (a new connection per request)"
+    },
+    "per_save_commit": {
+      "rate": "changed autosaves + stopped-disk retries + Snapshots; with write-counter skip, an unchanged running disk costs no node call",
+      "file": "crates/control/src/snapshots_gc.rs save_sandbox (152-760); crates/storage/src/verify.rs",
+      "statements": "pre-transaction about 15 point statements (cluster_state FOR SHARE, sandbox FOR UPDATE, activation, base, pack and manifest allocation, pins); commit transaction about 12 (sandbox lock, pack_references by owner (idx_pack_references_owner), packs locked in id order, restore point insert, pack references, sandbox update); the node's presign-batch and presign-manifest calls: about 4 point reads each",
+      "object_storage": "Control verifies every committed save itself: 1 LIST of the new pack's prefix (one page per 1,000 objects), 1 HEAD per object of the new pack (its size and ETag; when the ETag is not the object's MD5, a GET and SHA-256 of the whole object instead), 1 HEAD and 1 GET of the new manifest, 1 GET of the previous manifest (when the new one inherits chunks); manifests are decrypted and decompressed and compared slot by slot on Control (CPU linear in the disk's slot count). An unchanged save (node found nothing changed) does none of this",
+      "growth": "O(1) statements per committed save; object requests: 1 LIST (one page per 1,000 objects), 1 HEAD and 2 GET of manifests, and 1 HEAD per object of the new pack (measured: 139 requests per save on average, 97% of them pack HEADs); CPU O(disk slots)",
+      "locks": "cluster_state FOR SHARE in the pre-transaction (excluding the heartbeats of the time, which then locked the row FOR UPDATE); the commit transaction takes the shared cluster lock only; no lock is held during the node call or the verification"
+    },
+    "scheduler_ticks": {
+      "autosave": {
+        "file": "crates/control/src/autosave.rs due_autosaves, spawn_save_loop",
+        "when": "every min(interval/4, 5 s) = 5 s at the default 300 s, AND again after every save that ends (ticker.reset_immediately)",
+        "query": "all running Sandboxes joined with nodes and their running activation, filtered by due time: O(R) rows read every time",
+        "growth": "O(R) per run; runs per second = 0.2 + saves ending per second (about R / interval when saves keep up) -> O(R^2 / interval) rows per second: SUPER-LINEAR",
+        "per_due_sandbox": "1 point read + write-counter UPDATE (skip) or a save"
+      },
+      "idle_stop": {
+        "file": "crates/control/src/idle.rs FACTS",
+        "when": "every 5 s, and again after every idle Stop that ends",
+        "query": "all running Sandboxes with two per-Sandbox subqueries on executions (idx_executions_sandbox_live, idx_executions_sandbox_finished): O(R)",
+        "growth": "O(R) per run; O(R x idle stops per second) during a wave of idle stops"
+      },
+      "save_retry": {
+        "file": "crates/control/src/save_retry.rs due_save_retries",
+        "when": "every 5 s (base 30 s / 4, capped at 5 s) and after each retry ends",
+        "query": "stopped Sandboxes ahead of storage on online nodes (idx_sandboxes_node_state per node, NOT EXISTS open activation): O(stopped Sandboxes)",
+        "growth": "linear"
+      },
+      "low_water_eviction": {
+        "file": "crates/control/src/capacity.rs nodes_low_on_room, local_disks",
+        "when": "every 20 s",
+        "query": "nodes with open activation sums (one query), then PER NODE: local_disks (jsonb_to_recordset of the node's cached_sandboxes joined with sandboxes, per disk EXISTS quarantined and max(ended_at) over all of that Sandbox's activations ever) and a second read of cached_sandboxes",
+        "growth": "O(N + C x activations per Sandbox ever): linear in C, and grows with each Sandbox's Start history (activations are never deleted)"
+      },
+      "heartbeat_sweeper": {
+        "file": "crates/control/src/nodes.rs spawn_heartbeat_sweeper",
+        "when": "every 10 s (node timeout 60 s / 3, capped at 10)",
+        "query": "online nodes with an old heartbeat, FOR NO KEY UPDATE: O(N)",
+        "growth": "linear"
+      },
+      "gc": {
+        "file": "crates/control/src/snapshots_gc.rs gc_pass",
+        "when": "every 3600 s (off in the lab: --gc-interval-secs 0)",
+        "query": "packs, pack_references, restore_points, allocated_manifests scans; object storage LIST and DELETE per collected pack",
+        "growth": "linear in packs and restore points; not measured here"
+      },
+      "idempotency_cleanup": {
+        "when": "every 3600 s",
+        "growth": "linear in stored keys (idx_idempotency_keys_created)"
+      },
+      "status": "no loop: GET /v1/cluster/status runs on request (O(N + R + H): a scan of sandboxes by state, which has no index of its own)"
+    },
+    "per_api_request": {
+      "auth": "SHA-256 of the key, one point read of api_keys",
+      "start": {
+        "file": "crates/control/src/sandboxes.rs start_sandbox_once (1227-1830)",
+        "admission_transaction": "cluster_state FOR SHARE; EVERY nodes row FOR NO KEY UPDATE (ORDER BY id) with each node's cached_sandboxes and bases JSON; one aggregate over ALL open activations (idx_activations_node_live partial index, all nodes) UNION Deleted-unconfirmed; the Sandbox row; capacity computed in Rust over all nodes",
+        "growth": "O(N + R + C) per Start; Starts per second grow with S -> O(S x (N + R)) in all: SUPER-LINEAR",
+        "locks": "holds every node row: a Start waits for every heartbeat in flight and every heartbeat waits for the Start; Starts run one at a time",
+        "unindexed": "the replaceable-restore-point query (sandboxes.rs:1929) filters restore_points by sandbox_id, which has no index: a sequential scan of all restore points per Start (O(P))"
+      },
+      "stop": "cluster_state FOR SHARE, the Sandbox FOR UPDATE, point statements; the node call outside any transaction",
+      "list_nodes": "O(N) with per-node subqueries over open activations",
+      "cluster_status": "O(N + R + H)"
+    },
+    "connection_limits": {
+      "internal_listener": "256 connections, 32 per source address (2 x NODE_MAX_INTERNAL_REQUESTS 16); a node opens a new connection per request and has at most 16 open, one kept for its heartbeat: 256 / 16 = 16 nodes each at their own maximum fill the listener; a heartbeat refused for want of a slot is retried by the node next round",
+      "public_listener": "256 connections, 64 per source address",
+      "database": "16 for /v1 and the loops, 8 -> 16 for the internal listener (branch), 1 for the instance lock: 33 of PostgreSQL's default 100. Measured in the final exp40: 25 to 27 open",
+      "file_descriptors": "systemd's default soft limit is 1024 (measured on fresh-2); the branch sets LimitNOFILE=16384 with a budget of about 1,700 + 19 per server. Measured in the final exp40 (one server): at most 186 open"
+    },
+    "super_linear_or_serial_paths": [
+      {
+        "path": "every heartbeat locked cluster_state FOR UPDATE: all servers' heartbeats ran one at a time",
+        "class": "serial: total work linear, but one lane",
+        "status": "fixed on the branch: plain read, FOR UPDATE only while the restore barrier is up (measured: answers p99 3.4 s -> 89 ms at 50 x 48)"
+      },
+      {
+        "path": "autosave, idle-stop and retry loops scanned every running Sandbox again after every task that ended",
+        "class": "O(Sandboxes x saves per second)",
+        "status": "fixed: looks at most once a second (or a tick)"
+      },
+      {
+        "path": "a Start scanned every restore point (no index on restore_points.sandbox_id)",
+        "class": "O(restore points) per Start",
+        "status": "fixed: idx_restore_points_sandbox"
+      },
+      {
+        "path": "the low-water loop read every activation a cached Sandbox ever had, every 20 s",
+        "class": "O(cached disks x Start history)",
+        "status": "fixed: partial idx_activations_sandbox_used (one index step)"
+      },
+      {
+        "path": "upload checks: up to 64 HEADs each, no bound across saves",
+        "class": "open connections O(saves ending together x 64)",
+        "status": "fixed: 512 request turns (384 for background checks), 16 download turns (12), 64 idle connections"
+      },
+      {
+        "path": "a Start locks every server row and sums every open activation",
+        "class": "O(servers + running Sandboxes) per Start, and every Start waits for every heartbeat in flight",
+        "status": "not fixed (coordinator's scope: only if it limits below 30 servers); measured admission 8-42 ms at 1-75 servers after the heartbeat fix. An implementation (lock the chosen server and the Sandbox's, fall back to all) is on branch exp47-start-admission-wip"
+      },
+      {
+        "path": "a Delete locks every server row",
+        "class": "O(servers) per Delete",
+        "status": "not fixed; implementation on exp47-start-admission-wip"
+      },
+      {
+        "path": "Sandbox, activation and execution rows are never deleted",
+        "class": "scans that filter by state (GET /v1/cluster/status, due_save_retries per server) grow with history",
+        "status": "not fixed: needs a retention decision"
+      }
+    ]
+  },
+  "measured": {
+    "load": "exp40 g1: 48 Sandboxes on one server (disks of 10 GiB), guests writing 4 KiB at random at 300 IOPS each over 1 GiB, autosave every 60 s (production default 300 s), 15 minutes; the sampler measured 792.8 s of the before run (rebuilt, see sampler_note) and 720.1 s of the after run, each with 181 s of every statement logged",
+    "before": {
+      "exp40": {
+        "git_commit": "c236a290",
+        "label": "fresh-2-exp47cs",
+        "disks": 48,
+        "iops_per_disk": 300,
+        "minutes": 15,
+        "autosave_interval_secs": 60,
+        "autosave_max_per_node": 6,
+        "saves_seen": 414,
+        "outcomes": {
+          "saved": 414
+        },
+        "converged_share": 1.0,
+        "measured_secs": 901,
+        "changed_bytes": {
+          "p50": 1126170624.0,
+          "p99": 1131413504,
+          "max": 1134559232
+        },
+        "node_ms": {
+          "p50": 12994.0,
+          "p99": 21378,
+          "max": 22474
+        },
+        "queued_ms": {
+          "p50": 8645.0,
+          "p99": 17090,
+          "max": 18038
+        },
+        "pause_ms": {
+          "p50": 3.0,
+          "p99": 7,
+          "max": 8
+        },
+        "passed": true,
+        "notes": [
+          "disks of 10 GiB (--disk-gib 10): 48 x 20 GiB and two lanes do not fit the host drive",
+          "exp47 control scale: pg_stat_statements loaded and a sampler beside the run"
+        ],
+        "uploaded_bytes": {
+          "saves": 414,
+          "p10": 5432562,
+          "p50": 15775264,
+          "p90": 25432539,
+          "max": 26479528
+        }
+      },
+      "statements": {
+        "window_secs": 792.8,
+        "heartbeats": 265,
+        "calls": 141239,
+        "calls_per_sec": 178.2,
+        "execution_ms_per_sec": 8.23,
+        "top_by_total_time": [
+          {
+            "calls": 12720,
+            "total_ms": 1222.652,
+            "mean_ms": 0.0961,
+            "max_ms": 0.895,
+            "query": "UPDATE sandboxes SET state = $8, recovery_state = $9, vsock_socket = COALESCE($2, vsock_socket), ssh_connected = $3, local_ahead_generation = CASE WHEN local_ahead_of_s3 THEN $5 ELSE $10 END, restored_from_backup_at = CASE WHEN $7 = $11 THE"
+          },
+          {
+            "calls": 12720,
+            "total_ms": 699.859,
+            "mean_ms": 0.055,
+            "max_ms": 0.675,
+            "query": "UPDATE activations SET phase = $11, vsock_socket = COALESCE($5, vsock_socket), -- A session may be open, as far as Control knows: the report -- shows one, or could not tell, or has no Control time, or the node -- put it together less than 1"
+          },
+          {
+            "calls": 12720,
+            "total_ms": 474.198,
+            "mean_ms": 0.0373,
+            "max_ms": 1.341,
+            "query": "SELECT s.state, s.recovery_state, s.node_id, s.authoritative_epoch, s.local_ahead_of_s3, s.local_ahead_generation, EXISTS(SELECT $2 FROM activations a WHERE a.sandbox_id = s.id AND a.ended_at IS NULL), s.restore_point_id, EXISTS(SELECT $3 F"
+          },
+          {
+            "calls": 6210,
+            "total_ms": 326.55,
+            "mean_ms": 0.0526,
+            "max_ms": 0.729,
+            "query": "SELECT EXISTS( SELECT 1 FROM activations a JOIN pack_references pr ON pr.owner_kind IN ('stop_inflight', 'promote_inflight') AND pr.owner_id = a.op_id AND pr.pack_id = $5 WHERE a.sandbox_id = $1 AND a.generation = $2 AND a.node_id = $3 AND "
+          },
+          {
+            "calls": 12720,
+            "total_ms": 325.464,
+            "mean_ms": 0.0256,
+            "max_ms": 0.661,
+            "query": "SELECT phase, is_cold_recovery, reserved_disk_mib FROM activations WHERE sandbox_id = $1 AND cluster_epoch = $2 AND generation = $3 AND node_id = $4 AND ended_at IS NULL FOR UPDATE"
+          },
+          {
+            "calls": 368,
+            "total_ms": 266.797,
+            "mean_ms": 0.725,
+            "max_ms": 39.071,
+            "query": "SELECT authoritative_epoch = $2 AND authoritative_generation = $3 AND state = $4 AND restore_point_id IS NOT DISTINCT FROM $5 FROM sandboxes WHERE id = $1 FOR UPDATE"
+          },
+          {
+            "calls": 12720,
+            "total_ms": 266.795,
+            "mean_ms": 0.021,
+            "max_ms": 0.556,
+            "query": "SELECT EXISTS (SELECT $5 FROM activations WHERE sandbox_id = $1 AND (cluster_epoch, generation) > ($2, $3) AND (phase IN ($6, $7) OR end_reason IN ($8, $9, $10, $11))), EXISTS (SELECT $12 FROM restore_points WHERE id = $4) OR EXISTS (SELECT"
+          },
+          {
+            "calls": 6939,
+            "total_ms": 234.129,
+            "mean_ms": 0.0337,
+            "max_ms": 1.074,
+            "query": "SELECT tls_key_sha256, revoked_at IS NOT NULL FROM nodes WHERE id = $1"
+          },
+          {
+            "calls": 797,
+            "total_ms": 222.351,
+            "mean_ms": 0.279,
+            "max_ms": 0.797,
+            "query": "SELECT state, coalesce(wait_event_type, $1), count(*) FROM pg_stat_activity WHERE datname = $2 GROUP BY 1, 2"
+          },
+          {
+            "calls": 6210,
+            "total_ms": 214.238,
+            "mean_ms": 0.0345,
+            "max_ms": 0.636,
+            "query": "SELECT s3_prefix, max_objects, gc_state, (deleted_at IS NOT NULL), (committed_at IS NOT NULL), (retired_at IS NOT NULL), upload_sandbox_id, upload_generation, upload_op_id FROM packs WHERE id = $1"
+          },
+          {
+            "calls": 6210,
+            "total_ms": 188.626,
+            "mean_ms": 0.0304,
+            "max_ms": 0.755,
+            "query": "SELECT EXISTS( SELECT 1 FROM pack_references pr WHERE pr.owner_kind = 'snapshot_inflight' AND pr.owner_id = $1 AND pr.pack_id = $2 )"
+          },
+          {
+            "calls": 349,
+            "total_ms": 162.137,
+            "mean_ms": 0.4646,
+            "max_ms": 1.284,
+            "query": "SELECT s.id, s.name, s.organization_id, s.state, s.node_id, s.state = $1 AND COALESCE((s.last_autosave->>$2)::boolean, $3) AS autosave_failing, s.state IN ($4, $5) AND s.local_ahead_of_s3 AS only_on_server, CASE WHEN (s.state = $6 OR (s.sta"
+          },
+          {
+            "calls": 7036,
+            "total_ms": 159.992,
+            "mean_ms": 0.0227,
+            "max_ms": 0.478,
+            "query": "SELECT status FROM nodes WHERE id = $1"
+          },
+          {
+            "calls": 1092,
+            "total_ms": 142.347,
+            "mean_ms": 0.1304,
+            "max_ms": 0.699,
+            "query": "INSERT INTO pack_references(pack_id, owner_kind, owner_id) SELECT pack_id, $2, $3 FROM unnest($1::uuid[]) AS pack_id ON CONFLICT DO NOTHING"
+          },
+          {
+            "calls": 386,
+            "total_ms": 141.408,
+            "mean_ms": 0.3663,
+            "max_ms": 36.009,
+            "query": "UPDATE sandboxes -- `failing`: a save failed and none has succeeded since. An attempt that was -- cancelled says nothing either way. SET last_autosave = $2 || jsonb_build_object($7, CASE $4 WHEN $8 THEN $9 WHEN $10 THEN COALESCE((last_autos"
+          },
+          {
+            "calls": 12720,
+            "total_ms": 122.843,
+            "mean_ms": 0.0097,
+            "max_ms": 0.363,
+            "query": "SELECT state, node_id, authoritative_epoch, authoritative_generation FROM sandboxes WHERE id = $1"
+          },
+          {
+            "calls": 158,
+            "total_ms": 121.732,
+            "mean_ms": 0.7705,
+            "max_ms": 1.915,
+            "query": "SELECT s.id, s.node_id, s.idle_stop_secs, c.restore_barrier_active, a.ssh_connected, (SELECT count(*) FROM executions e WHERE e.sandbox_id = s.id AND e.is_live) AS live_executions, -- An Execution is use until it ends, also before a report "
+          },
+          {
+            "calls": 265,
+            "total_ms": 84.675,
+            "mean_ms": 0.3195,
+            "max_ms": 0.996,
+            "query": "UPDATE nodes SET ssh_host_pubkey = COALESCE($2, ssh_host_pubkey), cert_signed_at = CASE WHEN $9 AND ssh_addr = $13 THEN now() ELSE cert_signed_at END, total_vcpus = $3, vm_slots = $21, total_ram_mib = $4, free_ram_mib = $6, quarantined_disk"
+          },
+          {
+            "calls": 1828,
+            "total_ms": 68.394,
+            "mean_ms": 0.0374,
+            "max_ms": 0.648,
+            "query": "SELECT id, gc_state, (deleted_at IS NOT NULL), (committed_at IS NOT NULL), chunk_count FROM packs WHERE id = ANY($1) ORDER BY id ASC FOR UPDATE"
+          },
+          {
+            "calls": 378,
+            "total_ms": 66.065,
+            "mean_ms": 0.1748,
+            "max_ms": 0.767,
+            "query": "SELECT s.id, s.node_id FROM sandboxes s JOIN nodes n ON n.id = s.node_id AND n.status = $2 JOIN activations a ON a.sandbox_id = s.id AND a.cluster_epoch = s.authoritative_epoch AND a.generation = s.authoritative_generation AND a.node_id = s"
+          },
+          {
+            "calls": 368,
+            "total_ms": 65.36,
+            "mean_ms": 0.1776,
+            "max_ms": 0.658,
+            "query": "UPDATE sandboxes SET restore_point_id = $2, save_status = $5, autosave_checked_at = $3, local_ahead_of_s3 = CASE WHEN $4 THEN $6 ELSE local_ahead_of_s3 END, local_ahead_generation = CASE WHEN $4 THEN $7 ELSE local_ahead_generation END, upda"
+          },
+          {
+            "calls": 362,
+            "total_ms": 49.996,
+            "mean_ms": 0.1381,
+            "max_ms": 38.81,
+            "query": "SELECT cluster_epoch, barrier_token FROM cluster_state WHERE id = 1 FOR SHARE"
+          },
+          {
+            "calls": 362,
+            "total_ms": 45.173,
+            "mean_ms": 0.1248,
+            "max_ms": 0.569,
+            "query": "UPDATE sandboxes SET autosave_next_at = now() + ($2::bigint * interval $3) WHERE id = $1"
+          },
+          {
+            "calls": 655,
+            "total_ms": 43.482,
+            "mean_ms": 0.0664,
+            "max_ms": 1.794,
+            "query": "UPDATE packs p SET unreferenced_at = COALESCE(p.unreferenced_at, now()) WHERE p.id = ANY($1) AND NOT EXISTS (SELECT $2 FROM pack_references pr WHERE pr.pack_id = p.id)"
+          },
+          {
+            "calls": 349,
+            "total_ms": 43.11,
+            "mean_ms": 0.1235,
+            "max_ms": 0.696,
+            "query": "SELECT n.id, n.status, n.last_heartbeat_at, n.version, n.protocol, n.network_fault, n.total_disk_mib, n.free_disk_mib, n.reserved_disk_mib, n.quarantined_disk_mib, n.lane_mib, n.wipe_debt_mib, n.wipe_eta_secs, n.wipe_fault, n.foreign_disk_m"
+          }
+        ],
+        "database": {
+          "xact_commit": 46666,
+          "xact_rollback": 0,
+          "deadlocks": 0,
+          "blks_hit": 1381427,
+          "blks_read": 0,
+          "tup_returned": 4447792,
+          "tup_fetched": 462233,
+          "tup_updated": 30648,
+          "stats_reset": "2026-12-06T01:04:12.589051+00:00"
+        }
+      },
+      "heartbeat_transactions": {
+        "heartbeats": 60,
+        "log_window_secs": 181.0,
+        "span_ms": {
+          "50": 68.032,
+          "90": 78.03,
+          "99": 90.106,
+          "100": 90.106
+        },
+        "cluster_state_row_held_ms": {
+          "50": 68.0,
+          "90": 77.0,
+          "99": 90.0,
+          "100": 90.0
+        },
+        "lock_statement_ms": {
+          "50": 0.041,
+          "90": 0.06,
+          "99": 0.342,
+          "100": 0.342
+        },
+        "database_ms_per_heartbeat": {
+          "50": 25.879,
+          "90": 30.913,
+          "99": 34.788,
+          "100": 34.788
+        },
+        "statements_per_heartbeat": {
+          "50": 300,
+          "100": 300
+        },
+        "row_held_share_of_time": 0.02152,
+        "mean_span_ms": 65.435,
+        "mean_database_ms": 25.208,
+        "mean_statements": 300.0,
+        "heartbeat_without_commit_in_log": 1
+      },
+      "control_object_storage_requests": {
+        "control GET list": 368,
+        "control GET manifest": 736,
+        "control HEAD manifest": 368,
+        "control HEAD pack": 49035,
+        "presigned GET manifest": 366,
+        "presigned PUT manifest": 368,
+        "presigned PUT pack": 49019
+      },
+      "sampler_note": "the sampler lost its end reading (ortam-node ended before the window did), so CPU, connections and descriptors of this run were not recorded; PostgreSQL's statistics were read after the run over the window from the reset to Control's end (792.8 s)"
+    },
+    "after": {
+      "exp40": {
+        "git_commit": "6ed04526",
+        "label": "fresh-2-exp47cs-final",
+        "disks": 48,
+        "iops_per_disk": 300,
+        "minutes": 15,
+        "autosave_interval_secs": 60,
+        "autosave_max_per_node": 6,
+        "saves_seen": 410,
+        "outcomes": {
+          "saved": 410
+        },
+        "converged_share": 1.0,
+        "measured_secs": 901,
+        "changed_bytes": {
+          "p50": 1127219200.0,
+          "p99": 1132462080,
+          "max": 1133510656
+        },
+        "node_ms": {
+          "p50": 12605.0,
+          "p99": 16916,
+          "max": 17944
+        },
+        "queued_ms": {
+          "p50": 8259.5,
+          "p99": 12468,
+          "max": 13448
+        },
+        "pause_ms": {
+          "p50": 3.0,
+          "p99": 7,
+          "max": 8
+        },
+        "passed": true,
+        "notes": [
+          "disks of 10 GiB (--disk-gib 10): 48 x 20 GiB and two lanes do not fit the host drive",
+          "exp47 control scale: pg_stat_statements loaded and a sampler beside the run"
+        ],
+        "uploaded_bytes": {
+          "saves": 410,
+          "p10": 5518882,
+          "p50": 15910908,
+          "p90": 25585965,
+          "max": 26263815
+        }
+      },
+      "statements": {
+        "window_secs": 720.1,
+        "heartbeats": 241,
+        "calls": 128044,
+        "calls_per_sec": 177.8,
+        "execution_ms_per_sec": 8.83,
+        "top_by_total_time": [
+          {
+            "calls": 11568,
+            "total_ms": 1240.212,
+            "mean_ms": 0.1072,
+            "max_ms": 1.173,
+            "query": "UPDATE sandboxes SET state = 'Running', recovery_state = NULL, vsock_socket = COALESCE($2, vsock_socket), ssh_connected = $3, local_ahead_generation = CASE WHEN local_ahead_of_s3 THEN $5 ELSE NULL END, restored_from_backup_at = CASE WHEN $7"
+          },
+          {
+            "calls": 11568,
+            "total_ms": 725.863,
+            "mean_ms": 0.0627,
+            "max_ms": 0.811,
+            "query": "UPDATE activations SET phase = 'Running', vsock_socket = COALESCE($5, vsock_socket), -- A session may be open, as far as Control knows: the report -- shows one, or could not tell, or has no Control time, or the node -- put it together less "
+          },
+          {
+            "calls": 11568,
+            "total_ms": 432.361,
+            "mean_ms": 0.0374,
+            "max_ms": 0.684,
+            "query": "SELECT s.state, s.recovery_state, s.node_id, s.authoritative_epoch, s.local_ahead_of_s3, s.local_ahead_generation, EXISTS(SELECT 1 FROM activations a WHERE a.sandbox_id = s.id AND a.ended_at IS NULL), s.restore_point_id, EXISTS(SELECT 1 FRO"
+          },
+          {
+            "calls": 11568,
+            "total_ms": 327.839,
+            "mean_ms": 0.0283,
+            "max_ms": 0.573,
+            "query": "SELECT phase, is_cold_recovery, reserved_disk_mib FROM activations WHERE sandbox_id = $1 AND cluster_epoch = $2 AND generation = $3 AND node_id = $4 AND ended_at IS NULL FOR UPDATE"
+          },
+          {
+            "calls": 5585,
+            "total_ms": 300.56,
+            "mean_ms": 0.0538,
+            "max_ms": 0.808,
+            "query": "SELECT EXISTS( SELECT $6 FROM activations a JOIN pack_references pr ON pr.owner_kind IN ($7, $8) AND pr.owner_id = a.op_id AND pr.pack_id = $5 WHERE a.sandbox_id = $1 AND a.generation = $2 AND a.node_id = $3 AND a.op_id = $4 AND a.phase IN "
+          },
+          {
+            "calls": 11568,
+            "total_ms": 241.313,
+            "mean_ms": 0.0209,
+            "max_ms": 1.195,
+            "query": "SELECT EXISTS (SELECT 1 FROM activations WHERE sandbox_id = $1 AND (cluster_epoch, generation) > ($2, $3) AND (phase IN ('Running', 'Stopping') OR end_reason IN ('promoted', 'start_timeout', 'promote_timeout', 'node_fenced'))), EXISTS (SELE"
+          },
+          {
+            "calls": 324,
+            "total_ms": 234.764,
+            "mean_ms": 0.7246,
+            "max_ms": 55.845,
+            "query": "SELECT authoritative_epoch = $2 AND authoritative_generation = $3 AND state = $4 AND restore_point_id IS NOT DISTINCT FROM $5 FROM sandboxes WHERE id = $1 FOR UPDATE"
+          },
+          {
+            "calls": 720,
+            "total_ms": 208.189,
+            "mean_ms": 0.2892,
+            "max_ms": 0.784,
+            "query": "SELECT state, coalesce(wait_event_type, $1), count(*) FROM pg_stat_activity WHERE datname = $2 GROUP BY 1, 2"
+          },
+          {
+            "calls": 6246,
+            "total_ms": 202.25,
+            "mean_ms": 0.0324,
+            "max_ms": 0.642,
+            "query": "SELECT tls_key_sha256, revoked_at IS NOT NULL FROM nodes WHERE id = $1"
+          },
+          {
+            "calls": 5585,
+            "total_ms": 199.292,
+            "mean_ms": 0.0357,
+            "max_ms": 0.854,
+            "query": "SELECT s3_prefix, max_objects, gc_state, (deleted_at IS NOT NULL), (committed_at IS NOT NULL), (retired_at IS NOT NULL), upload_sandbox_id, upload_generation, upload_op_id FROM packs WHERE id = $1"
+          },
+          {
+            "calls": 5585,
+            "total_ms": 169.626,
+            "mean_ms": 0.0304,
+            "max_ms": 0.653,
+            "query": "SELECT EXISTS( SELECT $3 FROM pack_references pr WHERE pr.owner_kind = $4 AND pr.owner_id = $1 AND pr.pack_id = $2 )"
+          },
+          {
+            "calls": 347,
+            "total_ms": 163.36,
+            "mean_ms": 0.4708,
+            "max_ms": 1.28,
+            "query": "SELECT s.id, s.name, s.organization_id, s.state, s.node_id, s.state = $1 AND COALESCE((s.last_autosave->>$2)::boolean, $3) AS autosave_failing, s.state IN ($4, $5) AND s.local_ahead_of_s3 AS only_on_server, CASE WHEN (s.state = $6 OR (s.sta"
+          },
+          {
+            "calls": 970,
+            "total_ms": 154.233,
+            "mean_ms": 0.159,
+            "max_ms": 1.13,
+            "query": "INSERT INTO pack_references(pack_id, owner_kind, owner_id) SELECT pack_id, $2, $3 FROM unnest($1::uuid[]) AS pack_id ON CONFLICT DO NOTHING"
+          },
+          {
+            "calls": 6328,
+            "total_ms": 144.894,
+            "mean_ms": 0.0229,
+            "max_ms": 0.671,
+            "query": "SELECT status FROM nodes WHERE id = $1"
+          },
+          {
+            "calls": 323,
+            "total_ms": 139.866,
+            "mean_ms": 0.433,
+            "max_ms": 64.136,
+            "query": "SELECT node_id, authoritative_epoch, authoritative_generation, base_version, disk_gib, restore_point_id, state, local_ahead_generation FROM sandboxes WHERE id = $1 FOR UPDATE"
+          },
+          {
+            "calls": 11568,
+            "total_ms": 127.711,
+            "mean_ms": 0.011,
+            "max_ms": 0.5,
+            "query": "SELECT state, node_id, authoritative_epoch, authoritative_generation FROM sandboxes WHERE id = $1"
+          },
+          {
+            "calls": 144,
+            "total_ms": 114.591,
+            "mean_ms": 0.7958,
+            "max_ms": 1.777,
+            "query": "SELECT s.id, s.node_id, s.idle_stop_secs, c.restore_barrier_active, a.ssh_connected, (SELECT count(*) FROM executions e WHERE e.sandbox_id = s.id AND e.is_live) AS live_executions, -- An Execution is use until it ends, also before a report "
+          },
+          {
+            "calls": 404,
+            "total_ms": 92.887,
+            "mean_ms": 0.2299,
+            "max_ms": 1.157,
+            "query": "SELECT s.id, s.node_id FROM sandboxes s JOIN nodes n ON n.id = s.node_id AND n.status = $2 JOIN activations a ON a.sandbox_id = s.id AND a.cluster_epoch = s.authoritative_epoch AND a.generation = s.authoritative_generation AND a.node_id = s"
+          },
+          {
+            "calls": 241,
+            "total_ms": 85.195,
+            "mean_ms": 0.3535,
+            "max_ms": 0.873,
+            "query": "UPDATE nodes SET ssh_host_pubkey = COALESCE($2, ssh_host_pubkey), cert_signed_at = CASE WHEN $9 AND ssh_addr = $13 THEN now() ELSE cert_signed_at END, total_vcpus = $3, vm_slots = $21, total_ram_mib = $4, free_ram_mib = $6, quarantined_disk"
+          },
+          {
+            "calls": 1618,
+            "total_ms": 68.782,
+            "mean_ms": 0.0425,
+            "max_ms": 0.49,
+            "query": "SELECT id, gc_state, (deleted_at IS NOT NULL), (committed_at IS NOT NULL), chunk_count FROM packs WHERE id = ANY($1) ORDER BY id ASC FOR UPDATE"
+          },
+          {
+            "calls": 324,
+            "total_ms": 59.879,
+            "mean_ms": 0.1848,
+            "max_ms": 0.763,
+            "query": "UPDATE sandboxes SET restore_point_id = $2, save_status = $5, autosave_checked_at = $3, local_ahead_of_s3 = CASE WHEN $4 THEN $6 ELSE local_ahead_of_s3 END, local_ahead_generation = CASE WHEN $4 THEN $7 ELSE local_ahead_generation END, upda"
+          },
+          {
+            "calls": 323,
+            "total_ms": 51.342,
+            "mean_ms": 0.159,
+            "max_ms": 0.756,
+            "query": "UPDATE sandboxes SET autosave_next_at = now() + ($2::bigint * interval $3) WHERE id = $1"
+          },
+          {
+            "calls": 347,
+            "total_ms": 48.762,
+            "mean_ms": 0.1405,
+            "max_ms": 0.84,
+            "query": "SELECT n.id, n.status, n.last_heartbeat_at, n.version, n.protocol, n.network_fault, n.total_disk_mib, n.free_disk_mib, n.reserved_disk_mib, n.quarantined_disk_mib, n.lane_mib, n.wipe_debt_mib, n.wipe_eta_secs, n.wipe_fault, n.foreign_disk_m"
+          },
+          {
+            "calls": 324,
+            "total_ms": 48.033,
+            "mean_ms": 0.1482,
+            "max_ms": 0.642,
+            "query": "UPDATE sandboxes -- `failing`: a save failed and none has succeeded since. An attempt that was -- cancelled says nothing either way. SET last_autosave = $2 || jsonb_build_object($7, CASE $4 WHEN $8 THEN $9 WHEN $10 THEN COALESCE((last_autos"
+          },
+          {
+            "calls": 602,
+            "total_ms": 39.919,
+            "mean_ms": 0.0663,
+            "max_ms": 0.403,
+            "query": "UPDATE packs p SET unreferenced_at = COALESCE(p.unreferenced_at, now()) WHERE p.id = ANY($1) AND NOT EXISTS (SELECT $2 FROM pack_references pr WHERE pr.pack_id = p.id)"
+          }
+        ],
+        "database": {
+          "xact_commit": 40452,
+          "xact_rollback": 0,
+          "deadlocks": 0,
+          "blks_hit": 1241499,
+          "blks_read": 0,
+          "tup_returned": 3864602,
+          "tup_fetched": 430962,
+          "tup_updated": 27552
+        }
+      },
+      "heartbeat_transactions": {
+        "heartbeats": 60,
+        "log_window_secs": 181.0,
+        "span_ms": {
+          "50": 73.203,
+          "90": 81.041,
+          "99": 87.034,
+          "100": 87.034
+        },
+        "cluster_state_row_held_ms": {
+          "50": 73.0,
+          "90": 81.0,
+          "99": 86.0,
+          "100": 86.0
+        },
+        "lock_statement_ms": {
+          "50": 0.027,
+          "90": 0.033,
+          "99": 0.098,
+          "100": 0.098
+        },
+        "database_ms_per_heartbeat": {
+          "50": 28.804,
+          "90": 32.336,
+          "99": 36.337,
+          "100": 36.337
+        },
+        "statements_per_heartbeat": {
+          "50": 300,
+          "100": 300
+        },
+        "row_held_share_of_time": 0.02387,
+        "mean_span_ms": 72.602,
+        "mean_database_ms": 28.575,
+        "mean_statements": 300.0
+      },
+      "heartbeat_transactions_note": "parsed after the run from the statement log of the sampler's minutes 8 to 11 (the run's own parser looked for the old FOR UPDATE text); by that parser, cluster_state_row_held_ms and row_held_share_of_time are here the time from the plain read of cluster_state to COMMIT, and lock_statement_ms that read's time: no row is held (the fixed parser reports these as cluster_state_read_to_commit_ms, and zero hold)",
+      "control_object_storage_requests": {
+        "control GET list": 324,
+        "control GET manifest": 646,
+        "control HEAD manifest": 323,
+        "control HEAD pack": 43853,
+        "presigned GET manifest": 324,
+        "presigned PUT manifest": 324,
+        "presigned PUT pack": 43923
+      },
+      "sampler": {
+        "cpu_secs": {
+          "control": 27.87,
+          "node": 1106.52,
+          "postgres": 35.62
+        },
+        "cpu_window_secs": 719.1,
+        "samples": 720,
+        "control_fds_max": 186,
+        "control_threads_max": 33,
+        "control_connections": {
+          "internal_listener": {
+            "max": 0,
+            "mean": 0.0
+          },
+          "public_listener": {
+            "max": 0,
+            "mean": 0.0
+          },
+          "postgres": {
+            "max": 27,
+            "mean": 24.86
+          },
+          "object_storage": {
+            "max": 141,
+            "mean": 83.62
+          },
+          "to_nodes_or_other": {
+            "max": 6,
+            "mean": 5.74
+          }
+        },
+        "database_sessions": {
+          "active/-": {
+            "max": 2,
+            "mean": 1.01
+          },
+          "active/Client": {
+            "max": 1,
+            "mean": 0.0
+          },
+          "active/Timeout": {
+            "max": 1,
+            "mean": 0.0
+          },
+          "idle/-": {
+            "max": 2,
+            "mean": 0.01
+          },
+          "idle/Client": {
+            "max": 27,
+            "mean": 24.84
+          }
+        },
+        "autosave_outcomes_in_window": {
+          "saved": 324
+        },
+        "open_files_limit": [
+          "Max open files            1024                 524288               files     "
+        ]
+      }
+    },
+    "replay": {
+      "method": "spike/exp47_replay.py: 48 Sandboxes write on the real node as in exp40; a Control build with a lab-only recorder (applied by spike/exp47_recorder.py to a copy of the tree, never committed) records every heartbeat body for 120 s; the unpatched Control then serves, more node identities are enrolled with node-token and ortam-node join, each gets a copy of the real node's Sandbox and activation rows under new ids, and sends the second half of the recorded heartbeats in order every 3 s over a new mTLS connection, with only the Sandbox ids and the report sequence number changed. Autosave off. Each level: 30 s to settle, then 150 s measured, of which 60 s with every statement logged (log_min_duration_statement = 0, which itself slows every statement), with two Stop and Start probes of real Sandboxes in that minute.",
+      "before": {
+        "git_commit": "c236a290",
+        "label": "before",
+        "disks": 48,
+        "iops_per_disk": 300,
+        "recorded": {
+          "heartbeats": 40,
+          "used": 20,
+          "body_bytes": {
+            "50": 26762,
+            "100": 26822
+          },
+          "activations": {
+            "50": 48,
+            "100": 48
+          },
+          "cached_disks": {
+            "50": 48,
+            "100": 48
+          }
+        },
+        "notes": [
+          "disks of 10 GiB (--disk-gib 10)"
+        ],
+        "levels": [
+          {
+            "nodes": 1,
+            "sandboxes_on_record": 48,
+            "secs": 150.0,
+            "heartbeats_answered": 0,
+            "heartbeats_per_sec": 0.0,
+            "answer_ms": {
+              "50": null,
+              "90": null,
+              "99": null,
+              "100": null
+            },
+            "refused": {},
+            "refusals": [],
+            "control_cpu_share": 0.0077,
+            "postgres_cpu_share": 0.0197,
+            "statement_log": {
+              "heartbeats": 20,
+              "log_window_secs": 60.1,
+              "span_ms": {
+                "50": 70.032,
+                "90": 84.019,
+                "99": 84.039,
+                "100": 84.039
+              },
+              "cluster_state_row_held_ms": {
+                "50": 70.0,
+                "90": 83.0,
+                "99": 83.0,
+                "100": 83.0
+              },
+              "lock_statement_ms": {
+                "50": 0.038,
+                "90": 0.055,
+                "99": 0.154,
+                "100": 0.154
+              },
+              "database_ms_per_heartbeat": {
+                "50": 29.572,
+                "90": 33.015,
+                "99": 37.179,
+                "100": 37.179
+              },
+              "statements_per_heartbeat": {
+                "50": 300,
+                "100": 300
+              },
+              "row_held_share_of_time": 0.02208,
+              "mean_span_ms": 66.78,
+              "mean_database_ms": 27.513,
+              "mean_statements": 299.8
+            },
+            "start_ms": [
+              1998.7,
+              1946.7
+            ],
+            "start_admission": {
+              "count": 2,
+              "span_ms_p50": 8.03,
+              "span_ms_max": 9.03
+            }
+          },
+          {
+            "nodes": 17,
+            "sandboxes_on_record": 816,
+            "secs": 150.0,
+            "heartbeats_answered": 800,
+            "heartbeats_per_sec": 5.33,
+            "answer_ms": {
+              "50": 62.118,
+              "90": 78.262,
+              "99": 85.819,
+              "100": 149.907
+            },
+            "refused": {},
+            "refusals": [],
+            "control_cpu_share": 0.1041,
+            "postgres_cpu_share": 0.2751,
+            "statement_log": {
+              "heartbeats": 340,
+              "log_window_secs": 60.1,
+              "span_ms": {
+                "50": 68.023,
+                "90": 75.033,
+                "99": 102.025,
+                "100": 143.021
+              },
+              "cluster_state_row_held_ms": {
+                "50": 67.0,
+                "90": 73.0,
+                "99": 78.0,
+                "100": 80.0
+              },
+              "lock_statement_ms": {
+                "50": 0.038,
+                "90": 0.054,
+                "99": 32.522,
+                "100": 74.755
+              },
+              "database_ms_per_heartbeat": {
+                "50": 26.534,
+                "90": 29.157,
+                "99": 59.31,
+                "100": 102.073
+              },
+              "statements_per_heartbeat": {
+                "50": 294,
+                "100": 300
+              },
+              "row_held_share_of_time": 0.37029,
+              "mean_span_ms": 66.978,
+              "mean_database_ms": 26.731,
+              "mean_statements": 294.3
+            },
+            "start_ms": [
+              2538.9,
+              2278.6
+            ],
+            "start_admission": {
+              "count": 34,
+              "span_ms_p50": 7.026,
+              "span_ms_max": 74.026
+            }
+          },
+          {
+            "nodes": 33,
+            "sandboxes_on_record": 1584,
+            "secs": 150.0,
+            "heartbeats_answered": 1600,
+            "heartbeats_per_sec": 10.67,
+            "answer_ms": {
+              "50": 71.273,
+              "90": 123.271,
+              "99": 182.145,
+              "100": 205.14
+            },
+            "refused": {},
+            "refusals": [],
+            "control_cpu_share": 0.1993,
+            "postgres_cpu_share": 0.524,
+            "statement_log": {
+              "heartbeats": 660,
+              "log_window_secs": 60.1,
+              "span_ms": {
+                "50": 73.029,
+                "90": 134.024,
+                "99": 184.019,
+                "100": 197.03
+              },
+              "cluster_state_row_held_ms": {
+                "50": 66.0,
+                "90": 73.0,
+                "99": 78.0,
+                "100": 113.0
+              },
+              "lock_statement_ms": {
+                "50": 1.725,
+                "90": 68.146,
+                "99": 118.039,
+                "100": 128.929
+              },
+              "database_ms_per_heartbeat": {
+                "50": 28.859,
+                "90": 94.07,
+                "99": 141.47,
+                "100": 155.214
+              },
+              "statements_per_heartbeat": {
+                "50": 294,
+                "100": 300
+              },
+              "row_held_share_of_time": 0.70792,
+              "mean_span_ms": 87.826,
+              "mean_database_ms": 48.034,
+              "mean_statements": 294.2,
+              "heartbeat_without_commit_in_log": 1
+            },
+            "start_ms": [
+              3552.3,
+              2711.2
+            ],
+            "start_admission": {
+              "count": 56,
+              "span_ms_p50": 9.035,
+              "span_ms_max": 138.022
+            }
+          },
+          {
+            "nodes": 50,
+            "sandboxes_on_record": 2400,
+            "secs": 150.0,
+            "heartbeats_answered": 2417,
+            "heartbeats_per_sec": 16.11,
+            "answer_ms": {
+              "50": 145.739,
+              "90": 3191.22,
+              "99": 3429.731,
+              "100": 3655.243
+            },
+            "refused": {},
+            "refusals": [],
+            "control_cpu_share": 0.2883,
+            "postgres_cpu_share": 0.7719,
+            "statement_log": {
+              "heartbeats": 933,
+              "log_window_secs": 60.1,
+              "span_ms": {
+                "50": 508.017,
+                "90": 539.026,
+                "99": 623.016,
+                "100": 691.013
+              },
+              "cluster_state_row_held_ms": {
+                "50": 64.0,
+                "90": 73.0,
+                "99": 80.0,
+                "100": 140.0
+              },
+              "lock_statement_ms": {
+                "50": 444.384,
+                "90": 473.48,
+                "99": 549.283,
+                "100": 622.584
+              },
+              "database_ms_per_heartbeat": {
+                "50": 469.419,
+                "90": 499.01,
+                "99": 578.847,
+                "100": 648.527
+              },
+              "statements_per_heartbeat": {
+                "50": 294,
+                "100": 300
+              },
+              "row_held_share_of_time": 0.98892,
+              "mean_span_ms": 497.096,
+              "mean_database_ms": 457.941,
+              "mean_statements": 294.1,
+              "heartbeat_without_commit_in_log": 1
+            },
+            "start_ms": [
+              5005.8,
+              4451.0
+            ],
+            "start_admission": {
+              "count": 19,
+              "span_ms_p50": 249.053,
+              "span_ms_max": 546.02
+            }
+          }
+        ]
+      },
+      "after": {
+        "git_commit": "6ed04526",
+        "label": "after",
+        "disks": 48,
+        "iops_per_disk": 300,
+        "recorded": {
+          "heartbeats": 40,
+          "used": 20,
+          "body_bytes": {
+            "50": 26758,
+            "100": 26796
+          },
+          "activations": {
+            "50": 48,
+            "100": 48
+          },
+          "cached_disks": {
+            "50": 48,
+            "100": 48
+          }
+        },
+        "notes": [
+          "disks of 10 GiB (--disk-gib 10)"
+        ],
+        "levels": [
+          {
+            "nodes": 1,
+            "sandboxes_on_record": 48,
+            "secs": 150.0,
+            "heartbeats_answered": 0,
+            "heartbeats_per_sec": 0.0,
+            "answer_ms": {
+              "50": null,
+              "90": null,
+              "99": null,
+              "100": null
+            },
+            "refused": {},
+            "refusals": [],
+            "control_cpu_share": 0.0079,
+            "postgres_cpu_share": 0.0209,
+            "statement_log": {
+              "heartbeats": 0
+            },
+            "start_ms": [
+              1902.7,
+              1943.3
+            ],
+            "start_admission": {
+              "count": 2,
+              "span_ms_p50": 9.024,
+              "span_ms_max": 10.029
+            }
+          },
+          {
+            "nodes": 17,
+            "sandboxes_on_record": 816,
+            "secs": 150.0,
+            "heartbeats_answered": 800,
+            "heartbeats_per_sec": 5.33,
+            "answer_ms": {
+              "50": 62.49,
+              "90": 78.812,
+              "99": 86.443,
+              "100": 90.458
+            },
+            "refused": {},
+            "refusals": [],
+            "control_cpu_share": 0.1034,
+            "postgres_cpu_share": 0.2772,
+            "statement_log": {
+              "heartbeats": 0
+            },
+            "start_ms": [
+              1861.3,
+              1886.8
+            ],
+            "start_admission": {
+              "count": 2,
+              "span_ms_p50": 10.02,
+              "span_ms_max": 12.037
+            }
+          },
+          {
+            "nodes": 33,
+            "sandboxes_on_record": 1584,
+            "secs": 150.0,
+            "heartbeats_answered": 1600,
+            "heartbeats_per_sec": 10.67,
+            "answer_ms": {
+              "50": 64.481,
+              "90": 80.724,
+              "99": 86.251,
+              "100": 96.247
+            },
+            "refused": {},
+            "refusals": [],
+            "control_cpu_share": 0.1968,
+            "postgres_cpu_share": 0.5302,
+            "statement_log": {
+              "heartbeats": 0
+            },
+            "start_ms": [
+              1885.2,
+              1902.1
+            ],
+            "start_admission": {
+              "count": 2,
+              "span_ms_p50": 14.025,
+              "span_ms_max": 42.02
+            }
+          },
+          {
+            "nodes": 50,
+            "sandboxes_on_record": 2400,
+            "secs": 150.0,
+            "heartbeats_answered": 2450,
+            "heartbeats_per_sec": 16.33,
+            "answer_ms": {
+              "50": 65.714,
+              "90": 80.572,
+              "99": 89.421,
+              "100": 113.012
+            },
+            "refused": {},
+            "refusals": [],
+            "control_cpu_share": 0.2929,
+            "postgres_cpu_share": 0.8159,
+            "statement_log": {
+              "heartbeats": 0
+            },
+            "start_ms": [
+              1886.6,
+              1923.5
+            ],
+            "start_admission": {
+              "count": 2,
+              "span_ms_p50": 8.017,
+              "span_ms_max": 39.027
+            }
+          },
+          {
+            "nodes": 75,
+            "sandboxes_on_record": 3600,
+            "secs": 150.0,
+            "heartbeats_answered": 3700,
+            "heartbeats_per_sec": 24.67,
+            "answer_ms": {
+              "50": 66.909,
+              "90": 82.837,
+              "99": 93.382,
+              "100": 107.612
+            },
+            "refused": {},
+            "refusals": [],
+            "control_cpu_share": 0.4279,
+            "postgres_cpu_share": 1.1627,
+            "statement_log": {
+              "heartbeats": 0
+            },
+            "start_ms": [
+              1945.8,
+              1941.1
+            ],
+            "start_admission": {
+              "count": 2,
+              "span_ms_p50": 17.034,
+              "span_ms_max": 18.022
+            }
+          }
+        ]
+      }
+    }
+  },
+  "model": {
+    "per_operation_costs": {
+      "heartbeat_of_a_server_with_48_running_sandboxes": {
+        "statements": 300,
+        "control_cpu_ms": 17,
+        "postgres_cpu_ms": 46,
+        "how": "slopes of the after replay between 17 and 75 servers: Control (0.4279 - 0.1034) / (24.67 - 5.33) heartbeats/s = 16.8 ms; PostgreSQL (1.1627 - 0.2772) / 19.34 = 45.8 ms. Before the fix the same slopes are 17.1 ms and 46.1 ms (17 to 50 servers). Each level's CPU covers 150 s of which 60 s had every statement logged (log_min_duration_statement = 0), which costs PostgreSQL CPU, so these lean high. The copies sent 294 statements per heartbeat, not the real node's 300 (see caveats), which leans low by about 3% of the heartbeat's database time (the three statements a stale activation skips are the dearest per Sandbox)",
+        "label": "measured CPU per level; per heartbeat derived from the slope"
+      },
+      "committed_save": {
+        "control_cpu_ms_estimate": 73,
+        "postgres_cpu_ms_estimate": 76,
+        "control_object_storage_requests": "1 LIST, 1 HEAD and 2 GET of manifests, and 1 HEAD per object of the new pack: 135 HEADs per save on average here (43,853 of 324 saves), 139 requests per save in all. When object storage's ETag is not the MD5 of the object, Control downloads and hashes each object instead of the HEAD alone (not the case on RustFS)",
+        "how": "final exp40 sampler (720 s, 324 committed saves, 241 heartbeats): Control 27.87 s of CPU less 241 x 17 ms, over 324 saves; PostgreSQL 35.62 s less 241 x 46 ms. An estimate, not a bound: the window also had 181 s of statement logging (25% of it), the run's own API polling (347 cluster status reads) and the sampler's own once-a-second psql reading of pg_stat_activity (720 connections), and the heartbeat costs subtracted are themselves estimates",
+        "label": "measured totals; per save estimated",
+        "bucket_requests_per_save": {
+          "total": 277,
+          "control": 139,
+          "server": 138,
+          "how": "after run, request heads to the S3 port in the 720 s window (spike/exp47_s3count.py): Control (Authorization header) 324 LIST + 646 GET and 323 HEAD of manifests + 43,853 HEAD of pack objects = 45,146; the server (presigned) 43,923 PUT of pack objects + 324 PUT and 324 GET of manifests = 44,571; over 324 committed saves. Before run: 137 and 135 per save (368 saves)",
+          "scaling": "one pack object per 8 chunks of 1 MiB slots in the save's pack (about 1,080 per save here: each save found the whole 1 GiB region rewritten; compaction adds unchanged slots, zeros add none); requests follow the chunks uploaded, not the bytes. Uploaded bytes per committed save over the whole after run (410 saves, 901 s, not only the 720 s window): median 15.9 MB, p10 5.5 MB, p90 25.6 MB (measured.after.exp40.uploaded_bytes); about 117 KB per object (estimated: the whole run's median over the window's average pack objects, 15,910,908 / 135.6). The writer fills each 4 KiB write with one repeated byte, so its data compresses about 70 to 1 (1,080 MiB to 15.9 MB); real disks compress 2.5 to 3.8 to 1 (ADR 0024). Requests and objects per save do not depend on it, bytes do",
+          "label": "measured",
+          "control_pack_heads_share": "43,853 of Control's 45,146 requests (97%; 135.3 per save), 49% of the bucket's 89,717",
+          "objects_created_per_save": "137 (135.6 pack objects and one manifest), inferred from the PUTs counted"
+        }
+      }
+    },
+    "growth": {
+      "heartbeats": "one per server every 3 s; each about 16 statements of its own and about 6 per Sandbox on the server (300 at 48). Linear; no longer serialized across servers (after this branch). The cost of a heartbeat with fewer Sandboxes was not measured: below the cost of 48 is used for any server with at most 48",
+      "saves": "linear in the rate of committed saves, and in the objects each uploads (one HEAD each)",
+      "scheduler_looks": "linear in running Sandboxes per look; at most once a second or once a tick (after this branch; before, once per finished save as well)",
+      "start_admission": "O(servers + open activations) per Start, every server row locked: 8 to 42 ms measured at 1 to 75 servers (two probes per level, after replay); a Start waits for every heartbeat in flight, and a few Starts a second were not tested together",
+      "history": "Sandbox, activation and execution rows are never deleted: GET /v1/cluster/status scans Sandboxes by state"
+    },
+    "extrapolation": {
+      "target": "50 servers, at most 48 running Sandboxes each (30 on average: 1,500), every one writing so that each autosave (production interval 300 s) commits",
+      "heartbeats_cores": 1.05,
+      "heartbeats_how": "50 servers x (17 + 46) ms / 3 s, each server charged as a server with 48 Sandboxes",
+      "saves_per_sec": 5.0,
+      "saves_cores": 0.75,
+      "saves_how": "1,500 / 300 s = 5 saves/s x (73 + 76) ms",
+      "total_cores_control_and_postgres": 1.8,
+      "split": "about 0.6 Control, 1.2 PostgreSQL",
+      "control_object_storage_requests_per_sec": 700,
+      "object_storage_note": "at 1,500 such Sandboxes (5 saves/s) the bucket would get about 1,385 requests/s without GC (5 x 277) and hold 137 x 5 x 604,800 = 414 million objects in 7 days: this target is not reachable for this workload on one Hetzner bucket",
+      "headroom": "1.8 of fresh-2's 32 threads (AMD EPYC 8124P, 16 cores, SMT): about 18x counting threads, about 9x counting cores; on another host scale by its cores, and leave room for what else runs there (backups, GC). Not CPU: the internal listener's 16 database connections, each held for a report's transaction (65 to 73 ms here), fill at about 650 servers (13x), before upload links and logins",
+      "first_limit": "for heavy writers on Hetzner Object Storage: object storage, see object_storage.first_limit (bursts: sessions per IP; steadily: GC deletes at about 28 Sandboxes whose every autosave commits, derived from DELETE rates measured from lab-1 28 ms away, about 78 next to the bucket (measured rate); then the 50 million objects at about 90; then 750 requests/s at about 540). Of what was measured on the Control host: its CPU, PostgreSQL first (about two thirds). Not measured: object storage latency for Control's HEADs, Start admission under many Starts a second; and at about 650 servers the internal listener's 16 database connections (headroom)",
+      "before_this_branch": "the serial heartbeat lane: every heartbeat held cluster_state FOR UPDATE for its whole transaction. Over each 150 s level, heartbeat answers p50 62, 71 and 146 ms and p99 86, 182 and 3,430 ms at 17, 33 and 50 servers of 48 Sandboxes; in the level's minute with statement logging (which slows each statement) the row was held 37%, 71% and 99% of the time. Each heartbeat held it about 55 to 70 ms, an estimate: the answer p50 over the level at 17 servers (60 of its 150 s with statement logging) is 62 ms, the logged transaction span 68 ms. The lane fills at about 43 to 55 servers of 48 Sandboxes (2,000 to 2,600 running Sandboxes); with more servers of fewer Sandboxes sooner, since part of each report's work is per server (about 16 of its 300 statements). At 1,500 Sandboxes that left about 1.4 to 1.8x",
+      "measured_after": "same conditions: heartbeat answers p99 86, 86, 89, 93 ms at 17, 33, 50, 75 servers of 48 Sandboxes (816 to 3,600); Control 0.43 and PostgreSQL 1.16 cores at 75 servers"
+    },
+    "caveats": [
+      "One host ran Control, PostgreSQL, RustFS, the real node and the replay client; the lab's object storage is RustFS on loopback: no real provider's latency, request limits or ETags",
+      "The replayed servers send the real node's recorded heartbeats (48 Sandboxes each); their Sandbox rows are copies; autosave, idle auto-stop and GC were off during the replay, so save costs come from the exp40 run on one server and were not measured together with 50 servers' heartbeats",
+      "The copies were made from the live rows after the previous level's Start probes had raised two real Sandboxes' generations, so in each copy two of the 48 recorded activations were answered as stale VMs: 294 statements per heartbeat, not 300. spike/exp47_replay.py now copies from a snapshot taken while recording (not yet run)",
+      "Statement logging ran 60 s of each 150 s replay level and 181 s of the 720 s exp40 window; CPU shares include it. The replay now also reports the shares without it (not yet run)",
+      "heartbeats_answered and heartbeats_per_sec count the copies only; the real node adds one heartbeat every 3 s",
+      "The before exp40 sampler lost its CPU readings (ortam-node ended before its window); PostgreSQL's statistics of that run were read after it over the window from the reset to Control's end (792.8 s). Before-fix CPU per heartbeat comes from the before replay",
+      "The before replay's Start probes were sent without a preferred server and first tried copies' servers, which do not exist; their admission spans are per attempt, the end-to-end start_ms are not comparable. The after replay sent them to the real server. start_admission's span_ms_p50 of two probes is the lower one",
+      "exp40 used disks of 10 GiB (half the default); manifest checks grow with the disk",
+      "The after replay's statement-log spans were not parsed (the parser then looked for the old FOR UPDATE text); the after exp40's spans were parsed after the run",
+      "Measured on 6ed04526 (after) and c236a290 (before); the branch head adds the Stop and promotion grace renewals, the spacing of the ticker's looks (a second, or a tick), the background/foreground split of request and download turns and the cap of 64 idle connections, none on the heartbeat path"
+    ],
+    "object_storage": {
+      "provider_limits": {
+        "source": "https://docs.hetzner.com/storage/object-storage/overview (read 2026-12-06)",
+        "requests_per_sec_per_bucket": 750,
+        "requests_per_sec_per_source_ip": 750,
+        "parallel_tcp_sessions_per_source_ip": 256,
+        "objects_per_bucket": 50000000,
+        "minimum_billable_object_bytes": 65536,
+        "note": "the page states no consistency or ETag behaviour; exp47-list-probe measured on Hetzner fsn1 and RustFS 1.0.7: the ETag of a single PUT (SDK or presigned create-only link) is the MD5 of the object, listed and on HEAD, and listings right after the PUTs showed every object. Other stores differ"
+      },
+      "objects_per_bucket_limit": "estimate: 137 objects per committed save; unused packs and manifests stay at least gc_grace_secs (604800 s) and until the oldest kept backup is newer than when they became unused (snapshots_gc.rs backup_horizon, ADR 0012). The shipped schedule (pgbackrest.conf.example repo1-retention-full=2, ortam-backup-full.timer Sun 02:30) keeps the oldest backup up to 14 days old: 50,000,000 / (1,209,600 s x 137) = 0.30 saves/s, about 90 Sandboxes saving every 300 s; with 7 days 0.60 saves/s, about 180. Objects in use and pgBackRest's own objects lower it further",
+      "per_bucket_requests": "GC later takes one LIST, one DELETE per pack object and one for the manifest (snapshots_gc.rs gc_pass): 137.6 per save; 276.90 + 137.57 = 414.47, 750 / 414 = 1.8 saves/s, about 540 Sandboxes; without GC (the measured window) 750 / 277 = 2.7 saves/s, about 810. Retries of 429/5xx (two) amplify once throttled. Cold Starts: one manifest GET and one GET per stored object (about 2,560 for a whole unfragmented 20 GiB disk, up to 20,480 fragmented, ADR 0024), no LIST",
+      "per_source_ip": "Control: 139 requests per save from its checks, plus GC and pgBackRest from the same address (750 / 139 = 5.4 saves/s for the checks alone); each server 138 from its own address, shared behind one NAT address",
+      "parallel_sessions": "a limit on bursts, not on a number of Sandboxes. Control's checks: up to 512 pack HEADs at once (OBJECT_TURNS), 384 for background checks (autosaves, idle Stops, save retries), 64 per check (HEAD_CONCURRENCY), each its own HTTP/1.1 connection: 5 checks at once exceed 256 per source IP. Lists, manifest reads, the 16 downloads, GC, pgBackRest (process-max 4 plus archive-push) and operator commands come on top; in layouts 1 and 2 the node's uploads, restores and base/kernel downloads share the address. Measured: up to 141 Control connections to object storage with one server of 48 heavy writers, on 6ed04526, before idle connections were capped at 64 (measured.after.sampler.control_connections.object_storage.max). How often checks overlap that much, and Hetzner's behaviour past 256, not measured",
+      "first_limit": "for heavy writers on Hetzner: in bursts, Control's parallel sessions per source IP can pass 256 when 5 checks run at once (code); steadily, GC's one-at-a-time deletes keep up with about 28 such Sandboxes from lab-1, 28 ms away (about 78 next to the bucket, measured rate); then the bucket's objects (about 90 with the shipped backups, 180 with 7 days), then its request rate (about 540 with GC, 810 without)",
+      "label": "provider limits quoted; per-save counts, connections, ETags and DELETE rates measured; limits derived or estimated",
+      "garbage_collection": "gc_pass deletes a pack with one LIST and then one DELETE per object, sequentially, and each unused manifest with one DELETE (snapshots_gc.rs), 137.6 requests per heavy save in steady state. Measured one-at-a-time DELETEs (exp47-list-probe): 13.0/s over 850 from lab-1 to Hetzner fsn1 (mean 77 ms, single ones up to 3.7 s; TCP connect 28 ms), 24.9/s against RustFS on loopback. Derived: GC keeps up with 13.0 / 137.6 x 300 = about 28 heavy writers (Hetzner from lab-1), about 54 (that RustFS); about 78 for a Control next to the bucket (measured from a VM in nbg1, 0.8 ms away: 36.0 DELETEs/s over 325, exp47-list-probe hetzner_object_storage_nbg1_from_nbg1). The first steady limit in every placement measured or estimated"
+    }
+  }
+}

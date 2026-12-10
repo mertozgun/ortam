@@ -1,0 +1,53 @@
+{
+  "experiment": "exp14_vertical_slice_2node",
+  "timestamp": "2026-12-01T00:07:53Z",
+  "provenance": {
+    "host_uname": "Linux lab-1 6.8.0-151-generic #151-Ubuntu SMP PREEMPT_DYNAMIC Wed Nov 11 01:28:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "host_kernel": "6.8.0-151-generic",
+    "guest_kernel_sha256": "fc6f2a37b8dafff46ac1ff66361503b1f6eeab0e2df680447299235b7d6453be",
+    "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+    "lvm_version": "LVM version:     2.03.16(2) (2022-05-18)",
+    "thin_delta_version": "0.9.0",
+    "git_commit": "0d6c1eb",
+    "harness_sha256": "ed76273bc1ecca116d83b07f90123255dda17a84c8d2914ac2056c47998d43ad"
+  },
+  "gates": {
+    "14a_node1_ssh_exec_output": {
+      "boot_ms": 1364,
+      "byte_offset_output_ok": true,
+      "guest_sshd_count": 0,
+      "pty_ok": true,
+      "direct_tcpip_forward_ok": true,
+      "controlmaster_16ch_ok": true,
+      "passed": true
+    },
+    "14b_control_and_node_restart_survival": {
+      "ssh_survived_control_outage": true,
+      "new_ssh_failed_closed_during_outage": true,
+      "vm_survived_node_restart_and_exec_ok": true,
+      "passed": true
+    },
+    "14c_s3_node2_restore_ssh_and_shared_pack_gc": {
+      "live_snapshot_stall_ms": 267,
+      "stop_sync_ok": true,
+      "stop_plus_512m_s3_upload_ms": 1967.5,
+      "node2_cold_restore_ms": 2449,
+      "node2_boot_ms": 1213,
+      "node2_512m_and_unsynced_file_match": true,
+      "node2_same_host_ca_ssh_ok": true,
+      "mid_session_revoke_ok": true,
+      "mid_session_revoke_ms": 116.2,
+      "gc_deleted_packs_count": 1,
+      "gc_retained_packs_count": 1,
+      "snapshot_clone_after_source_delete_and_gc_sha_match": true,
+      "passed": true
+    },
+    "14d_control_held_exclusion_and_fence_confirm": {
+      "start_on_node2_while_node1_unreachable_status": 409,
+      "start_on_node2_after_fence_confirm_status": 200,
+      "recovered_from_s3_on_node2": true,
+      "passed": true
+    }
+  },
+  "all_passed": true
+}

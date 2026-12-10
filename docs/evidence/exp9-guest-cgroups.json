@@ -1,0 +1,20 @@
+{
+  "experiment": "exp9_guest_per_exec_cgroups",
+  "timestamp": "2026-11-30T22:23:27Z",
+  "checks": {
+    "cgroup_kill_tree": {
+      "exit_code": 0,
+      "output": "BEFORE=3 AFTER=0",
+      "stderr": "",
+      "killed_all_descendants": true
+    },
+    "system_wide_oom_in_leaf_cgroup": {
+      "raw_output": "EXIT_CODE=137\n=== LEAF_EVENTS ===\nlow 0\nhigh 0\nmax 0\noom 0\noom_kill 1\noom_group_kill 0\n=== SLICE_EVENTS ===\nlow 0\nhigh 0\nmax 0\noom 0\noom_kill 1\noom_group_kill 0\n=== LEAF_EVENTS_LOCAL ===\nlow 0\nhigh 0\nmax 0\noom 0\noom_kill 1\noom_group_kill 0",
+      "stderr": "/bin/bash: line 17:   366 Killed                  ( echo $BASHPID > /sys/fs/cgroup/ortam-exec/exec-oom/cgroup.procs; echo 0 > /proc/self/oom_score_adj; exec python3 -c \"\nc=[]\nfor _ in range(300):\n    b=bytearray(16*1024*1024)\n    for i in range(0,len(b),4096): b[i]=9\n    c.append(b)\n\" )",
+      "leaf_memory_events_oom_kill_incremented": true,
+      "leaf_oom_kill_count": 1,
+      "guest_agent_remained_active": true
+    }
+  },
+  "all_passed": true
+}

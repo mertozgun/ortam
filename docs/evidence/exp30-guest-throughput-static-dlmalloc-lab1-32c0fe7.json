@@ -1,0 +1,45 @@
+{
+  "experiment": "exp30-guest-throughput",
+  "git_commit": "32c0fe7e8a39d3c4cf79ecfd76b5f39e08654a7b",
+  "label": "static-dlmalloc-lab1",
+  "host_kernel": "6.8.0-151-generic",
+  "base": "ubuntu-24.04-e6bc099fef6b",
+  "guest": [
+    " x86-64, static-pie linked, BuildID[sha1]=63cd97a9f3895ac869b2b94664928c503fcc86c9",
+    "ffe4d0071e60"
+  ],
+  "mib_per_s": {
+    "download_1_session": [
+      256,
+      277,
+      262,
+      261,
+      259
+    ],
+    "download_4_sessions_together": [
+      531,
+      514,
+      537,
+      505,
+      529
+    ],
+    "upload_1_session": [
+      218,
+      229,
+      226,
+      219,
+      219
+    ]
+  },
+  "mib_per_s_median": {
+    "download_1_session": 261,
+    "download_4_sessions_together": 529,
+    "upload_1_session": 219
+  },
+  "twenty_ssh_commands_s": [
+    2.48,
+    2.49,
+    2.52
+  ],
+  "guest_rss_kib": 3948
+}

@@ -1,0 +1,466 @@
+table inet ortam_170
+delete table inet ortam_170
+table arp ortam_170
+delete table arp ortam_170
+table inet ortam_170 {
+	set taps {
+		type ifname
+		elements = {
+			"otap170",
+			"otap171",
+			"otap172",
+			"otap173",
+			"otap174",
+			"otap175",
+			"otap176",
+			"otap177",
+			"otap178",
+			"otap179",
+			"otap180",
+			"otap181",
+			"otap182",
+			"otap183",
+			"otap184",
+			"otap185",
+			"otap186",
+			"otap187",
+			"otap188",
+			"otap189",
+			"otap190",
+			"otap191",
+			"otap192",
+			"otap193",
+			"otap194",
+			"otap195",
+			"otap196",
+			"otap197",
+			"otap198",
+			"otap199",
+			"otap200",
+			"otap201",
+			"otap202",
+			"otap203",
+			"otap204",
+			"otap205",
+			"otap206",
+			"otap207",
+			"otap208",
+			"otap209",
+			"otap210",
+			"otap211",
+			"otap212",
+			"otap213",
+			"otap214",
+			"otap215",
+			"otap216",
+			"otap217",
+			"otap218",
+			"otap219",
+			"otap220",
+			"otap221",
+			"otap222",
+			"otap223",
+			"otap224",
+			"otap225",
+			"otap226",
+			"otap227",
+			"otap228",
+			"otap229",
+		}
+	}
+
+	set slots {
+		type ifname . ipv4_addr . ether_addr
+		elements = {
+			"otap170" . 10.200.2.170 . 02:4f:52:00:00:aa,
+			"otap171" . 10.200.2.174 . 02:4f:52:00:00:ab,
+			"otap172" . 10.200.2.178 . 02:4f:52:00:00:ac,
+			"otap173" . 10.200.2.182 . 02:4f:52:00:00:ad,
+			"otap174" . 10.200.2.186 . 02:4f:52:00:00:ae,
+			"otap175" . 10.200.2.190 . 02:4f:52:00:00:af,
+			"otap176" . 10.200.2.194 . 02:4f:52:00:00:b0,
+			"otap177" . 10.200.2.198 . 02:4f:52:00:00:b1,
+			"otap178" . 10.200.2.202 . 02:4f:52:00:00:b2,
+			"otap179" . 10.200.2.206 . 02:4f:52:00:00:b3,
+			"otap180" . 10.200.2.210 . 02:4f:52:00:00:b4,
+			"otap181" . 10.200.2.214 . 02:4f:52:00:00:b5,
+			"otap182" . 10.200.2.218 . 02:4f:52:00:00:b6,
+			"otap183" . 10.200.2.222 . 02:4f:52:00:00:b7,
+			"otap184" . 10.200.2.226 . 02:4f:52:00:00:b8,
+			"otap185" . 10.200.2.230 . 02:4f:52:00:00:b9,
+			"otap186" . 10.200.2.234 . 02:4f:52:00:00:ba,
+			"otap187" . 10.200.2.238 . 02:4f:52:00:00:bb,
+			"otap188" . 10.200.2.242 . 02:4f:52:00:00:bc,
+			"otap189" . 10.200.2.246 . 02:4f:52:00:00:bd,
+			"otap190" . 10.200.2.250 . 02:4f:52:00:00:be,
+			"otap191" . 10.200.2.254 . 02:4f:52:00:00:bf,
+			"otap192" . 10.200.3.2 . 02:4f:52:00:00:c0,
+			"otap193" . 10.200.3.6 . 02:4f:52:00:00:c1,
+			"otap194" . 10.200.3.10 . 02:4f:52:00:00:c2,
+			"otap195" . 10.200.3.14 . 02:4f:52:00:00:c3,
+			"otap196" . 10.200.3.18 . 02:4f:52:00:00:c4,
+			"otap197" . 10.200.3.22 . 02:4f:52:00:00:c5,
+			"otap198" . 10.200.3.26 . 02:4f:52:00:00:c6,
+			"otap199" . 10.200.3.30 . 02:4f:52:00:00:c7,
+			"otap200" . 10.200.3.34 . 02:4f:52:00:00:c8,
+			"otap201" . 10.200.3.38 . 02:4f:52:00:00:c9,
+			"otap202" . 10.200.3.42 . 02:4f:52:00:00:ca,
+			"otap203" . 10.200.3.46 . 02:4f:52:00:00:cb,
+			"otap204" . 10.200.3.50 . 02:4f:52:00:00:cc,
+			"otap205" . 10.200.3.54 . 02:4f:52:00:00:cd,
+			"otap206" . 10.200.3.58 . 02:4f:52:00:00:ce,
+			"otap207" . 10.200.3.62 . 02:4f:52:00:00:cf,
+			"otap208" . 10.200.3.66 . 02:4f:52:00:00:d0,
+			"otap209" . 10.200.3.70 . 02:4f:52:00:00:d1,
+			"otap210" . 10.200.3.74 . 02:4f:52:00:00:d2,
+			"otap211" . 10.200.3.78 . 02:4f:52:00:00:d3,
+			"otap212" . 10.200.3.82 . 02:4f:52:00:00:d4,
+			"otap213" . 10.200.3.86 . 02:4f:52:00:00:d5,
+			"otap214" . 10.200.3.90 . 02:4f:52:00:00:d6,
+			"otap215" . 10.200.3.94 . 02:4f:52:00:00:d7,
+			"otap216" . 10.200.3.98 . 02:4f:52:00:00:d8,
+			"otap217" . 10.200.3.102 . 02:4f:52:00:00:d9,
+			"otap218" . 10.200.3.106 . 02:4f:52:00:00:da,
+			"otap219" . 10.200.3.110 . 02:4f:52:00:00:db,
+			"otap220" . 10.200.3.114 . 02:4f:52:00:00:dc,
+			"otap221" . 10.200.3.118 . 02:4f:52:00:00:dd,
+			"otap222" . 10.200.3.122 . 02:4f:52:00:00:de,
+			"otap223" . 10.200.3.126 . 02:4f:52:00:00:df,
+			"otap224" . 10.200.3.130 . 02:4f:52:00:00:e0,
+			"otap225" . 10.200.3.134 . 02:4f:52:00:00:e1,
+			"otap226" . 10.200.3.138 . 02:4f:52:00:00:e2,
+			"otap227" . 10.200.3.142 . 02:4f:52:00:00:e3,
+			"otap228" . 10.200.3.146 . 02:4f:52:00:00:e4,
+			"otap229" . 10.200.3.150 . 02:4f:52:00:00:e5,
+		}
+	}
+
+	set blocked {
+		type ipv4_addr
+		flags interval
+		auto-merge
+		elements = {
+			0.0.0.0/8,
+			10.0.0.0/8,
+			100.64.0.0/10,
+			127.0.0.0/8,
+			169.254.0.0/16,
+			172.16.0.0/12,
+			192.0.0.0/24,
+			192.168.0.0/16,
+			198.18.0.0/15,
+			224.0.0.0/4,
+			240.0.0.0/4,
+			192.0.2.0/24,
+		}
+	}
+
+	set guests {
+		type ipv4_addr
+		elements = {
+			10.200.2.170,
+			10.200.2.174,
+			10.200.2.178,
+			10.200.2.182,
+			10.200.2.186,
+			10.200.2.190,
+			10.200.2.194,
+			10.200.2.198,
+			10.200.2.202,
+			10.200.2.206,
+			10.200.2.210,
+			10.200.2.214,
+			10.200.2.218,
+			10.200.2.222,
+			10.200.2.226,
+			10.200.2.230,
+			10.200.2.234,
+			10.200.2.238,
+			10.200.2.242,
+			10.200.2.246,
+			10.200.2.250,
+			10.200.2.254,
+			10.200.3.2,
+			10.200.3.6,
+			10.200.3.10,
+			10.200.3.14,
+			10.200.3.18,
+			10.200.3.22,
+			10.200.3.26,
+			10.200.3.30,
+			10.200.3.34,
+			10.200.3.38,
+			10.200.3.42,
+			10.200.3.46,
+			10.200.3.50,
+			10.200.3.54,
+			10.200.3.58,
+			10.200.3.62,
+			10.200.3.66,
+			10.200.3.70,
+			10.200.3.74,
+			10.200.3.78,
+			10.200.3.82,
+			10.200.3.86,
+			10.200.3.90,
+			10.200.3.94,
+			10.200.3.98,
+			10.200.3.102,
+			10.200.3.106,
+			10.200.3.110,
+			10.200.3.114,
+			10.200.3.118,
+			10.200.3.122,
+			10.200.3.126,
+			10.200.3.130,
+			10.200.3.134,
+			10.200.3.138,
+			10.200.3.142,
+			10.200.3.146,
+			10.200.3.150,
+		}
+	}
+
+	set homes {
+		type ipv4_addr . ifname
+		elements = {
+			10.200.2.170 . "otap170",
+			10.200.2.174 . "otap171",
+			10.200.2.178 . "otap172",
+			10.200.2.182 . "otap173",
+			10.200.2.186 . "otap174",
+			10.200.2.190 . "otap175",
+			10.200.2.194 . "otap176",
+			10.200.2.198 . "otap177",
+			10.200.2.202 . "otap178",
+			10.200.2.206 . "otap179",
+			10.200.2.210 . "otap180",
+			10.200.2.214 . "otap181",
+			10.200.2.218 . "otap182",
+			10.200.2.222 . "otap183",
+			10.200.2.226 . "otap184",
+			10.200.2.230 . "otap185",
+			10.200.2.234 . "otap186",
+			10.200.2.238 . "otap187",
+			10.200.2.242 . "otap188",
+			10.200.2.246 . "otap189",
+			10.200.2.250 . "otap190",
+			10.200.2.254 . "otap191",
+			10.200.3.2 . "otap192",
+			10.200.3.6 . "otap193",
+			10.200.3.10 . "otap194",
+			10.200.3.14 . "otap195",
+			10.200.3.18 . "otap196",
+			10.200.3.22 . "otap197",
+			10.200.3.26 . "otap198",
+			10.200.3.30 . "otap199",
+			10.200.3.34 . "otap200",
+			10.200.3.38 . "otap201",
+			10.200.3.42 . "otap202",
+			10.200.3.46 . "otap203",
+			10.200.3.50 . "otap204",
+			10.200.3.54 . "otap205",
+			10.200.3.58 . "otap206",
+			10.200.3.62 . "otap207",
+			10.200.3.66 . "otap208",
+			10.200.3.70 . "otap209",
+			10.200.3.74 . "otap210",
+			10.200.3.78 . "otap211",
+			10.200.3.82 . "otap212",
+			10.200.3.86 . "otap213",
+			10.200.3.90 . "otap214",
+			10.200.3.94 . "otap215",
+			10.200.3.98 . "otap216",
+			10.200.3.102 . "otap217",
+			10.200.3.106 . "otap218",
+			10.200.3.110 . "otap219",
+			10.200.3.114 . "otap220",
+			10.200.3.118 . "otap221",
+			10.200.3.122 . "otap222",
+			10.200.3.126 . "otap223",
+			10.200.3.130 . "otap224",
+			10.200.3.134 . "otap225",
+			10.200.3.138 . "otap226",
+			10.200.3.142 . "otap227",
+			10.200.3.146 . "otap228",
+			10.200.3.150 . "otap229",
+		}
+	}
+
+	set cluster {
+		type ipv4_addr . inet_service
+	}
+
+	chain from_guest {
+		type filter hook prerouting priority -450; policy accept;
+		iifname != @taps accept
+		meta nfproto != ipv4 counter drop comment "no IPv6"
+		iifname . ip saddr . ether saddr != @slots counter drop comment "not this Sandbox's own address and MAC"
+		fib daddr type != unicast counter drop comment "the host's own addresses, broadcast, multicast"
+		ip daddr @blocked counter drop comment "private, link-local, metadata and host networks"
+	}
+
+	chain guest_input {
+		type filter hook input priority -10; policy accept;
+		iifname @taps counter drop comment "nothing from a Sandbox is for the host"
+	}
+
+	chain guest_forward {
+		type filter hook forward priority -10; policy accept;
+		iifname @taps oifname != "eth0" counter drop comment "Sandbox traffic leaves through eth0 only"
+		iifname @taps ip daddr @blocked counter drop comment "blocked ranges again, after the host's own NAT"
+		iifname @taps ip daddr . tcp dport @cluster counter drop comment "the cluster's own endpoints"
+		ip daddr 10.200.2.168-10.200.3.151 oifname != @taps counter drop comment "nothing for a Sandbox address leaves the host"
+		meta nfproto ipv4 iifname "eth0" oifname != "otap*" counter drop comment "this host forwards for Sandboxes only"
+	}
+
+	chain to_guest {
+		type filter hook postrouting priority filter; policy accept;
+		ip daddr @guests ip daddr . oifname != @homes counter drop comment "a Sandbox address is reached through its own interface only"
+		oifname @taps ct state != { established, related } counter drop comment "only replies reach a Sandbox"
+	}
+
+	chain guest_nat {
+		type nat hook postrouting priority srcnat; policy accept;
+		iifname @taps oifname "eth0" masquerade
+	}
+}
+table arp ortam_170 {
+	set taps {
+		type ifname
+		elements = {
+			"otap170",
+			"otap171",
+			"otap172",
+			"otap173",
+			"otap174",
+			"otap175",
+			"otap176",
+			"otap177",
+			"otap178",
+			"otap179",
+			"otap180",
+			"otap181",
+			"otap182",
+			"otap183",
+			"otap184",
+			"otap185",
+			"otap186",
+			"otap187",
+			"otap188",
+			"otap189",
+			"otap190",
+			"otap191",
+			"otap192",
+			"otap193",
+			"otap194",
+			"otap195",
+			"otap196",
+			"otap197",
+			"otap198",
+			"otap199",
+			"otap200",
+			"otap201",
+			"otap202",
+			"otap203",
+			"otap204",
+			"otap205",
+			"otap206",
+			"otap207",
+			"otap208",
+			"otap209",
+			"otap210",
+			"otap211",
+			"otap212",
+			"otap213",
+			"otap214",
+			"otap215",
+			"otap216",
+			"otap217",
+			"otap218",
+			"otap219",
+			"otap220",
+			"otap221",
+			"otap222",
+			"otap223",
+			"otap224",
+			"otap225",
+			"otap226",
+			"otap227",
+			"otap228",
+			"otap229",
+		}
+	}
+
+	set slots {
+		type ifname . ipv4_addr . ether_addr
+		elements = {
+			"otap170" . 10.200.2.170 . 02:4f:52:00:00:aa,
+			"otap171" . 10.200.2.174 . 02:4f:52:00:00:ab,
+			"otap172" . 10.200.2.178 . 02:4f:52:00:00:ac,
+			"otap173" . 10.200.2.182 . 02:4f:52:00:00:ad,
+			"otap174" . 10.200.2.186 . 02:4f:52:00:00:ae,
+			"otap175" . 10.200.2.190 . 02:4f:52:00:00:af,
+			"otap176" . 10.200.2.194 . 02:4f:52:00:00:b0,
+			"otap177" . 10.200.2.198 . 02:4f:52:00:00:b1,
+			"otap178" . 10.200.2.202 . 02:4f:52:00:00:b2,
+			"otap179" . 10.200.2.206 . 02:4f:52:00:00:b3,
+			"otap180" . 10.200.2.210 . 02:4f:52:00:00:b4,
+			"otap181" . 10.200.2.214 . 02:4f:52:00:00:b5,
+			"otap182" . 10.200.2.218 . 02:4f:52:00:00:b6,
+			"otap183" . 10.200.2.222 . 02:4f:52:00:00:b7,
+			"otap184" . 10.200.2.226 . 02:4f:52:00:00:b8,
+			"otap185" . 10.200.2.230 . 02:4f:52:00:00:b9,
+			"otap186" . 10.200.2.234 . 02:4f:52:00:00:ba,
+			"otap187" . 10.200.2.238 . 02:4f:52:00:00:bb,
+			"otap188" . 10.200.2.242 . 02:4f:52:00:00:bc,
+			"otap189" . 10.200.2.246 . 02:4f:52:00:00:bd,
+			"otap190" . 10.200.2.250 . 02:4f:52:00:00:be,
+			"otap191" . 10.200.2.254 . 02:4f:52:00:00:bf,
+			"otap192" . 10.200.3.2 . 02:4f:52:00:00:c0,
+			"otap193" . 10.200.3.6 . 02:4f:52:00:00:c1,
+			"otap194" . 10.200.3.10 . 02:4f:52:00:00:c2,
+			"otap195" . 10.200.3.14 . 02:4f:52:00:00:c3,
+			"otap196" . 10.200.3.18 . 02:4f:52:00:00:c4,
+			"otap197" . 10.200.3.22 . 02:4f:52:00:00:c5,
+			"otap198" . 10.200.3.26 . 02:4f:52:00:00:c6,
+			"otap199" . 10.200.3.30 . 02:4f:52:00:00:c7,
+			"otap200" . 10.200.3.34 . 02:4f:52:00:00:c8,
+			"otap201" . 10.200.3.38 . 02:4f:52:00:00:c9,
+			"otap202" . 10.200.3.42 . 02:4f:52:00:00:ca,
+			"otap203" . 10.200.3.46 . 02:4f:52:00:00:cb,
+			"otap204" . 10.200.3.50 . 02:4f:52:00:00:cc,
+			"otap205" . 10.200.3.54 . 02:4f:52:00:00:cd,
+			"otap206" . 10.200.3.58 . 02:4f:52:00:00:ce,
+			"otap207" . 10.200.3.62 . 02:4f:52:00:00:cf,
+			"otap208" . 10.200.3.66 . 02:4f:52:00:00:d0,
+			"otap209" . 10.200.3.70 . 02:4f:52:00:00:d1,
+			"otap210" . 10.200.3.74 . 02:4f:52:00:00:d2,
+			"otap211" . 10.200.3.78 . 02:4f:52:00:00:d3,
+			"otap212" . 10.200.3.82 . 02:4f:52:00:00:d4,
+			"otap213" . 10.200.3.86 . 02:4f:52:00:00:d5,
+			"otap214" . 10.200.3.90 . 02:4f:52:00:00:d6,
+			"otap215" . 10.200.3.94 . 02:4f:52:00:00:d7,
+			"otap216" . 10.200.3.98 . 02:4f:52:00:00:d8,
+			"otap217" . 10.200.3.102 . 02:4f:52:00:00:d9,
+			"otap218" . 10.200.3.106 . 02:4f:52:00:00:da,
+			"otap219" . 10.200.3.110 . 02:4f:52:00:00:db,
+			"otap220" . 10.200.3.114 . 02:4f:52:00:00:dc,
+			"otap221" . 10.200.3.118 . 02:4f:52:00:00:dd,
+			"otap222" . 10.200.3.122 . 02:4f:52:00:00:de,
+			"otap223" . 10.200.3.126 . 02:4f:52:00:00:df,
+			"otap224" . 10.200.3.130 . 02:4f:52:00:00:e0,
+			"otap225" . 10.200.3.134 . 02:4f:52:00:00:e1,
+			"otap226" . 10.200.3.138 . 02:4f:52:00:00:e2,
+			"otap227" . 10.200.3.142 . 02:4f:52:00:00:e3,
+			"otap228" . 10.200.3.146 . 02:4f:52:00:00:e4,
+			"otap229" . 10.200.3.150 . 02:4f:52:00:00:e5,
+		}
+	}
+
+	chain from_guest {
+		type filter hook input priority filter; policy accept;
+		iifname != @taps accept
+		iifname . arp saddr ip . arp saddr ether != @slots counter drop comment "ARP that names another sender than this Sandbox"
+	}
+}

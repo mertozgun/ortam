@@ -1,0 +1,8 @@
+# Advisories that `cargo audit` reports for Cargo.lock and that CI accepts.
+# One per line: the advisory id, then the reason. Remove a line when the reason ends.
+#
+# Both crates below are in Cargo.lock only because sqlx lists every database
+# driver there. Ortam enables the `postgres` driver alone, so neither crate is
+# compiled: `cargo tree --locked --target all -e all -i <crate>` prints nothing.
+RUSTSEC-2023-0071  rsa: reached only through sqlx-mysql, which is not built
+RUSTSEC-2026-0459  libsqlite3-sys: reached only through sqlx-sqlite, which is not built

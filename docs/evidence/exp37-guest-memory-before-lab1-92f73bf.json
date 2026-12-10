@@ -1,0 +1,782 @@
+{
+  "experiment": "exp37-guest-memory",
+  "git_commit": "92f73bf",
+  "note": "Before ADR 0028: the guest program of 92f73bf. Run by the first version of this harness, which called the variant with nothing added none, kept only the last 60 lines of earlyoom's journal (work_restarts counts its kills: the kernel killed nothing in those runs) and did not fetch exp33's workload steps. hog-restart-limit was stopped after 13 min, before the guest's samples were fetched. Summarized by this harness at 59cb3f6.",
+  "runs": {
+    "earlyoom-agent-4096": {
+      "variant": "earlyoom",
+      "workload": "agent",
+      "ram_mib": 4096,
+      "seconds_watched": 1560,
+      "mem_total_mib": 3916,
+      "mem_available_mib": {
+        "min": 2052,
+        "p10": 3160,
+        "median": 3433
+      },
+      "seconds_under_10_percent_available": 0,
+      "episodes_under_10_percent_s": {
+        "count": 0,
+        "longest": 0,
+        "median": null
+      },
+      "psi_memory_full_avg10": {
+        "median": 0.0,
+        "max": 20.37
+      },
+      "disk_read_mib_s": {
+        "median": 0,
+        "p90": 1.4
+      },
+      "seconds_reading_over_50_mib_s": 10,
+      "kills": {
+        "kernel_oom": 0,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 0,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 0,
+      "work_steps": null,
+      "work_exit_codes": {},
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 0.12,
+        "max": 0.32,
+        "count": 312,
+        "failed": 0
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 0.51,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "NRestarts=0",
+      "failed": []
+    },
+    "earlyoom-kernel-2048": {
+      "variant": "earlyoom",
+      "workload": "kernel",
+      "ram_mib": 2048,
+      "seconds_watched": 1502,
+      "mem_total_mib": 1967,
+      "mem_available_mib": {
+        "min": 707,
+        "p10": 1421,
+        "median": 1496
+      },
+      "seconds_under_10_percent_available": 0,
+      "episodes_under_10_percent_s": {
+        "count": 0,
+        "longest": 0,
+        "median": null
+      },
+      "psi_memory_full_avg10": {
+        "median": 0.0,
+        "max": 13.97
+      },
+      "disk_read_mib_s": {
+        "median": 0.0,
+        "p90": 0.5
+      },
+      "seconds_reading_over_50_mib_s": 0,
+      "kills": {
+        "kernel_oom": 0,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 0,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 0,
+      "work_steps": null,
+      "work_exit_codes": {},
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 0.13,
+        "max": 0.15,
+        "count": 301,
+        "failed": 0
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 2.04,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "NRestarts=0",
+      "failed": []
+    },
+    "hog-restart-earlyoom": {
+      "variant": "earlyoom",
+      "workload": "hog-restart",
+      "ram_mib": 2048,
+      "seconds_watched": 731,
+      "mem_total_mib": 1967,
+      "mem_available_mib": {
+        "min": 164,
+        "p10": 358,
+        "median": 1155
+      },
+      "seconds_under_10_percent_available": 4,
+      "episodes_under_10_percent_s": {
+        "count": 4,
+        "longest": 1,
+        "median": 1
+      },
+      "psi_memory_full_avg10": {
+        "median": 3.91,
+        "max": 9.44
+      },
+      "disk_read_mib_s": {
+        "median": 0.1,
+        "p90": 205.1
+      },
+      "seconds_reading_over_50_mib_s": 208,
+      "kills": {
+        "kernel_oom": 0,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 15,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 51,
+      "work_steps": null,
+      "work_exit_codes": {
+        "143": 51
+      },
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 0.13,
+        "max": 0.36,
+        "count": 146,
+        "failed": 0
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 0.64,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "NRestarts=0",
+      "failed": []
+    },
+    "hog-restart-limit": {
+      "variant": "limit",
+      "workload": "hog-restart",
+      "ram_mib": 2048,
+      "seconds_watched": 781,
+      "mem_total_mib": null,
+      "mem_available_mib": {
+        "min": null,
+        "p10": null,
+        "median": null
+      },
+      "seconds_under_10_percent_available": 0,
+      "episodes_under_10_percent_s": {
+        "count": 0,
+        "longest": 0,
+        "median": null
+      },
+      "psi_memory_full_avg10": {
+        "median": null,
+        "max": null
+      },
+      "disk_read_mib_s": {
+        "median": 11.5,
+        "p90": 13.6
+      },
+      "seconds_reading_over_50_mib_s": 6,
+      "kills": {
+        "kernel_oom": null,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 0,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 0,
+      "work_steps": null,
+      "work_exit_codes": {},
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 120.0,
+        "max": 120.0,
+        "count": 156,
+        "failed": 113
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 0.6,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "ssh: connect to host 127.0.0.1 port 2221: Connection refused",
+      "failed": [
+        "URLError(ConnectionRefusedError(111, 'Connection refused'))",
+        "guest samples cover 0 of 781 s"
+      ]
+    },
+    "hog-restart-none": {
+      "variant": "none",
+      "workload": "hog-restart",
+      "ram_mib": 2048,
+      "seconds_watched": 735,
+      "mem_total_mib": 1967,
+      "mem_available_mib": {
+        "min": 0,
+        "p10": 133,
+        "median": 1025
+      },
+      "seconds_under_10_percent_available": 91,
+      "episodes_under_10_percent_s": {
+        "count": 43,
+        "longest": 3,
+        "median": 2
+      },
+      "psi_memory_full_avg10": {
+        "median": 5.84,
+        "max": 11.01
+      },
+      "disk_read_mib_s": {
+        "median": 34.4,
+        "p90": 200.8
+      },
+      "seconds_reading_over_50_mib_s": 353,
+      "kills": {
+        "kernel_oom": 43,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 0,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [
+        "python3"
+      ],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 43,
+      "work_steps": null,
+      "work_exit_codes": {
+        "137": 43
+      },
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 0.13,
+        "max": 0.75,
+        "count": 147,
+        "failed": 0
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 0.35,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "NRestarts=0",
+      "failed": []
+    },
+    "hog-restart-oomd": {
+      "variant": "oomd",
+      "workload": "hog-restart",
+      "ram_mib": 2048,
+      "seconds_watched": 721,
+      "mem_total_mib": 1967,
+      "mem_available_mib": {
+        "min": 0,
+        "p10": 133,
+        "median": 1044
+      },
+      "seconds_under_10_percent_available": 91,
+      "episodes_under_10_percent_s": {
+        "count": 42,
+        "longest": 3,
+        "median": 2
+      },
+      "psi_memory_full_avg10": {
+        "median": 5.95,
+        "max": 11.26
+      },
+      "disk_read_mib_s": {
+        "median": 41.2,
+        "p90": 202.7
+      },
+      "seconds_reading_over_50_mib_s": 353,
+      "kills": {
+        "kernel_oom": 42,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 0,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [
+        "python3"
+      ],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 42,
+      "work_steps": null,
+      "work_exit_codes": {
+        "137": 42
+      },
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 0.13,
+        "max": 1.0,
+        "count": 144,
+        "failed": 0
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 1.11,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "NRestarts=0",
+      "failed": []
+    },
+    "limitmax-agent-4096": {
+      "variant": "limitmax",
+      "workload": "agent",
+      "ram_mib": 4096,
+      "seconds_watched": 1520,
+      "mem_total_mib": 3916,
+      "mem_available_mib": {
+        "min": 1995,
+        "p10": 3151,
+        "median": 3437
+      },
+      "seconds_under_10_percent_available": 0,
+      "episodes_under_10_percent_s": {
+        "count": 0,
+        "longest": 0,
+        "median": null
+      },
+      "psi_memory_full_avg10": {
+        "median": 0.0,
+        "max": 31.79
+      },
+      "disk_read_mib_s": {
+        "median": 0,
+        "p90": 2.7
+      },
+      "seconds_reading_over_50_mib_s": 12,
+      "kills": {
+        "kernel_oom": 0,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 0,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 0,
+      "work_steps": null,
+      "work_exit_codes": {},
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 0.13,
+        "max": 0.49,
+        "count": 304,
+        "failed": 0
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 0.94,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "NRestarts=0",
+      "failed": []
+    },
+    "limitmax-kernel-2048": {
+      "variant": "limitmax",
+      "workload": "kernel",
+      "ram_mib": 2048,
+      "seconds_watched": 1560,
+      "mem_total_mib": 1967,
+      "mem_available_mib": {
+        "min": 661,
+        "p10": 1412,
+        "median": 1493
+      },
+      "seconds_under_10_percent_available": 0,
+      "episodes_under_10_percent_s": {
+        "count": 0,
+        "longest": 0,
+        "median": null
+      },
+      "psi_memory_full_avg10": {
+        "median": 0.0,
+        "max": 12.6
+      },
+      "disk_read_mib_s": {
+        "median": 0.0,
+        "p90": 0.6
+      },
+      "seconds_reading_over_50_mib_s": 0,
+      "kills": {
+        "kernel_oom": 0,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 0,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 0,
+      "work_steps": null,
+      "work_exit_codes": {},
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 0.12,
+        "max": 1.05,
+        "count": 312,
+        "failed": 0
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 0.29,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "NRestarts=0",
+      "failed": []
+    },
+    "limitmax-steady330-2048": {
+      "variant": "limitmax",
+      "workload": "steady330",
+      "ram_mib": 2048,
+      "seconds_watched": 1560,
+      "mem_total_mib": 1967,
+      "mem_available_mib": {
+        "min": 47,
+        "p10": 56,
+        "median": 64
+      },
+      "seconds_under_10_percent_available": 1546,
+      "episodes_under_10_percent_s": {
+        "count": 1,
+        "longest": 1547,
+        "median": 1547
+      },
+      "psi_memory_full_avg10": {
+        "median": 5.31,
+        "max": 6.96
+      },
+      "disk_read_mib_s": {
+        "median": 149.7,
+        "p90": 192.1
+      },
+      "seconds_reading_over_50_mib_s": 1547,
+      "kills": {
+        "kernel_oom": 0,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 0,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 0,
+      "work_steps": null,
+      "work_exit_codes": {},
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 0.15,
+        "max": 0.28,
+        "count": 312,
+        "failed": 0
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 0.4,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "NRestarts=0",
+      "failed": []
+    },
+    "none-agent-4096": {
+      "variant": "none",
+      "workload": "agent",
+      "ram_mib": 4096,
+      "seconds_watched": 1560,
+      "mem_total_mib": 3916,
+      "mem_available_mib": {
+        "min": 2039,
+        "p10": 3152,
+        "median": 3435
+      },
+      "seconds_under_10_percent_available": 0,
+      "episodes_under_10_percent_s": {
+        "count": 0,
+        "longest": 0,
+        "median": null
+      },
+      "psi_memory_full_avg10": {
+        "median": 0.0,
+        "max": 33.24
+      },
+      "disk_read_mib_s": {
+        "median": 0,
+        "p90": 2.3
+      },
+      "seconds_reading_over_50_mib_s": 13,
+      "kills": {
+        "kernel_oom": 0,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 0,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 0,
+      "work_steps": null,
+      "work_exit_codes": {},
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 0.12,
+        "max": 0.62,
+        "count": 312,
+        "failed": 0
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 1.38,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "NRestarts=0",
+      "failed": []
+    },
+    "none-kernel-2048": {
+      "variant": "none",
+      "workload": "kernel",
+      "ram_mib": 2048,
+      "seconds_watched": 1560,
+      "mem_total_mib": 1967,
+      "mem_available_mib": {
+        "min": 675,
+        "p10": 1417,
+        "median": 1493
+      },
+      "seconds_under_10_percent_available": 0,
+      "episodes_under_10_percent_s": {
+        "count": 0,
+        "longest": 0,
+        "median": null
+      },
+      "psi_memory_full_avg10": {
+        "median": 0.0,
+        "max": 12.52
+      },
+      "disk_read_mib_s": {
+        "median": 0.0,
+        "p90": 0.6
+      },
+      "seconds_reading_over_50_mib_s": 0,
+      "kills": {
+        "kernel_oom": 0,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 0,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 0,
+      "work_steps": null,
+      "work_exit_codes": {},
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 0.13,
+        "max": 0.77,
+        "count": 312,
+        "failed": 0
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 1.22,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "NRestarts=0",
+      "failed": []
+    },
+    "steady-earlyoom": {
+      "variant": "earlyoom",
+      "workload": "steady",
+      "ram_mib": 2048,
+      "seconds_watched": 730,
+      "mem_total_mib": 1967,
+      "mem_available_mib": {
+        "min": 162,
+        "p10": 384,
+        "median": 1172
+      },
+      "seconds_under_10_percent_available": 2,
+      "episodes_under_10_percent_s": {
+        "count": 2,
+        "longest": 1,
+        "median": 1
+      },
+      "psi_memory_full_avg10": {
+        "median": 3.85,
+        "max": 9.66
+      },
+      "disk_read_mib_s": {
+        "median": 0.3,
+        "p90": 214.0
+      },
+      "seconds_reading_over_50_mib_s": 199,
+      "kills": {
+        "kernel_oom": 0,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 14,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 51,
+      "work_steps": null,
+      "work_exit_codes": {
+        "143": 51
+      },
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 0.13,
+        "max": 0.33,
+        "count": 146,
+        "failed": 0
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 0.25,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "NRestarts=0",
+      "failed": []
+    },
+    "steady-limitmax": {
+      "variant": "limitmax",
+      "workload": "steady",
+      "ram_mib": 2048,
+      "seconds_watched": 725,
+      "mem_total_mib": 1967,
+      "mem_available_mib": {
+        "min": 39,
+        "p10": 196,
+        "median": 1052
+      },
+      "seconds_under_10_percent_available": 73,
+      "episodes_under_10_percent_s": {
+        "count": 44,
+        "longest": 2,
+        "median": 2
+      },
+      "psi_memory_full_avg10": {
+        "median": 4.91,
+        "max": 10.45
+      },
+      "disk_read_mib_s": {
+        "median": 40.5,
+        "p90": 207.8
+      },
+      "seconds_reading_over_50_mib_s": 356,
+      "kills": {
+        "kernel_oom": 44,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 0,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [
+        "python3"
+      ],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 44,
+      "work_steps": null,
+      "work_exit_codes": {
+        "137": 44
+      },
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 0.13,
+        "max": 0.28,
+        "count": 145,
+        "failed": 0
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 0.18,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "NRestarts=0",
+      "failed": []
+    },
+    "steady-none": {
+      "variant": "none",
+      "workload": "steady",
+      "ram_mib": 2048,
+      "seconds_watched": 781,
+      "mem_total_mib": 1967,
+      "mem_available_mib": {
+        "min": 22,
+        "p10": 27,
+        "median": 32
+      },
+      "seconds_under_10_percent_available": 713,
+      "episodes_under_10_percent_s": {
+        "count": 1,
+        "longest": 767,
+        "median": 767
+      },
+      "psi_memory_full_avg10": {
+        "median": 6.86,
+        "max": 10.01
+      },
+      "disk_read_mib_s": {
+        "median": 150.0,
+        "p90": 177.6
+      },
+      "seconds_reading_over_50_mib_s": 768,
+      "kills": {
+        "kernel_oom": 0,
+        "ortam_guest_sigterm": 0,
+        "ortam_guest_sigkill": 0,
+        "earlyoom_sigterm": 0,
+        "earlyoom_sigkill": 0,
+        "systemd_oomd": 0
+      },
+      "killed": [],
+      "work_stopped_at_deadline": null,
+      "work_restarts": 0,
+      "work_steps": null,
+      "work_exit_codes": {},
+      "execution_outcomes": {},
+      "ssh_login_s": {
+        "median": 0.35,
+        "max": 0.58,
+        "count": 156,
+        "failed": 0
+      },
+      "execution_s": {
+        "median": 0.14,
+        "max": 0.38,
+        "failed": 0
+      },
+      "ortam_guest_restarts": "NRestarts=0",
+      "failed": []
+    }
+  }
+}

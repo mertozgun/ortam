@@ -1,0 +1,11 @@
+# deploy/setup.sh control installs this file as /etc/postgresql/16/main/conf.d/ortam.conf.
+wal_level = replica
+archive_mode = on
+archive_command = 'pgbackrest --stanza=ortam archive-push %p'
+# Upper bound on how much committed work a disaster can lose (measured: 7 s lost at 10 s).
+# An idle segment is about 1 KB in the repository.
+archive_timeout = 10
+# Control puts every revocation and delete into the archive before it answers: it ends the
+# WAL segment and waits until archive_command has run for it. Its database user needs these rights,
+# or Control refuses to start; setup grants them:
+#   GRANT EXECUTE ON FUNCTION pg_switch_wal(), pg_ls_waldir(), pg_ls_archive_statusdir() TO ortam;

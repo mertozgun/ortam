@@ -1,0 +1,76 @@
+{
+  "experiment": "exp20_host_coexistence",
+  "label": "before",
+  "git_commit": "d9c0794ea475e98c8d1f2581d7586013fae9d8e0",
+  "completed": true,
+  "steps": {
+    "1_baseline": {
+      "egress": {
+        "icmp": "reached",
+        "dns_udp": "reached",
+        "https": "reached"
+      },
+      "network_fault": null
+    },
+    "2_tailscaled_nftables_mode": {
+      "iptables_S_exit": 3,
+      "iptables_S_error": [
+        "Error: meta sreg is not an immediate",
+        "iptables v1.8.10 (nf_tables): Parsing nftables rule failed"
+      ],
+      "network_fault": "Sandbox interfaces are up, but: allow Sandbox traffic through the host firewall (iptables, ufw): iptables [\"-w\", \"-S\"] failed (exit status: 3): Error: meta sreg is not an immediate\niptables v1.8.10 (nf_tables): Parsing nftables rule failed\nPerhaps iptables or your kernel needs to be upgraded.",
+      "egress": {
+        "icmp": "reached",
+        "dns_udp": "reached",
+        "https": "reached"
+      },
+      "node_log": {
+        "Sandbox network check failed": 27,
+        "Sandbox network fault": 2
+      }
+    },
+    "3_accepted_route_covers_sandbox_addresses": {
+      "network_fault": "Sandbox interfaces are up, but: allow Sandbox traffic through the host firewall (iptables, ufw): iptables [\"-w\", \"-S\"] failed (exit status: 3): Error: meta sreg is not an immediate\niptables v1.8.10 (nf_tables): Parsing nftables rule failed\nPerhaps iptables or your kernel needs to be upgraded.",
+      "egress": {
+        "icmp": "blocked",
+        "dns_udp": "blocked",
+        "https": "blocked"
+      }
+    },
+    "4_same_with_ip_forward_1": {
+      "network_fault": "Sandbox interfaces are up, but: allow Sandbox traffic through the host firewall (iptables, ufw): iptables [\"-w\", \"-S\"] failed (exit status: 3): Error: meta sreg is not an immediate\niptables v1.8.10 (nf_tables): Parsing nftables rule failed\nPerhaps iptables or your kernel needs to be upgraded.",
+      "egress": {
+        "icmp": "blocked",
+        "dns_udp": "blocked",
+        "https": "blocked"
+      },
+      "packets_for_sandbox_addresses_out_tailscale0": 6
+    },
+    "5a_routes_off": {
+      "network_fault": "Sandbox interfaces are up, but: allow Sandbox traffic through the host firewall (iptables, ufw): iptables [\"-w\", \"-S\"] failed (exit status: 3): Error: meta sreg is not an immediate\niptables v1.8.10 (nf_tables): Parsing nftables rule failed\nPerhaps iptables or your kernel needs to be upgraded.",
+      "egress": {
+        "icmp": "reached",
+        "dns_udp": "reached",
+        "https": "reached"
+      }
+    },
+    "5b_node_restart_with_tailscaled_nftables_mode": {
+      "node_started": false,
+      "start_error": "RuntimeError",
+      "node_log": {
+        "cannot set up Sandbox networking": 1,
+        "Sandbox network is set up": 1
+      },
+      "sandbox_interface_up": false,
+      "egress": {
+        "not_measured": "expected 202 Accepted for async exec, got 502"
+      }
+    }
+  },
+  "tailnet_up": 4,
+  "versions": {
+    "tailscale": "1.104.7",
+    "iptables": "iptables v1.8.10 (nf_tables)",
+    "nftables": "nftables v1.0.9 (Old Doc Yak #3)"
+  }
+}

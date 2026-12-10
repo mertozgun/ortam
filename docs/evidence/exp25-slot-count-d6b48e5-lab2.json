@@ -1,0 +1,219 @@
+{
+  "experiment": "exp25 slot count",
+  "host": "lab-2",
+  "kernel": "6.8.0-151-generic",
+  "threads": 16,
+  "nft": "nftables v1.0.9 (Old Doc Yak #3)",
+  "conntrack": "conntrack v1.4.8 (conntrack-tools)",
+  "commit": "d6b48e5",
+  "runs": [
+    {
+      "caps_replace_ok": true,
+      "caps_replace_with_all_interfaces_ms": 3184,
+      "caps_rules": 120,
+      "caps_table_bytes": 8226,
+      "check_ms": [
+        59,
+        56,
+        58,
+        56,
+        61
+      ],
+      "checks_ok": true,
+      "connections_per_sandbox": 2184,
+      "conntrack_max": 262144,
+      "create_all_taps_ms": 40754,
+      "create_tap_ms_p50_max": [
+        689,
+        1336
+      ],
+      "forget_networks": 6,
+      "forget_per_slot_ms": 39819,
+      "install_ms": 4280,
+      "list_caps_table_ms": 8,
+      "list_main_table_ms": 15,
+      "main_table_bytes": 12847,
+      "slots": 60,
+      "table_entries_for_caps_replace": 67684,
+      "table_entries_for_checks": 71027,
+      "table_entries_for_per_slot_forget": 66219,
+      "table_entries_for_taps": 69650,
+      "sweep_again_ms": 603,
+      "sweep_again_ok": true,
+      "sweep_ms": 1452,
+      "sweep_ok": true,
+      "new_connection": {
+        "by_slot": {
+          "170": {
+            "caps_rate_drops": 599493,
+            "ns_per_packet": [
+              9460.465715,
+              9455.59927,
+              9420.537975
+            ]
+          },
+          "229": {
+            "caps_rate_drops": 599452,
+            "ns_per_packet": [
+              11158.36952,
+              11169.036045,
+              11139.501815
+            ]
+          }
+        },
+        "caps_rules": 120,
+        "cpu": "3",
+        "packets_per_run": 200000,
+        "slots": 60
+      },
+      "table_entries_filled": 129938,
+      "table_entries_after_sweep": 65559,
+      "table_entries_for_network_test": 129963,
+      "fill_secs": 92
+    },
+    {
+      "caps_replace_ok": true,
+      "caps_replace_with_all_interfaces_ms": 4402,
+      "caps_rules": 288,
+      "caps_table_bytes": 19386,
+      "check_ms": [
+        102,
+        96,
+        99,
+        99,
+        95
+      ],
+      "checks_ok": true,
+      "connections_per_sandbox": 910,
+      "conntrack_max": 262144,
+      "create_all_taps_ms": 97282,
+      "create_tap_ms_p50_max": [
+        685,
+        1380
+      ],
+      "forget_networks": 8,
+      "forget_per_slot_ms": 94814,
+      "install_ms": 4885,
+      "list_caps_table_ms": 12,
+      "list_main_table_ms": 25,
+      "main_table_bytes": 27187,
+      "slots": 144,
+      "table_entries_for_caps_replace": 70010,
+      "table_entries_for_checks": 71440,
+      "table_entries_for_per_slot_forget": 72459,
+      "table_entries_for_taps": 71837,
+      "sweep_again_ms": 619,
+      "sweep_again_ok": true,
+      "sweep_ms": 1446,
+      "sweep_ok": true,
+      "new_connection": {
+        "by_slot": {
+          "170": {
+            "caps_rate_drops": 599787,
+            "ns_per_packet": [
+              9470.964295,
+              9490.80168,
+              9504.02655
+            ]
+          },
+          "309": {
+            "caps_rate_drops": 599763,
+            "ns_per_packet": [
+              11816.73692,
+              11853.612085,
+              11799.564785
+            ]
+          },
+          "313": {
+            "caps_rate_drops": 599771,
+            "ns_per_packet": [
+              11098.890865,
+              11107.645475,
+              11128.11931
+            ]
+          }
+        },
+        "caps_rules": 288,
+        "cpu": "3",
+        "packets_per_run": 200000,
+        "slots": 144
+      },
+      "table_entries_filled": 130790,
+      "table_entries_after_sweep": 65557,
+      "table_entries_for_network_test": 130828,
+      "fill_secs": 92
+    },
+    {
+      "caps_replace_ok": true,
+      "caps_replace_with_all_interfaces_ms": 4748,
+      "caps_rules": 384,
+      "caps_table_bytes": 25598,
+      "check_ms": [
+        105,
+        112,
+        104,
+        109,
+        102
+      ],
+      "checks_ok": true,
+      "connections_per_sandbox": 682,
+      "conntrack_max": 262144,
+      "create_all_taps_ms": 129502,
+      "create_tap_ms_p50_max": [
+        674,
+        1332
+      ],
+      "forget_networks": 8,
+      "forget_per_slot_ms": 126709,
+      "install_ms": 5007,
+      "list_caps_table_ms": 12,
+      "list_main_table_ms": 21,
+      "main_table_bytes": 35335,
+      "slots": 192,
+      "table_entries_for_caps_replace": 69274,
+      "table_entries_for_checks": 70125,
+      "table_entries_for_per_slot_forget": 70959,
+      "table_entries_for_taps": 69495,
+      "sweep_again_ms": 632,
+      "sweep_again_ok": true,
+      "sweep_ms": 1434,
+      "sweep_ok": true,
+      "new_connection": {
+        "by_slot": {
+          "170": {
+            "caps_rate_drops": 599844,
+            "ns_per_packet": [
+              9570.50264,
+              9534.40493,
+              9523.97731
+            ]
+          },
+          "359": {
+            "caps_rate_drops": 599826,
+            "ns_per_packet": [
+              12181.481935,
+              12188.441495,
+              12170.514565
+            ]
+          },
+          "361": {
+            "caps_rate_drops": 599833,
+            "ns_per_packet": [
+              11072.13489,
+              11106.85065,
+              11085.596515
+            ]
+          }
+        },
+        "caps_rules": 384,
+        "cpu": "3",
+        "packets_per_run": 200000,
+        "slots": 192
+      },
+      "table_entries_filled": 127915,
+      "table_entries_after_sweep": 65514,
+      "table_entries_for_network_test": 127945,
+      "fill_secs": 90
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+{
+  "experiment": "exp35-idle-heartbeat-stall",
+  "git_commit": "48dc916",
+  "label": "fix-lab1",
+  "phases": {
+    "left_alone": {
+      "took_s": 0,
+      "watched_s": 60,
+      "uses_after_s": {
+        "quiet-1": [],
+        "quiet-2": []
+      },
+      "samples": {
+        "quiet-1": 57,
+        "quiet-2": 57
+      },
+      "longest_unwatched_s": 1.1,
+      "watch_errors": [],
+      "cpu_ms_per_min": {
+        "quiet-1": 285,
+        "quiet-2": 256
+      }
+    },
+    "pool_lock_held_45s": {
+      "took_s": 45.0,
+      "watched_s": 135,
+      "uses_after_s": {
+        "quiet-1": [],
+        "quiet-2": []
+      },
+      "samples": {
+        "quiet-1": 128,
+        "quiet-2": 128
+      },
+      "longest_unwatched_s": 1.1,
+      "watch_errors": [],
+      "cpu_ms_per_min": {
+        "quiet-1": 278,
+        "quiet-2": 278
+      }
+    },
+    "another_sandbox_start_stop_delete": {
+      "took_s": {
+        "start": 3.0,
+        "write_1g": 6.9,
+        "stop": 4.4,
+        "start_again": 1.6,
+        "stop_again": 2.0,
+        "delete": 1.2
+      },
+      "watched_s": 109,
+      "uses_after_s": {
+        "quiet-1": [],
+        "quiet-2": []
+      },
+      "samples": {
+        "quiet-1": 103,
+        "quiet-2": 103
+      },
+      "longest_unwatched_s": 1.1,
+      "watch_errors": [],
+      "cpu_ms_per_min": {
+        "quiet-1": 279,
+        "quiet-2": 264
+      }
+    }
+  },
+  "uses_of_quiet_sandboxes": 0,
+  "watched_throughout": true
+}

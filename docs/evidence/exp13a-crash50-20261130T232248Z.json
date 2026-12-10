@@ -1,0 +1,41 @@
+{
+  "experiment": "exp13a_crash_consistency_50",
+  "timestamp": "2026-11-30T23:24:23Z",
+  "provenance": {
+    "host_uname": "Linux lab-1 6.8.0-151-generic #151-Ubuntu SMP PREEMPT_DYNAMIC Wed Nov 11 01:28:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "host_kernel": "6.8.0-151-generic",
+    "guest_kernel_path": "/boot/vmlinuz-6.8.0-151-generic",
+    "guest_kernel_sha256": "fc6f2a37b8dafff46ac1ff66361503b1f6eeab0e2df680447299235b7d6453be",
+    "modules_img_sha256": "3b2c53f51c16ba1579c39fbd2453fba1d4433dc7e5c6089562c4b310efac948f",
+    "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+    "lvm_version": "LVM version:     2.03.16(2) (2022-05-18)",
+    "thin_delta_version": "0.9.0",
+    "ksm_run": "0",
+    "git_commit": "22fe3d231955eef67fa792a059e57d3d5d5abd60",
+    "harness_sha256": "1587f3fd8d4def7829a40929c520a4c2ebbc6e770e60c838674e2c0a46adbb69"
+  },
+  "gate_13a": {
+    "snapshots_taken": 50,
+    "snapshots_verified_ok": 50,
+    "pg_ok_count": 50,
+    "amcheck_ok_count": 50,
+    "sqlite_ok_count": 50,
+    "fsck_ok_count": 50,
+    "pg_floor_range": [
+      15,
+      175
+    ],
+    "sq_floor_range": [
+      15,
+      175
+    ],
+    "stale_postmaster_pid_collisions": 0,
+    "sample_colliding_procs": [],
+    "median_stall_ms": 239.4,
+    "p95_stall_ms": 259.58,
+    "max_stall_ms": 265.48,
+    "failures": [],
+    "passed": true
+  },
+  "passed": true
+}

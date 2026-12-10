@@ -1,0 +1,52 @@
+{
+  "experiment": "exp26-output-bound",
+  "git_commit": "d2ade73",
+  "host": "fresh-2",
+  "host_kernel": "6.8.0-146-generic",
+  "1_full": {
+    "executions": 810,
+    "printed_mib": 207360,
+    "round_s": [
+      42.7,
+      49.3,
+      45.0
+    ],
+    "outcomes": [
+      [
+        "exited",
+        7
+      ]
+    ],
+    "truncated": 810,
+    "dropped_and_not_marked": 0,
+    "running_when_they_began_to_print": [
+      270,
+      270,
+      270
+    ],
+    "most_one_sandbox_held_after_a_round_mib": 448.0,
+    "output_still_kept": 63,
+    "most_used_mib": 21158.1,
+    "bound_mib": 4207.2,
+    "most_files": 2570,
+    "samples": 30305,
+    "quiet_within_floor_kept": [
+      200,
+      200
+    ],
+    "quiet_older_kept": 200,
+    "probe_alone_s": {
+      "n": 10,
+      "p50": 0.124,
+      "max": 0.136
+    },
+    "probe_s": {
+      "n": 73,
+      "p50": 0.12,
+      "p95": 4.135,
+      "max": 5.81
+    },
+    "probe_wrong": []
+  },
+  "baseline": true
+}

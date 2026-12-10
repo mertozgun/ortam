@@ -1,0 +1,283 @@
+{
+  "experiment": "exp23-pool-at-the-limit",
+  "git_commit": "c9bc5a4",
+  "kernel": "6.8.0-146-generic",
+  "pool_mib": 187392,
+  "rule_needs_mib": 185344,
+  "sandboxes": 3,
+  "disk_mib": 20480,
+  "rewritten_file_gib": 16,
+  "autosave_secs": 300,
+  "pool_on": "a loop device over a file on the root filesystem",
+  "extra_start": {
+    "status": 507,
+    "error": "insufficient_disk_capacity across online nodes [node 'node-1' (total=187392 MiB, free_disk=186434 MiB, live_reserved=61440 MiB, quarantined=0 MiB, tmeta=2.3%, need=20480 MiB, base_image=0 MiB, needs_free=246784 MiB)] \u2014 discard quarantined disks or add capacity"
+  },
+  "guest_write_zeroes_max_bytes": "2199023255040",
+  "guest_discard__lsblk_disc_max__discard_max_bytes__fstrim": [
+    "0B",
+    "0",
+    "fstrim: /: the discard operation is not supported",
+    "exit=1"
+  ],
+  "pool_discards": "ignore",
+  "node_killed_in_thin_delta": {
+    "attempts": 1,
+    "metadata_snapshot_held_at_the_kill": true,
+    "held_with_no_node": true,
+    "data_mib_written_meanwhile": 1198,
+    "snapshot_cut_off": {
+      "status": 502,
+      "error": "node snapshot failed: POST /internal/v1/sandboxes/snapshot on node 'node-1': error sending request: client error (SendRequest): connection error: peer closed connection without sending TLS close_notify: https://docs.rs/rustls/latest/rustls/",
+      "secs": 7.4
+    },
+    "released_by_the_new_node": true,
+    "snapshot_afterwards": {
+      "status": 201,
+      "error": "",
+      "secs": 190.7
+    },
+    "passed": true
+  },
+  "snapshot_that_cannot_be_removed": {
+    "held_open": "n1_pub_ce547fa2b25f",
+    "snapshots_while_held": [
+      {
+        "status": 201,
+        "error": "",
+        "secs": 284.0
+      },
+      {
+        "status": 502,
+        "error": "node snapshot failed: HTTP 409 Conflict: {\"error\":\"no capture now: a snapshot of an earlier save of ce547fa2-b25f-44f3-a450-16986f5ea169 is still being removed: lvrename [\\\"ortam_f_vg\\\", \\\"n1_pend_ce547fa2b25f\\\", \\\"n1_pub_ce547fa2b25f\\\"] fa",
+        "secs": 5.7
+      }
+    ],
+    "still_there_while_held": true,
+    "sandbox_while_held": "Running",
+    "fio_processes_while_held": "2",
+    "snapshot_once_let_go": {
+      "status": 201,
+      "error": "",
+      "secs": 208.2
+    },
+    "gone_once_let_go": true,
+    "passed": true
+  },
+  "stop_during_an_upload_then_restore": {
+    "stop_during_the_upload": {
+      "status": 200,
+      "error": "",
+      "secs": 4.7
+    },
+    "snapshot_the_stop_met": {
+      "status": 201,
+      "error": "",
+      "secs": 2.5
+    },
+    "final_uploaded": true,
+    "start_of_a_fourth": {
+      "status": 200,
+      "error": "",
+      "secs": 11.8
+    },
+    "stopped_disk_evicted": true,
+    "next_start": "cold",
+    "stop_of_the_fourth": {
+      "status": 409,
+      "error": "sandbox Stop activation was superseded before commit",
+      "secs": 11.7
+    },
+    "deletes_of_the_fourth": [
+      {
+        "status": 200,
+        "error": "",
+        "secs": 9.4
+      }
+    ],
+    "cold_starts": [
+      {
+        "status": 507,
+        "error": "insufficient_disk_capacity across online nodes [node 'node-1' (total=187392 MiB, free_disk=172212 MiB, live_reserved=40960 MiB, quarantined=0 MiB, tmeta=6.9%, need=20480 MiB, base_image=0 MiB, needs_free=185344 MiB)] \u2014 discard quarantined d",
+        "secs": 0.0
+      },
+      {
+        "status": 200,
+        "error": "",
+        "secs": 98.8
+      }
+    ],
+    "cold_start_secs": 445.6,
+    "restored_from_s3": true,
+    "sha256_before": "cc800d8bbf5da9599df1a26d77b862b08271273103c0e713cb9e378c48e6faa7",
+    "sha256_restored": "cc800d8bbf5da9599df1a26d77b862b08271273103c0e713cb9e378c48e6faa7",
+    "passed": true
+  },
+  "pool_data_mib_highest": 143382,
+  "pool_data_pct_highest": 76.51,
+  "pool_metadata_pct_highest": 10.4,
+  "pool_metadata_pct_bound": 41.8,
+  "pool_data_mib_highest_in_the_steady_part": 143382,
+  "snapshots_of_one_disk_highest": 3,
+  "running_disks_seen_with_a_third_snapshot": [],
+  "pool_modes_seen": [
+    "rw"
+  ],
+  "bound_mib": 186368,
+  "samples": 2865,
+  "saves": [
+    {
+      "sandbox": 0,
+      "at": "2026-12-03T08:13:05.450072889Z",
+      "captured_at": "2026-12-03T08:11:48.156733557Z",
+      "delta_bytes": 17678212528,
+      "failing": false,
+      "incremental": false,
+      "node_ms": 74203,
+      "outcome": "saved",
+      "pause_ms": 342,
+      "total_ms": 77719,
+      "upload_ms": 71860
+    },
+    {
+      "sandbox": 1,
+      "at": "2026-12-03T08:13:21.015356088Z",
+      "captured_at": "2026-12-03T08:11:58.279578139Z",
+      "delta_bytes": 17649900544,
+      "failing": false,
+      "incremental": false,
+      "node_ms": 79843,
+      "outcome": "saved",
+      "pause_ms": 457,
+      "total_ms": 83284,
+      "upload_ms": 77058
+    },
+    {
+      "sandbox": 2,
+      "at": "2026-12-03T08:14:26.395330741Z",
+      "captured_at": "2026-12-03T08:13:08.473026457Z",
+      "delta_bytes": 17648851952,
+      "failing": false,
+      "incremental": false,
+      "node_ms": 75666,
+      "outcome": "saved",
+      "pause_ms": 532,
+      "total_ms": 78664,
+      "upload_ms": 73149
+    },
+    {
+      "sandbox": 0,
+      "at": "2026-12-03T08:18:24.249041437Z",
+      "captured_at": "2026-12-03T08:16:53.725488342Z",
+      "delta_bytes": 17186422880,
+      "failing": false,
+      "incremental": true,
+      "node_ms": 88090,
+      "outcome": "saved",
+      "pause_ms": 538,
+      "total_ms": 91518,
+      "upload_ms": 85184
+    },
+    {
+      "sandbox": 1,
+      "at": "2026-12-03T08:18:39.649856615Z",
+      "captured_at": "2026-12-03T08:17:04.176418987Z",
+      "delta_bytes": 17185374288,
+      "failing": false,
+      "incremental": true,
+      "node_ms": 93537,
+      "outcome": "saved",
+      "pause_ms": 586,
+      "total_ms": 96919,
+      "upload_ms": 89764
+    },
+    {
+      "sandbox": 2,
+      "at": "2026-12-03T08:19:46.744734688Z",
+      "captured_at": "2026-12-03T08:18:28.715548493Z",
+      "delta_bytes": 17183277104,
+      "failing": false,
+      "incremental": true,
+      "node_ms": 75805,
+      "outcome": "saved",
+      "pause_ms": 513,
+      "total_ms": 79014,
+      "upload_ms": 72910
+    },
+    {
+      "sandbox": 0,
+      "at": "2026-12-03T08:23:59.775112016Z",
+      "captured_at": "2026-12-03T08:21:59.609479458Z",
+      "delta_bytes": 17182228512,
+      "failing": false,
+      "incremental": true,
+      "node_ms": 118694,
+      "outcome": "saved",
+      "pause_ms": 440,
+      "total_ms": 122044,
+      "upload_ms": 114757
+    },
+    {
+      "sandbox": 1,
+      "at": "2026-12-03T08:24:39.766425872Z",
+      "captured_at": "2026-12-03T08:22:09.742125835Z",
+      "delta_bytes": 17183277104,
+      "failing": false,
+      "incremental": true,
+      "node_ms": 148765,
+      "outcome": "saved",
+      "pause_ms": 452,
+      "total_ms": 152035,
+      "upload_ms": 144669
+    },
+    {
+      "sandbox": 2,
+      "at": "2026-12-03T08:26:03.296929148Z",
+      "captured_at": "2026-12-03T08:24:04.575996207Z",
+      "delta_bytes": 17188520064,
+      "failing": false,
+      "incremental": true,
+      "node_ms": 117364,
+      "outcome": "saved",
+      "pause_ms": 431,
+      "total_ms": 120566,
+      "upload_ms": 113626
+    },
+    {
+      "sandbox": 0,
+      "at": "2026-12-03T08:29:49.907534025Z",
+      "captured_at": "2026-12-03T08:27:04.482788800Z",
+      "delta_bytes": 17678212528,
+      "failing": false,
+      "incremental": false,
+      "node_ms": 163637,
+      "outcome": "saved",
+      "pause_ms": 495,
+      "total_ms": 167176,
+      "upload_ms": 159916
+    }
+  ],
+  "saves_by_outcome": {
+    "saved": 10
+  },
+  "saves_per_sandbox": [
+    4,
+    3,
+    3
+  ],
+  "save_secs": {
+    "median": 94.5,
+    "max": 167
+  },
+  "pause_ms": {
+    "median": 476.0,
+    "p99": 586,
+    "max": 586
+  },
+  "captures_refused_while_an_earlier_snapshot_was_there": 0,
+  "guests__fio_running__fio_errors__io_errors__readonly_remounts__used": [
+    "2\n---\n0\n0\n  18G",
+    "2\n---\n0\n0\n  18G"
+  ],
+  "passed": true
+}

@@ -1,0 +1,2708 @@
+{
+ "experiment": "exp38",
+ "gate": "G4: the marker, its checks and the save path on other kernels; a kernel passes only with 0 differing blocks",
+ "host": "fresh-1: 16 threads, 62 GiB, 2 x PM9A3 960 GB (advertises Write Zeroes, 128 KiB), Ubuntu 24.04; volume group on a partition (nvme1n1p3); 6.8.0-151 is the installed kernel, booted normally; the others were booted once each with kexec (boot loader untouched): 6.11 from 6.8, 6.14 from 6.11, 6.17 and 7.0 from 6.8, as the doubled panic=30 in the 6.14 command line shows (exp38_kernels.sh adds it on each kexec))",
+ "method": {
+  "selftest": "exp38_selftest.py: each kind of write on a fresh LV (4 KiB, straddling, 1 MiB, 4 MiB, BLKZEROOUT (hardware Write Zeroes), BLKDISCARD, fallocate modes, a read): the granules marked must be exactly those written, the sectors counted by the program equal to the device's own; generation handover",
+  "misses": "exp38_misses.py: bpf prog info recursion_misses before and after 1,000 cuts of one LV (exp42_lib.c x33_cut, ordinary rounds) with three writers at the product's per-VM limits; refusals by check",
+  "passthrough": "exp38_pass.py: NVMe IO/IO64/SUBMIT_IO read, ADMIN identify, io_uring passthrough read, SG_IO inquiry; from a process with the node's VM-jail properties (crates/node/src/jail.rs) on its LV (opened itself and given a root-opened read-write fd), root on the LV, root on the raw namespace. Read commands only. Root is answered only on the four NVMe ioctls; io_uring passthrough (EOPNOTSUPP on 6.8 and 6.11, EINVAL on 6.14, 6.17 and 7.0) and SG_IO (ENOTTY) are refused for root as well, so for those two the jail's refusal shows nothing beyond the kernel's own.",
+  "resume_c": "exp41_g2.py way C, idle, 3 runs of kill, wedged_D, copyD, drain_stuck, good, late at node oom_score_adj 0 and -900",
+  "saves": "exp42_g1.py verify mode: one 2 GiB ext4 LV in a Cloud Hypervisor guest writing 300 random 4 KiB op/s; each save cut by the G1 code, the truth hashed while the LV is held suspended, the committed manifest restored from RustFS into a zeroed LV and compared granule by granule through a 64-bit non-cryptographic hash of each 64 KiB granule (exp42_lib.c x33_hash), not byte by byte; e2fsck of every 5th restore. 300 saves per kernel, 1,500 on 7.0."
+ },
+ "kernels": {
+  "6.11.0-29-generic": {
+   "summary": {
+    "kernel": "6.11.0-29-generic",
+    "steps_missing": [],
+    "selftest": true,
+    "selftest_errors": [
+     "fallocate_punch_no_hide_stale: 95 Operation not supported"
+    ],
+    "write_zeroes_bios": 66,
+    "btf": true,
+    "recursion_misses": 0,
+    "cuts": 1000,
+    "cut_outcomes": {
+     "round": 1000
+    },
+    "refusals_by_check": {},
+    "writes_marked": 611463,
+    "lost": 0,
+    "writer_iops": 5893,
+    "writer_MiBs": 312,
+    "writer_errors": 0,
+    "cut_closed_ms": {
+     "p50": 0.266194,
+     "p99": 4.861322,
+     "max": 6.997944
+    },
+    "passthrough_refused_in_jail": true,
+    "root_answered_on_lv": [
+     "NVME_IOCTL_ADMIN_CMD_identify",
+     "NVME_IOCTL_IO64_CMD_read",
+     "NVME_IOCTL_IO_CMD_read",
+     "NVME_IOCTL_SUBMIT_IO_read"
+    ],
+    "root_answered_on_raw_namespace": [
+     "NVME_IOCTL_ADMIN_CMD_identify",
+     "NVME_IOCTL_IO64_CMD_read",
+     "NVME_IOCTL_IO_CMD_read",
+     "NVME_IOCTL_SUBMIT_IO_read"
+    ],
+    "root_on_lv": {
+     "NVME_IOCTL_IO_CMD_read": "ANSWERED",
+     "NVME_IOCTL_IO64_CMD_read": "ANSWERED",
+     "NVME_IOCTL_SUBMIT_IO_read": "ANSWERED",
+     "NVME_IOCTL_ADMIN_CMD_identify": "ANSWERED",
+     "NVME_URING_CMD_IO_read": "EOPNOTSUPP",
+     "SG_IO_inquiry": "ENOTTY"
+    },
+    "fsck_checked": 60,
+    "fsck_bad_from_saves": 0,
+    "saves_checked": 300,
+    "differing_granules": 0,
+    "different_saves": [],
+    "fsck_bad": 0,
+    "save_outcomes": {
+     "committed": 300
+    },
+    "guest_errors": 0,
+    "resume_c_failing_runs": 0,
+    "resume_c_runs": 36,
+    "resume_c_worst_ms": 1570.3
+   },
+   "selftest": {
+    "kernel": "6.11.0-29-generic",
+    "btf": true,
+    "lockdown": "[none] integrity confidentiality",
+    "cases": [
+     {
+      "case": "write_4k",
+      "error": null,
+      "granules_marked": 1,
+      "granules_expected": 1,
+      "exact": true,
+      "sectors_device": 8,
+      "sectors_program": 8,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_straddle_2_granules",
+      "error": null,
+      "granules_marked": 2,
+      "granules_expected": 2,
+      "exact": true,
+      "sectors_device": 16,
+      "sectors_program": 16,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_1MiB_unaligned_start",
+      "error": null,
+      "granules_marked": 17,
+      "granules_expected": 17,
+      "exact": true,
+      "sectors_device": 2048,
+      "sectors_program": 2048,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_4MiB_multiword",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKZEROOUT_4MiB",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 32,
+      "write_zeroes_bios": 32,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKZEROOUT_straddle_unaligned_64k_plus",
+      "error": null,
+      "granules_marked": 4,
+      "granules_expected": 4,
+      "exact": true,
+      "sectors_device": 384,
+      "sectors_program": 384,
+      "conserved": true,
+      "marks": 2,
+      "write_zeroes_bios": 2,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKDISCARD_4MiB",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 1,
+      "lost": 0
+     },
+     {
+      "case": "BLKDISCARD_100MiB_many_bios",
+      "error": null,
+      "granules_marked": 1600,
+      "granules_expected": 1600,
+      "exact": true,
+      "sectors_device": 204800,
+      "sectors_program": 204800,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 1,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_punch_hole",
+      "error": null,
+      "granules_marked": 32,
+      "granules_expected": 32,
+      "exact": true,
+      "sectors_device": 4096,
+      "sectors_program": 4096,
+      "conserved": true,
+      "marks": 16,
+      "write_zeroes_bios": 16,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_zero_range",
+      "error": null,
+      "granules_marked": 32,
+      "granules_expected": 32,
+      "exact": true,
+      "sectors_device": 4096,
+      "sectors_program": 4096,
+      "conserved": true,
+      "marks": 16,
+      "write_zeroes_bios": 16,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_punch_no_hide_stale",
+      "error": "95 Operation not supported",
+      "granules_marked": 0,
+      "granules_expected": 32,
+      "exact": false,
+      "sectors_device": 0,
+      "sectors_program": 0,
+      "conserved": true,
+      "marks": 0,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "read_4MiB",
+      "error": null,
+      "granules_marked": 0,
+      "granules_expected": 0,
+      "exact": true,
+      "sectors_device": 0,
+      "sectors_program": 0,
+      "conserved": true,
+      "marks": 0,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     }
+    ],
+    "queue": {
+     "discard_max_bytes": "2199023255040",
+     "write_zeroes_max_bytes": "131072",
+     "logical_block_size": "512",
+     "iostats": "1"
+    },
+    "generation_handover": {
+     "first_in_old": true,
+     "second_in_new": true,
+     "first_not_in_new": true,
+     "second_not_in_old": true
+    },
+    "ok": true,
+    "errors": [
+     "fallocate_punch_no_hide_stale: 95 Operation not supported"
+    ]
+   },
+   "misses": {
+    "kernel": "6.11.0-29-generic",
+    "arch": "x86_64",
+    "cuts": 1000,
+    "outcomes": {
+     "round": 1000
+    },
+    "refusals_by_check": {},
+    "recursion_misses": 0,
+    "writes_marked": 611463,
+    "lost": 0,
+    "fio": {
+     "write_iops": 5893,
+     "write_MiBs": 312,
+     "errors": 0
+    },
+    "closed_ms": {
+     "p50": 0.266194,
+     "p99": 4.861322,
+     "max": 6.997944
+    },
+    "note": "why 6 = recursion misses moved, 11 = sectors not conserved, 13 = marks moved or a bio inside the program"
+   },
+   "passthrough": {
+    "kernel": "6.11.0-29-generic",
+    "lv_table": {
+     "targets": 1,
+     "start": 560990208,
+     "segments": 1
+    },
+    "root_on_lv": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 95,
+      "error": "EOPNOTSUPP"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "root_on_raw_namespace": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 95,
+      "error": "EOPNOTSUPP"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "jail_opens_the_lv": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 95,
+      "error": "EOPNOTSUPP"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "jail_with_roots_fd": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 95,
+      "error": "EOPNOTSUPP"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "verdict": {
+     "jail_opens_the_lv": {
+      "NVME_IOCTL_IO_CMD_read": 25,
+      "NVME_IOCTL_IO64_CMD_read": 25,
+      "NVME_IOCTL_SUBMIT_IO_read": 25,
+      "NVME_IOCTL_ADMIN_CMD_identify": 25,
+      "NVME_URING_CMD_IO_read": 95,
+      "SG_IO_inquiry": 25
+     },
+     "jail_opens_the_lv_all_refused": true,
+     "jail_with_roots_fd": {
+      "NVME_IOCTL_IO_CMD_read": 25,
+      "NVME_IOCTL_IO64_CMD_read": 25,
+      "NVME_IOCTL_SUBMIT_IO_read": 25,
+      "NVME_IOCTL_ADMIN_CMD_identify": 25,
+      "NVME_URING_CMD_IO_read": 95,
+      "SG_IO_inquiry": 25
+     },
+     "jail_with_roots_fd_all_refused": true,
+     "root_on_raw_namespace_reads": 4
+    }
+   },
+   "saves": {
+    "config": {
+     "mode": "verify",
+     "savers": 1,
+     "saves": 300,
+     "gap_s": 0,
+     "secs": 0,
+     "due_s": 0,
+     "upload_mibs": 0,
+     "copy_mibs": 0,
+     "mix": 0,
+     "mibs": 100,
+     "every": 0,
+     "how": 0,
+     "ram_mib": 512,
+     "vcpus": 1,
+     "limit": 0,
+     "gc": 1,
+     "disks": 1,
+     "gib": 2,
+     "file_mib": 512,
+     "win_mib": 256,
+     "iops": 300
+    },
+    "truth": {
+     "mismatch_granules": 0,
+     "checked": 300,
+     "fsck_bad": 0,
+     "different_saves": []
+    },
+    "summary": {
+     "saves_started": 300,
+     "committed": 300,
+     "share": 1.0,
+     "outcomes": {
+      "committed": 300
+     },
+     "cuts": 608,
+     "closed_ms_all_cuts": {
+      "n": 608,
+      "p50": 5.35,
+      "p99": 489.07,
+      "max": 496.98
+     },
+     "closed_ms_final": {
+      "n": 300,
+      "p50": 458.32,
+      "p99": 494.48,
+      "max": 496.98
+     },
+     "conservation_nonzero": 0,
+     "misses_max": 0,
+     "rounds": {
+      "1": 292,
+      "2": 8
+     },
+     "precopy_s": {
+      "n": 300,
+      "p50": 0.95,
+      "p99": 1.1,
+      "max": 1.11
+     },
+     "upload_s": {
+      "n": 300,
+      "p50": 0.67,
+      "p99": 0.98,
+      "max": 1.05
+     },
+     "queue_delay_s": {
+      "n": 300,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0
+     },
+     "commit_age_s": {
+      "n": 301,
+      "p50": 7.34527479999997,
+      "p99": 7.7515997649999235,
+      "max": 9.583595185999911
+     },
+     "disks_with_a_commit": 1,
+     "folded_slots": 0,
+     "dead_slots": 27939,
+     "packs_max": 2,
+     "forced_overruns": 0,
+     "overrun_cuts": 0,
+     "copied_mib": 106176,
+     "stored_mib": 58676
+    },
+    "guests": {
+     "disks": 1,
+     "errors": 0,
+     "writes": 601817,
+     "iops": 300,
+     "bad_lines": 0,
+     "max_ms": 497.4,
+     "fs_max_ms": 526.8,
+     "p99_us": 262144,
+     "guests_without_lines": 0
+    },
+    "baseline_s": 4.5,
+    "elapsed_s": 1998.8
+   },
+   "host": "Linux fresh-1 6.11.0-29-generic #29~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Thu Jun 26 14:16:59 UTC 2 x86_64 x86_64 x86_64 GNU/Linux\n/sys/kernel/btf/vmlinux\nroot=UUID=c41fb380-6740-4135-a694-e497bb831f30 ro console=tty1 console=ttyS0 scaleway panic=30\n131072\n2\n"
+  },
+  "6.14.0-37-generic": {
+   "summary": {
+    "kernel": "6.14.0-37-generic",
+    "steps_missing": [],
+    "selftest": true,
+    "selftest_errors": [
+     "fallocate_punch_no_hide_stale: 95 Operation not supported"
+    ],
+    "write_zeroes_bios": 66,
+    "btf": true,
+    "recursion_misses": 0,
+    "cuts": 1000,
+    "cut_outcomes": {
+     "round": 1000
+    },
+    "refusals_by_check": {},
+    "writes_marked": 610199,
+    "lost": 0,
+    "writer_iops": 5893,
+    "writer_MiBs": 312,
+    "writer_errors": 0,
+    "cut_closed_ms": {
+     "p50": 0.307671,
+     "p99": 5.934394,
+     "max": 6.1483
+    },
+    "passthrough_refused_in_jail": true,
+    "root_answered_on_lv": [
+     "NVME_IOCTL_ADMIN_CMD_identify",
+     "NVME_IOCTL_IO64_CMD_read",
+     "NVME_IOCTL_IO_CMD_read",
+     "NVME_IOCTL_SUBMIT_IO_read"
+    ],
+    "root_answered_on_raw_namespace": [
+     "NVME_IOCTL_ADMIN_CMD_identify",
+     "NVME_IOCTL_IO64_CMD_read",
+     "NVME_IOCTL_IO_CMD_read",
+     "NVME_IOCTL_SUBMIT_IO_read"
+    ],
+    "root_on_lv": {
+     "NVME_IOCTL_IO_CMD_read": "ANSWERED",
+     "NVME_IOCTL_IO64_CMD_read": "ANSWERED",
+     "NVME_IOCTL_SUBMIT_IO_read": "ANSWERED",
+     "NVME_IOCTL_ADMIN_CMD_identify": "ANSWERED",
+     "NVME_URING_CMD_IO_read": "EINVAL",
+     "SG_IO_inquiry": "ENOTTY"
+    },
+    "fsck_checked": 60,
+    "fsck_bad_from_saves": 0,
+    "saves_checked": 300,
+    "differing_granules": 0,
+    "different_saves": [],
+    "fsck_bad": 0,
+    "save_outcomes": {
+     "committed": 300
+    },
+    "guest_errors": 0,
+    "resume_c_failing_runs": 0,
+    "resume_c_runs": 36,
+    "resume_c_worst_ms": 1579.0
+   },
+   "selftest": {
+    "kernel": "6.14.0-37-generic",
+    "btf": true,
+    "lockdown": "[none] integrity confidentiality",
+    "cases": [
+     {
+      "case": "write_4k",
+      "error": null,
+      "granules_marked": 1,
+      "granules_expected": 1,
+      "exact": true,
+      "sectors_device": 8,
+      "sectors_program": 8,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_straddle_2_granules",
+      "error": null,
+      "granules_marked": 2,
+      "granules_expected": 2,
+      "exact": true,
+      "sectors_device": 16,
+      "sectors_program": 16,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_1MiB_unaligned_start",
+      "error": null,
+      "granules_marked": 17,
+      "granules_expected": 17,
+      "exact": true,
+      "sectors_device": 2048,
+      "sectors_program": 2048,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_4MiB_multiword",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 2,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKZEROOUT_4MiB",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 32,
+      "write_zeroes_bios": 32,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKZEROOUT_straddle_unaligned_64k_plus",
+      "error": null,
+      "granules_marked": 4,
+      "granules_expected": 4,
+      "exact": true,
+      "sectors_device": 384,
+      "sectors_program": 384,
+      "conserved": true,
+      "marks": 2,
+      "write_zeroes_bios": 2,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKDISCARD_4MiB",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 1,
+      "lost": 0
+     },
+     {
+      "case": "BLKDISCARD_100MiB_many_bios",
+      "error": null,
+      "granules_marked": 1600,
+      "granules_expected": 1600,
+      "exact": true,
+      "sectors_device": 204800,
+      "sectors_program": 204800,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 1,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_punch_hole",
+      "error": null,
+      "granules_marked": 32,
+      "granules_expected": 32,
+      "exact": true,
+      "sectors_device": 4096,
+      "sectors_program": 4096,
+      "conserved": true,
+      "marks": 16,
+      "write_zeroes_bios": 16,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_zero_range",
+      "error": null,
+      "granules_marked": 32,
+      "granules_expected": 32,
+      "exact": true,
+      "sectors_device": 4096,
+      "sectors_program": 4096,
+      "conserved": true,
+      "marks": 16,
+      "write_zeroes_bios": 16,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_punch_no_hide_stale",
+      "error": "95 Operation not supported",
+      "granules_marked": 0,
+      "granules_expected": 32,
+      "exact": false,
+      "sectors_device": 0,
+      "sectors_program": 0,
+      "conserved": true,
+      "marks": 0,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "read_4MiB",
+      "error": null,
+      "granules_marked": 0,
+      "granules_expected": 0,
+      "exact": true,
+      "sectors_device": 0,
+      "sectors_program": 0,
+      "conserved": true,
+      "marks": 0,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     }
+    ],
+    "queue": {
+     "discard_max_bytes": "2199023255040",
+     "write_zeroes_max_bytes": "131072",
+     "logical_block_size": "512",
+     "iostats": "1"
+    },
+    "generation_handover": {
+     "first_in_old": true,
+     "second_in_new": true,
+     "first_not_in_new": true,
+     "second_not_in_old": true
+    },
+    "ok": true,
+    "errors": [
+     "fallocate_punch_no_hide_stale: 95 Operation not supported"
+    ]
+   },
+   "misses": {
+    "kernel": "6.14.0-37-generic",
+    "arch": "x86_64",
+    "cuts": 1000,
+    "outcomes": {
+     "round": 1000
+    },
+    "refusals_by_check": {},
+    "recursion_misses": 0,
+    "writes_marked": 610199,
+    "lost": 0,
+    "fio": {
+     "write_iops": 5893,
+     "write_MiBs": 312,
+     "errors": 0
+    },
+    "closed_ms": {
+     "p50": 0.307671,
+     "p99": 5.934394,
+     "max": 6.1483
+    },
+    "note": "why 6 = recursion misses moved, 11 = sectors not conserved, 13 = marks moved or a bio inside the program"
+   },
+   "passthrough": {
+    "kernel": "6.14.0-37-generic",
+    "lv_table": {
+     "targets": 1,
+     "start": 560990208,
+     "segments": 1
+    },
+    "root_on_lv": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 22,
+      "error": "EINVAL"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "root_on_raw_namespace": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 22,
+      "error": "EINVAL"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "jail_opens_the_lv": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 22,
+      "error": "EINVAL"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "jail_with_roots_fd": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 22,
+      "error": "EINVAL"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "verdict": {
+     "jail_opens_the_lv": {
+      "NVME_IOCTL_IO_CMD_read": 25,
+      "NVME_IOCTL_IO64_CMD_read": 25,
+      "NVME_IOCTL_SUBMIT_IO_read": 25,
+      "NVME_IOCTL_ADMIN_CMD_identify": 25,
+      "NVME_URING_CMD_IO_read": 22,
+      "SG_IO_inquiry": 25
+     },
+     "jail_opens_the_lv_all_refused": true,
+     "jail_with_roots_fd": {
+      "NVME_IOCTL_IO_CMD_read": 25,
+      "NVME_IOCTL_IO64_CMD_read": 25,
+      "NVME_IOCTL_SUBMIT_IO_read": 25,
+      "NVME_IOCTL_ADMIN_CMD_identify": 25,
+      "NVME_URING_CMD_IO_read": 22,
+      "SG_IO_inquiry": 25
+     },
+     "jail_with_roots_fd_all_refused": true,
+     "root_on_raw_namespace_reads": 4
+    }
+   },
+   "saves": {
+    "config": {
+     "mode": "verify",
+     "savers": 1,
+     "saves": 300,
+     "gap_s": 0,
+     "secs": 0,
+     "due_s": 0,
+     "upload_mibs": 0,
+     "copy_mibs": 0,
+     "mix": 0,
+     "mibs": 100,
+     "every": 0,
+     "how": 0,
+     "ram_mib": 512,
+     "vcpus": 1,
+     "limit": 0,
+     "gc": 1,
+     "disks": 1,
+     "gib": 2,
+     "file_mib": 512,
+     "win_mib": 256,
+     "iops": 300
+    },
+    "truth": {
+     "mismatch_granules": 0,
+     "checked": 300,
+     "fsck_bad": 0,
+     "different_saves": []
+    },
+    "summary": {
+     "saves_started": 300,
+     "committed": 300,
+     "share": 1.0,
+     "outcomes": {
+      "committed": 300
+     },
+     "cuts": 607,
+     "closed_ms_all_cuts": {
+      "n": 607,
+      "p50": 6.01,
+      "p99": 483.12,
+      "max": 487.0
+     },
+     "closed_ms_final": {
+      "n": 300,
+      "p50": 454.01,
+      "p99": 485.86,
+      "max": 487.0
+     },
+     "conservation_nonzero": 0,
+     "misses_max": 0,
+     "rounds": {
+      "1": 293,
+      "2": 7
+     },
+     "precopy_s": {
+      "n": 300,
+      "p50": 0.95,
+      "p99": 1.09,
+      "max": 1.11
+     },
+     "upload_s": {
+      "n": 300,
+      "p50": 0.61,
+      "p99": 0.94,
+      "max": 1.02
+     },
+     "queue_delay_s": {
+      "n": 300,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0
+     },
+     "commit_age_s": {
+      "n": 301,
+      "p50": 7.2334209310001825,
+      "p99": 7.706118372999981,
+      "max": 9.630891431999999
+     },
+     "disks_with_a_commit": 1,
+     "folded_slots": 0,
+     "dead_slots": 27906,
+     "packs_max": 2,
+     "forced_overruns": 0,
+     "overrun_cuts": 0,
+     "copied_mib": 106104,
+     "stored_mib": 58638
+    },
+    "guests": {
+     "disks": 1,
+     "errors": 0,
+     "writes": 597583,
+     "iops": 300,
+     "bad_lines": 0,
+     "max_ms": 486.3,
+     "fs_max_ms": 598.2,
+     "p99_us": 212992,
+     "guests_without_lines": 0
+    },
+    "baseline_s": 4.6,
+    "elapsed_s": 1985.0
+   },
+   "host": "Linux fresh-1 6.14.0-37-generic #37~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Thu Nov 20 10:25:38 UTC 2 x86_64 x86_64 x86_64 GNU/Linux\n/sys/kernel/btf/vmlinux\nroot=UUID=c41fb380-6740-4135-a694-e497bb831f30 ro console=tty1 console=ttyS0 scaleway panic=30 panic=30\n131072\n2\n"
+  },
+  "6.17.0-42-generic": {
+   "summary": {
+    "kernel": "6.17.0-42-generic",
+    "steps_missing": [],
+    "selftest": true,
+    "selftest_errors": [
+     "fallocate_punch_no_hide_stale: 95 Operation not supported"
+    ],
+    "write_zeroes_bios": 66,
+    "btf": true,
+    "recursion_misses": 0,
+    "cuts": 1000,
+    "cut_outcomes": {
+     "round": 1000
+    },
+    "refusals_by_check": {},
+    "writes_marked": 613019,
+    "lost": 0,
+    "writer_iops": 5893,
+    "writer_MiBs": 312,
+    "writer_errors": 0,
+    "cut_closed_ms": {
+     "p50": 0.297329,
+     "p99": 4.962802,
+     "max": 6.019022
+    },
+    "passthrough_refused_in_jail": true,
+    "root_answered_on_lv": [
+     "NVME_IOCTL_ADMIN_CMD_identify",
+     "NVME_IOCTL_IO64_CMD_read",
+     "NVME_IOCTL_IO_CMD_read",
+     "NVME_IOCTL_SUBMIT_IO_read"
+    ],
+    "root_answered_on_raw_namespace": [
+     "NVME_IOCTL_ADMIN_CMD_identify",
+     "NVME_IOCTL_IO64_CMD_read",
+     "NVME_IOCTL_IO_CMD_read",
+     "NVME_IOCTL_SUBMIT_IO_read"
+    ],
+    "root_on_lv": {
+     "NVME_IOCTL_IO_CMD_read": "ANSWERED",
+     "NVME_IOCTL_IO64_CMD_read": "ANSWERED",
+     "NVME_IOCTL_SUBMIT_IO_read": "ANSWERED",
+     "NVME_IOCTL_ADMIN_CMD_identify": "ANSWERED",
+     "NVME_URING_CMD_IO_read": "EINVAL",
+     "SG_IO_inquiry": "ENOTTY"
+    },
+    "fsck_checked": 60,
+    "fsck_bad_from_saves": 0,
+    "saves_checked": 300,
+    "differing_granules": 0,
+    "different_saves": [],
+    "fsck_bad": 0,
+    "save_outcomes": {
+     "committed": 300
+    },
+    "guest_errors": 0,
+    "resume_c_failing_runs": 0,
+    "resume_c_runs": 36,
+    "resume_c_worst_ms": 1553.9
+   },
+   "selftest": {
+    "kernel": "6.17.0-42-generic",
+    "btf": true,
+    "lockdown": "[none] integrity confidentiality",
+    "cases": [
+     {
+      "case": "write_4k",
+      "error": null,
+      "granules_marked": 1,
+      "granules_expected": 1,
+      "exact": true,
+      "sectors_device": 8,
+      "sectors_program": 8,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_straddle_2_granules",
+      "error": null,
+      "granules_marked": 2,
+      "granules_expected": 2,
+      "exact": true,
+      "sectors_device": 16,
+      "sectors_program": 16,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_1MiB_unaligned_start",
+      "error": null,
+      "granules_marked": 17,
+      "granules_expected": 17,
+      "exact": true,
+      "sectors_device": 2048,
+      "sectors_program": 2048,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_4MiB_multiword",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 2,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKZEROOUT_4MiB",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 32,
+      "write_zeroes_bios": 32,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKZEROOUT_straddle_unaligned_64k_plus",
+      "error": null,
+      "granules_marked": 4,
+      "granules_expected": 4,
+      "exact": true,
+      "sectors_device": 384,
+      "sectors_program": 384,
+      "conserved": true,
+      "marks": 2,
+      "write_zeroes_bios": 2,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKDISCARD_4MiB",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 1,
+      "lost": 0
+     },
+     {
+      "case": "BLKDISCARD_100MiB_many_bios",
+      "error": null,
+      "granules_marked": 1600,
+      "granules_expected": 1600,
+      "exact": true,
+      "sectors_device": 204800,
+      "sectors_program": 204800,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 1,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_punch_hole",
+      "error": null,
+      "granules_marked": 32,
+      "granules_expected": 32,
+      "exact": true,
+      "sectors_device": 4096,
+      "sectors_program": 4096,
+      "conserved": true,
+      "marks": 16,
+      "write_zeroes_bios": 16,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_zero_range",
+      "error": null,
+      "granules_marked": 32,
+      "granules_expected": 32,
+      "exact": true,
+      "sectors_device": 4096,
+      "sectors_program": 4096,
+      "conserved": true,
+      "marks": 16,
+      "write_zeroes_bios": 16,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_punch_no_hide_stale",
+      "error": "95 Operation not supported",
+      "granules_marked": 0,
+      "granules_expected": 32,
+      "exact": false,
+      "sectors_device": 0,
+      "sectors_program": 0,
+      "conserved": true,
+      "marks": 0,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "read_4MiB",
+      "error": null,
+      "granules_marked": 0,
+      "granules_expected": 0,
+      "exact": true,
+      "sectors_device": 0,
+      "sectors_program": 0,
+      "conserved": true,
+      "marks": 0,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     }
+    ],
+    "queue": {
+     "discard_max_bytes": "2199023255040",
+     "write_zeroes_max_bytes": "131072",
+     "logical_block_size": "512",
+     "iostats": "1"
+    },
+    "generation_handover": {
+     "first_in_old": true,
+     "second_in_new": true,
+     "first_not_in_new": true,
+     "second_not_in_old": true
+    },
+    "ok": true,
+    "errors": [
+     "fallocate_punch_no_hide_stale: 95 Operation not supported"
+    ]
+   },
+   "misses": {
+    "kernel": "6.17.0-42-generic",
+    "arch": "x86_64",
+    "cuts": 1000,
+    "outcomes": {
+     "round": 1000
+    },
+    "refusals_by_check": {},
+    "recursion_misses": 0,
+    "writes_marked": 613019,
+    "lost": 0,
+    "fio": {
+     "write_iops": 5893,
+     "write_MiBs": 312,
+     "errors": 0
+    },
+    "closed_ms": {
+     "p50": 0.297329,
+     "p99": 4.962802,
+     "max": 6.019022
+    },
+    "note": "why 6 = recursion misses moved, 11 = sectors not conserved, 13 = marks moved or a bio inside the program"
+   },
+   "passthrough": {
+    "kernel": "6.17.0-42-generic",
+    "lv_table": {
+     "targets": 1,
+     "start": 560990208,
+     "segments": 1
+    },
+    "root_on_lv": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 22,
+      "error": "EINVAL"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "root_on_raw_namespace": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 22,
+      "error": "EINVAL"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "jail_opens_the_lv": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 22,
+      "error": "EINVAL"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "jail_with_roots_fd": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 22,
+      "error": "EINVAL"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "verdict": {
+     "jail_opens_the_lv": {
+      "NVME_IOCTL_IO_CMD_read": 25,
+      "NVME_IOCTL_IO64_CMD_read": 25,
+      "NVME_IOCTL_SUBMIT_IO_read": 25,
+      "NVME_IOCTL_ADMIN_CMD_identify": 25,
+      "NVME_URING_CMD_IO_read": 22,
+      "SG_IO_inquiry": 25
+     },
+     "jail_opens_the_lv_all_refused": true,
+     "jail_with_roots_fd": {
+      "NVME_IOCTL_IO_CMD_read": 25,
+      "NVME_IOCTL_IO64_CMD_read": 25,
+      "NVME_IOCTL_SUBMIT_IO_read": 25,
+      "NVME_IOCTL_ADMIN_CMD_identify": 25,
+      "NVME_URING_CMD_IO_read": 22,
+      "SG_IO_inquiry": 25
+     },
+     "jail_with_roots_fd_all_refused": true,
+     "root_on_raw_namespace_reads": 4
+    }
+   },
+   "saves": {
+    "config": {
+     "mode": "verify",
+     "savers": 1,
+     "saves": 300,
+     "gap_s": 0,
+     "secs": 0,
+     "due_s": 0,
+     "upload_mibs": 0,
+     "copy_mibs": 0,
+     "mix": 0,
+     "mibs": 100,
+     "every": 0,
+     "how": 0,
+     "ram_mib": 512,
+     "vcpus": 1,
+     "limit": 0,
+     "gc": 1,
+     "disks": 1,
+     "gib": 2,
+     "file_mib": 512,
+     "win_mib": 256,
+     "iops": 300
+    },
+    "truth": {
+     "mismatch_granules": 0,
+     "checked": 300,
+     "fsck_bad": 0,
+     "different_saves": []
+    },
+    "summary": {
+     "saves_started": 300,
+     "committed": 300,
+     "share": 1.0,
+     "outcomes": {
+      "committed": 300
+     },
+     "cuts": 602,
+     "closed_ms_all_cuts": {
+      "n": 602,
+      "p50": 6.04,
+      "p99": 459.05,
+      "max": 469.17
+     },
+     "closed_ms_final": {
+      "n": 300,
+      "p50": 444.51,
+      "p99": 462.51,
+      "max": 469.17
+     },
+     "conservation_nonzero": 0,
+     "misses_max": 0,
+     "rounds": {
+      "1": 298,
+      "2": 2
+     },
+     "precopy_s": {
+      "n": 300,
+      "p50": 0.92,
+      "p99": 1.01,
+      "max": 1.08
+     },
+     "upload_s": {
+      "n": 300,
+      "p50": 0.48,
+      "p99": 0.56,
+      "max": 0.78
+     },
+     "queue_delay_s": {
+      "n": 300,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0
+     },
+     "commit_age_s": {
+      "n": 301,
+      "p50": 5.797821392999822,
+      "p99": 6.104964219000067,
+      "max": 9.402992034000022
+     },
+     "disks_with_a_commit": 1,
+     "folded_slots": 0,
+     "dead_slots": 24467,
+     "packs_max": 2,
+     "forced_overruns": 0,
+     "overrun_cuts": 0,
+     "copied_mib": 102311,
+     "stored_mib": 56035
+    },
+    "guests": {
+     "disks": 1,
+     "errors": 0,
+     "writes": 477490,
+     "iops": 300,
+     "bad_lines": 0,
+     "max_ms": 466.5,
+     "fs_max_ms": 482.8,
+     "p99_us": 196608,
+     "guests_without_lines": 0
+    },
+    "baseline_s": 3.9,
+    "elapsed_s": 1587.5
+   },
+   "host": "Linux fresh-1 6.17.0-42-generic #42-Ubuntu SMP PREEMPT_DYNAMIC Thu Jul 23 19:56:28 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux\n/sys/kernel/btf/vmlinux\nroot=UUID=c41fb380-6740-4135-a694-e497bb831f30 ro console=tty1 console=ttyS0 scaleway panic=30\n131072\n2\n"
+  },
+  "6.8.0-151-generic": {
+   "summary": {
+    "kernel": "6.8.0-151-generic",
+    "steps_missing": [],
+    "selftest": true,
+    "selftest_errors": [
+     "fallocate_punch_no_hide_stale: 95 Operation not supported"
+    ],
+    "write_zeroes_bios": 66,
+    "btf": true,
+    "recursion_misses": 0,
+    "cuts": 1000,
+    "cut_outcomes": {
+     "round": 1000
+    },
+    "refusals_by_check": {},
+    "writes_marked": 622104,
+    "lost": 0,
+    "writer_iops": 5893,
+    "writer_MiBs": 312,
+    "writer_errors": 0,
+    "cut_closed_ms": {
+     "p50": 3.907538,
+     "p99": 6.003769,
+     "max": 6.897735
+    },
+    "passthrough_refused_in_jail": true,
+    "root_answered_on_lv": [
+     "NVME_IOCTL_ADMIN_CMD_identify",
+     "NVME_IOCTL_IO64_CMD_read",
+     "NVME_IOCTL_IO_CMD_read",
+     "NVME_IOCTL_SUBMIT_IO_read"
+    ],
+    "root_answered_on_raw_namespace": [
+     "NVME_IOCTL_ADMIN_CMD_identify",
+     "NVME_IOCTL_IO64_CMD_read",
+     "NVME_IOCTL_IO_CMD_read",
+     "NVME_IOCTL_SUBMIT_IO_read"
+    ],
+    "root_on_lv": {
+     "NVME_IOCTL_IO_CMD_read": "ANSWERED",
+     "NVME_IOCTL_IO64_CMD_read": "ANSWERED",
+     "NVME_IOCTL_SUBMIT_IO_read": "ANSWERED",
+     "NVME_IOCTL_ADMIN_CMD_identify": "ANSWERED",
+     "NVME_URING_CMD_IO_read": "EOPNOTSUPP",
+     "SG_IO_inquiry": "ENOTTY"
+    },
+    "fsck_checked": 60,
+    "fsck_bad_from_saves": 0,
+    "saves_checked": 300,
+    "differing_granules": 0,
+    "different_saves": [],
+    "fsck_bad": 0,
+    "save_outcomes": {
+     "committed": 300
+    },
+    "guest_errors": 0,
+    "resume_c_failing_runs": 0,
+    "resume_c_runs": 36,
+    "resume_c_worst_ms": 1546.1
+   },
+   "selftest": {
+    "kernel": "6.8.0-151-generic",
+    "btf": true,
+    "lockdown": "[none] integrity confidentiality",
+    "cases": [
+     {
+      "case": "write_4k",
+      "error": null,
+      "granules_marked": 1,
+      "granules_expected": 1,
+      "exact": true,
+      "sectors_device": 8,
+      "sectors_program": 8,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_straddle_2_granules",
+      "error": null,
+      "granules_marked": 2,
+      "granules_expected": 2,
+      "exact": true,
+      "sectors_device": 16,
+      "sectors_program": 16,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_1MiB_unaligned_start",
+      "error": null,
+      "granules_marked": 17,
+      "granules_expected": 17,
+      "exact": true,
+      "sectors_device": 2048,
+      "sectors_program": 2048,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_4MiB_multiword",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 4,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKZEROOUT_4MiB",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 32,
+      "write_zeroes_bios": 32,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKZEROOUT_straddle_unaligned_64k_plus",
+      "error": null,
+      "granules_marked": 4,
+      "granules_expected": 4,
+      "exact": true,
+      "sectors_device": 384,
+      "sectors_program": 384,
+      "conserved": true,
+      "marks": 2,
+      "write_zeroes_bios": 2,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKDISCARD_4MiB",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 1,
+      "lost": 0
+     },
+     {
+      "case": "BLKDISCARD_100MiB_many_bios",
+      "error": null,
+      "granules_marked": 1600,
+      "granules_expected": 1600,
+      "exact": true,
+      "sectors_device": 204800,
+      "sectors_program": 204800,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 1,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_punch_hole",
+      "error": null,
+      "granules_marked": 32,
+      "granules_expected": 32,
+      "exact": true,
+      "sectors_device": 4096,
+      "sectors_program": 4096,
+      "conserved": true,
+      "marks": 16,
+      "write_zeroes_bios": 16,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_zero_range",
+      "error": null,
+      "granules_marked": 32,
+      "granules_expected": 32,
+      "exact": true,
+      "sectors_device": 4096,
+      "sectors_program": 4096,
+      "conserved": true,
+      "marks": 16,
+      "write_zeroes_bios": 16,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_punch_no_hide_stale",
+      "error": "95 Operation not supported",
+      "granules_marked": 0,
+      "granules_expected": 32,
+      "exact": false,
+      "sectors_device": 0,
+      "sectors_program": 0,
+      "conserved": true,
+      "marks": 0,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "read_4MiB",
+      "error": null,
+      "granules_marked": 0,
+      "granules_expected": 0,
+      "exact": true,
+      "sectors_device": 0,
+      "sectors_program": 0,
+      "conserved": true,
+      "marks": 0,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     }
+    ],
+    "queue": {
+     "discard_max_bytes": "2199023255040",
+     "write_zeroes_max_bytes": "131072",
+     "logical_block_size": "512",
+     "iostats": "1"
+    },
+    "generation_handover": {
+     "first_in_old": true,
+     "second_in_new": true,
+     "first_not_in_new": true,
+     "second_not_in_old": true
+    },
+    "ok": true,
+    "errors": [
+     "fallocate_punch_no_hide_stale: 95 Operation not supported"
+    ]
+   },
+   "misses": {
+    "kernel": "6.8.0-151-generic",
+    "arch": "x86_64",
+    "cuts": 1000,
+    "outcomes": {
+     "round": 1000
+    },
+    "refusals_by_check": {},
+    "recursion_misses": 0,
+    "writes_marked": 622104,
+    "lost": 0,
+    "fio": {
+     "write_iops": 5893,
+     "write_MiBs": 312,
+     "errors": 0
+    },
+    "closed_ms": {
+     "p50": 3.907538,
+     "p99": 6.003769,
+     "max": 6.897735
+    },
+    "note": "why 6 = recursion misses moved, 11 = sectors not conserved, 13 = marks moved or a bio inside the program"
+   },
+   "passthrough": {
+    "kernel": "6.8.0-151-generic",
+    "lv_table": {
+     "targets": 1,
+     "start": 560990208,
+     "segments": 1
+    },
+    "root_on_lv": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 95,
+      "error": "EOPNOTSUPP"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "root_on_raw_namespace": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 95,
+      "error": "EOPNOTSUPP"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "jail_opens_the_lv": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 95,
+      "error": "EOPNOTSUPP"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "jail_with_roots_fd": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 95,
+      "error": "EOPNOTSUPP"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "verdict": {
+     "jail_opens_the_lv": {
+      "NVME_IOCTL_IO_CMD_read": 25,
+      "NVME_IOCTL_IO64_CMD_read": 25,
+      "NVME_IOCTL_SUBMIT_IO_read": 25,
+      "NVME_IOCTL_ADMIN_CMD_identify": 25,
+      "NVME_URING_CMD_IO_read": 95,
+      "SG_IO_inquiry": 25
+     },
+     "jail_opens_the_lv_all_refused": true,
+     "jail_with_roots_fd": {
+      "NVME_IOCTL_IO_CMD_read": 25,
+      "NVME_IOCTL_IO64_CMD_read": 25,
+      "NVME_IOCTL_SUBMIT_IO_read": 25,
+      "NVME_IOCTL_ADMIN_CMD_identify": 25,
+      "NVME_URING_CMD_IO_read": 95,
+      "SG_IO_inquiry": 25
+     },
+     "jail_with_roots_fd_all_refused": true,
+     "root_on_raw_namespace_reads": 4
+    }
+   },
+   "saves": {
+    "config": {
+     "mode": "verify",
+     "savers": 1,
+     "saves": 300,
+     "gap_s": 0,
+     "secs": 0,
+     "due_s": 0,
+     "upload_mibs": 0,
+     "copy_mibs": 0,
+     "mix": 0,
+     "mibs": 100,
+     "every": 0,
+     "how": 0,
+     "ram_mib": 512,
+     "vcpus": 1,
+     "limit": 0,
+     "gc": 1,
+     "disks": 1,
+     "gib": 2,
+     "file_mib": 512,
+     "win_mib": 256,
+     "iops": 300
+    },
+    "truth": {
+     "mismatch_granules": 0,
+     "checked": 300,
+     "fsck_bad": 0,
+     "different_saves": []
+    },
+    "summary": {
+     "saves_started": 300,
+     "committed": 300,
+     "share": 1.0,
+     "outcomes": {
+      "committed": 300
+     },
+     "cuts": 606,
+     "closed_ms_all_cuts": {
+      "n": 606,
+      "p50": 6.02,
+      "p99": 486.91,
+      "max": 494.64
+     },
+     "closed_ms_final": {
+      "n": 300,
+      "p50": 455.43,
+      "p99": 491.1,
+      "max": 494.64
+     },
+     "conservation_nonzero": 0,
+     "misses_max": 0,
+     "rounds": {
+      "1": 294,
+      "2": 6
+     },
+     "precopy_s": {
+      "n": 300,
+      "p50": 0.95,
+      "p99": 1.09,
+      "max": 1.11
+     },
+     "upload_s": {
+      "n": 300,
+      "p50": 0.62,
+      "p99": 0.97,
+      "max": 1.02
+     },
+     "queue_delay_s": {
+      "n": 300,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0
+     },
+     "commit_age_s": {
+      "n": 301,
+      "p50": 7.383172462999937,
+      "p99": 7.81292272999417,
+      "max": 9.643061519003822
+     },
+     "disks_with_a_commit": 1,
+     "folded_slots": 0,
+     "dead_slots": 27874,
+     "packs_max": 2,
+     "forced_overruns": 0,
+     "overrun_cuts": 0,
+     "copied_mib": 106095,
+     "stored_mib": 58602
+    },
+    "guests": {
+     "disks": 1,
+     "errors": 0,
+     "writes": 609601,
+     "iops": 300,
+     "bad_lines": 0,
+     "max_ms": 494.5,
+     "fs_max_ms": 573.1,
+     "p99_us": 229376,
+     "guests_without_lines": 0
+    },
+    "baseline_s": 4.5,
+    "elapsed_s": 2025.8
+   },
+   "host": "Linux fresh-1 6.8.0-151-generic #151-Ubuntu SMP PREEMPT_DYNAMIC Wed Nov 11 01:28:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux\n/sys/kernel/btf/vmlinux\nBOOT_IMAGE=/vmlinuz-6.8.0-151-generic root=UUID=c41fb380-6740-4135-a694-e497bb831f30 ro console=tty1 console=ttyS0 scaleway\n131072\n2\n"
+  },
+  "7.0.0-44-generic": {
+   "summary": {
+    "kernel": "7.0.0-44-generic",
+    "steps_missing": [],
+    "selftest": true,
+    "selftest_errors": [
+     "fallocate_punch_no_hide_stale: 95 Operation not supported"
+    ],
+    "write_zeroes_bios": 66,
+    "btf": true,
+    "recursion_misses": 0,
+    "cuts": 1000,
+    "cut_outcomes": {
+     "round": 1000
+    },
+    "refusals_by_check": {},
+    "writes_marked": 610068,
+    "lost": 0,
+    "writer_iops": 5893,
+    "writer_MiBs": 312,
+    "writer_errors": 0,
+    "cut_closed_ms": {
+     "p50": 0.301509,
+     "p99": 4.904364,
+     "max": 7.216431
+    },
+    "passthrough_refused_in_jail": true,
+    "root_answered_on_lv": [
+     "NVME_IOCTL_ADMIN_CMD_identify",
+     "NVME_IOCTL_IO64_CMD_read",
+     "NVME_IOCTL_IO_CMD_read",
+     "NVME_IOCTL_SUBMIT_IO_read"
+    ],
+    "root_answered_on_raw_namespace": [
+     "NVME_IOCTL_ADMIN_CMD_identify",
+     "NVME_IOCTL_IO64_CMD_read",
+     "NVME_IOCTL_IO_CMD_read",
+     "NVME_IOCTL_SUBMIT_IO_read"
+    ],
+    "root_on_lv": {
+     "NVME_IOCTL_IO_CMD_read": "ANSWERED",
+     "NVME_IOCTL_IO64_CMD_read": "ANSWERED",
+     "NVME_IOCTL_SUBMIT_IO_read": "ANSWERED",
+     "NVME_IOCTL_ADMIN_CMD_identify": "ANSWERED",
+     "NVME_URING_CMD_IO_read": "EINVAL",
+     "SG_IO_inquiry": "ENOTTY"
+    },
+    "fsck_checked": 300,
+    "fsck_bad_from_saves": 0,
+    "saves_checked": 1500,
+    "differing_granules": 0,
+    "different_saves": [],
+    "fsck_bad": 0,
+    "save_outcomes": {
+     "committed": 1500
+    },
+    "guest_errors": 0,
+    "resume_c_failing_runs": 0,
+    "resume_c_runs": 36,
+    "resume_c_worst_ms": 1552.4
+   },
+   "selftest": {
+    "kernel": "7.0.0-44-generic",
+    "btf": true,
+    "lockdown": "[none] integrity confidentiality",
+    "cases": [
+     {
+      "case": "write_4k",
+      "error": null,
+      "granules_marked": 1,
+      "granules_expected": 1,
+      "exact": true,
+      "sectors_device": 8,
+      "sectors_program": 8,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_straddle_2_granules",
+      "error": null,
+      "granules_marked": 2,
+      "granules_expected": 2,
+      "exact": true,
+      "sectors_device": 16,
+      "sectors_program": 16,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_1MiB_unaligned_start",
+      "error": null,
+      "granules_marked": 17,
+      "granules_expected": 17,
+      "exact": true,
+      "sectors_device": 2048,
+      "sectors_program": 2048,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "write_4MiB_multiword",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 4,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKZEROOUT_4MiB",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 32,
+      "write_zeroes_bios": 32,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKZEROOUT_straddle_unaligned_64k_plus",
+      "error": null,
+      "granules_marked": 4,
+      "granules_expected": 4,
+      "exact": true,
+      "sectors_device": 384,
+      "sectors_program": 384,
+      "conserved": true,
+      "marks": 2,
+      "write_zeroes_bios": 2,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "BLKDISCARD_4MiB",
+      "error": null,
+      "granules_marked": 64,
+      "granules_expected": 64,
+      "exact": true,
+      "sectors_device": 8192,
+      "sectors_program": 8192,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 1,
+      "lost": 0
+     },
+     {
+      "case": "BLKDISCARD_100MiB_many_bios",
+      "error": null,
+      "granules_marked": 1600,
+      "granules_expected": 1600,
+      "exact": true,
+      "sectors_device": 204800,
+      "sectors_program": 204800,
+      "conserved": true,
+      "marks": 1,
+      "write_zeroes_bios": 0,
+      "discard_bios": 1,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_punch_hole",
+      "error": null,
+      "granules_marked": 32,
+      "granules_expected": 32,
+      "exact": true,
+      "sectors_device": 4096,
+      "sectors_program": 4096,
+      "conserved": true,
+      "marks": 16,
+      "write_zeroes_bios": 16,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_zero_range",
+      "error": null,
+      "granules_marked": 32,
+      "granules_expected": 32,
+      "exact": true,
+      "sectors_device": 4096,
+      "sectors_program": 4096,
+      "conserved": true,
+      "marks": 16,
+      "write_zeroes_bios": 16,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "fallocate_punch_no_hide_stale",
+      "error": "95 Operation not supported",
+      "granules_marked": 0,
+      "granules_expected": 32,
+      "exact": false,
+      "sectors_device": 0,
+      "sectors_program": 0,
+      "conserved": true,
+      "marks": 0,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     },
+     {
+      "case": "read_4MiB",
+      "error": null,
+      "granules_marked": 0,
+      "granules_expected": 0,
+      "exact": true,
+      "sectors_device": 0,
+      "sectors_program": 0,
+      "conserved": true,
+      "marks": 0,
+      "write_zeroes_bios": 0,
+      "discard_bios": 0,
+      "lost": 0
+     }
+    ],
+    "queue": {
+     "discard_max_bytes": "2199023255040",
+     "write_zeroes_max_bytes": "131072",
+     "logical_block_size": "512",
+     "iostats": "1"
+    },
+    "generation_handover": {
+     "first_in_old": true,
+     "second_in_new": true,
+     "first_not_in_new": true,
+     "second_not_in_old": true
+    },
+    "ok": true,
+    "errors": [
+     "fallocate_punch_no_hide_stale: 95 Operation not supported"
+    ]
+   },
+   "misses": {
+    "kernel": "7.0.0-44-generic",
+    "arch": "x86_64",
+    "cuts": 1000,
+    "outcomes": {
+     "round": 1000
+    },
+    "refusals_by_check": {},
+    "recursion_misses": 0,
+    "writes_marked": 610068,
+    "lost": 0,
+    "fio": {
+     "write_iops": 5893,
+     "write_MiBs": 312,
+     "errors": 0
+    },
+    "closed_ms": {
+     "p50": 0.301509,
+     "p99": 4.904364,
+     "max": 7.216431
+    },
+    "note": "why 6 = recursion misses moved, 11 = sectors not conserved, 13 = marks moved or a bio inside the program"
+   },
+   "passthrough": {
+    "kernel": "7.0.0-44-generic",
+    "lv_table": {
+     "targets": 1,
+     "start": 560990208,
+     "segments": 1
+    },
+    "root_on_lv": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 22,
+      "error": "EINVAL"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "root_on_raw_namespace": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": 0,
+      "errno": 0,
+      "error": "ANSWERED"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 22,
+      "error": "EINVAL"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "jail_opens_the_lv": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 22,
+      "error": "EINVAL"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "jail_with_roots_fd": {
+     "NVME_IOCTL_IO_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_IO64_CMD_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_SUBMIT_IO_read": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_IOCTL_ADMIN_CMD_identify": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     },
+     "NVME_URING_CMD_IO_read": {
+      "rc": -1,
+      "errno": 22,
+      "error": "EINVAL"
+     },
+     "SG_IO_inquiry": {
+      "rc": -1,
+      "errno": 25,
+      "error": "ENOTTY"
+     }
+    },
+    "verdict": {
+     "jail_opens_the_lv": {
+      "NVME_IOCTL_IO_CMD_read": 25,
+      "NVME_IOCTL_IO64_CMD_read": 25,
+      "NVME_IOCTL_SUBMIT_IO_read": 25,
+      "NVME_IOCTL_ADMIN_CMD_identify": 25,
+      "NVME_URING_CMD_IO_read": 22,
+      "SG_IO_inquiry": 25
+     },
+     "jail_opens_the_lv_all_refused": true,
+     "jail_with_roots_fd": {
+      "NVME_IOCTL_IO_CMD_read": 25,
+      "NVME_IOCTL_IO64_CMD_read": 25,
+      "NVME_IOCTL_SUBMIT_IO_read": 25,
+      "NVME_IOCTL_ADMIN_CMD_identify": 25,
+      "NVME_URING_CMD_IO_read": 22,
+      "SG_IO_inquiry": 25
+     },
+     "jail_with_roots_fd_all_refused": true,
+     "root_on_raw_namespace_reads": 4
+    }
+   },
+   "saves": {
+    "config": {
+     "mode": "verify",
+     "savers": 1,
+     "saves": 1500,
+     "gap_s": 0,
+     "secs": 0,
+     "due_s": 0,
+     "upload_mibs": 0,
+     "copy_mibs": 0,
+     "mix": 0,
+     "mibs": 100,
+     "every": 0,
+     "how": 0,
+     "ram_mib": 512,
+     "vcpus": 1,
+     "limit": 0,
+     "gc": 1,
+     "disks": 1,
+     "gib": 2,
+     "file_mib": 512,
+     "win_mib": 256,
+     "iops": 300
+    },
+    "truth": {
+     "mismatch_granules": 0,
+     "checked": 1500,
+     "fsck_bad": 0,
+     "different_saves": []
+    },
+    "summary": {
+     "saves_started": 1500,
+     "committed": 1500,
+     "share": 1.0,
+     "outcomes": {
+      "committed": 1500
+     },
+     "cuts": 3174,
+     "closed_ms_all_cuts": {
+      "n": 3174,
+      "p50": 4.51,
+      "p99": 493.04,
+      "max": 506.28
+     },
+     "closed_ms_final": {
+      "n": 1500,
+      "p50": 477.51,
+      "p99": 496.49,
+      "max": 506.28
+     },
+     "conservation_nonzero": 0,
+     "misses_max": 0,
+     "rounds": {
+      "1": 1326,
+      "2": 174
+     },
+     "precopy_s": {
+      "n": 1500,
+      "p50": 1.02,
+      "p99": 1.14,
+      "max": 1.16
+     },
+     "upload_s": {
+      "n": 1500,
+      "p50": 0.51,
+      "p99": 0.56,
+      "max": 0.78
+     },
+     "queue_delay_s": {
+      "n": 1500,
+      "p50": 0.0,
+      "p99": 0.0,
+      "max": 0.0
+     },
+     "commit_age_s": {
+      "n": 1501,
+      "p50": 5.969453286999851,
+      "p99": 6.183773576000021,
+      "max": 9.465132490999963
+     },
+     "disks_with_a_commit": 1,
+     "folded_slots": 0,
+     "dead_slots": 175416,
+     "packs_max": 2,
+     "forced_overruns": 0,
+     "overrun_cuts": 0,
+     "copied_mib": 565717,
+     "stored_mib": 309961
+    },
+    "guests": {
+     "disks": 1,
+     "errors": 0,
+     "writes": 2448878,
+     "iops": 300,
+     "bad_lines": 0,
+     "max_ms": 507.1,
+     "fs_max_ms": 736.4,
+     "p99_us": 294912,
+     "guests_without_lines": 0
+    },
+    "baseline_s": 3.8,
+    "elapsed_s": 8157.8
+   },
+   "host": "Linux fresh-1 7.0.0-44-generic #44~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Tue Nov 10 20:33:11 UTC 2 x86_64 x86_64 x86_64 GNU/Linux\n/sys/kernel/btf/vmlinux\nroot=UUID=c41fb380-6740-4135-a694-e497bb831f30 ro console=tty1 console=ttyS0 scaleway panic=30\n131072\n2\n"
+  }
+ },
+ "not_tested": [
+  "md RAID1 and other stacked block layers as physical volume (refused by the product: unit B measured md RAID1 halves that differ under concurrent writes)",
+  "io_uring passthrough on the NVMe character devices (/dev/ng*), which the jail cannot open",
+  "SG_IO on a SCSI device (the NVMe LV and namespace refuse SG_IO for root too, so there was no positive control)",
+  "io_uring passthrough with a positive control (refused for root as well on every kernel)",
+  "arm64",
+  "kernels other than these five"
+ ],
+ "boot_note": "a first kexec from 6.14 into 6.17 did not come up (the host fell back to 6.8 after about 3 minutes, no journal of the attempt); kexec from 6.8 into 6.17 worked"
+}

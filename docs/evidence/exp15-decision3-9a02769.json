@@ -1,0 +1,203 @@
+{
+  "experiment": "exp15-decision3-presigned-s3",
+  "captured_at_utc": "2026-12-01T19:32:08Z",
+  "commit": "9a02769e0f6a96df4e51eb1f1a083eb0f8f2d05f",
+  "script_path": "spike/exp15_hetzner_s3.py",
+  "script_sha256": "8ab04b0881c9c03211e39d3775452bbd44687013ed8d2efc21d6212370447b8f",
+  "security_hygiene": "No access keys, secret keys, raw principal ARNs, or presigned URL query strings are recorded.",
+  "targets": {
+    "rustfs": {
+      "target": "RustFS",
+      "version": "rustfs 1.0.7\nbuild time   : 2026-11-26 03:54:01 +00:00\nbuild profile: release\nbuild os     : linux-x86_64\nbuild target : x86_64-unknown-linux-musl\nrust version : rustc 1.100.0 (0ef1bc386 2026-11-09)\nrust channel : stable-x86_64-unknown-linux-musl\ngit branch   : \ngit commit   : 03c8a1733d57a6ffc3095f63f765d396f5d04a3a\ngit tag      : 1.0.7\ngit status   :",
+      "supported": true,
+      "rust_probe": {
+        "changed_header": 403,
+        "concurrent_8": [
+          200,
+          412,
+          412,
+          412,
+          412,
+          412,
+          412,
+          412
+        ],
+        "concurrent_8_ok": true,
+        "content_unchanged": true,
+        "copy_source": 403,
+        "copy_source_fresh_absent": true,
+        "copy_source_fresh_key": 403,
+        "dropped_header": 403,
+        "expired_link": 403,
+        "first_put": 200,
+        "lost_response_retry_control_verify_bad_rejected": true,
+        "lost_response_retry_control_verify_good_ok": true,
+        "lost_response_retry_created_then_412": true,
+        "other_path": 403,
+        "passed": true,
+        "remaining_after_gc": 0,
+        "replay_put": 412,
+        "signed_sha256_supported": false,
+        "signed_sha256_tamper_status": 403,
+        "signed_sha256_valid_status": 403
+      }
+    },
+    "seaweedfs": {
+      "target": "SeaweedFS",
+      "version": "version 30GB 4.56 604d3910123912cf3e0e4208b0bd38f117373fa7 linux amd64\ngo: go1.27.4",
+      "supported": true,
+      "rust_probe": {
+        "changed_header": 403,
+        "concurrent_8": [
+          200,
+          412,
+          412,
+          412,
+          412,
+          412,
+          412,
+          412
+        ],
+        "concurrent_8_ok": true,
+        "content_unchanged": true,
+        "copy_source": 403,
+        "copy_source_fresh_absent": true,
+        "copy_source_fresh_key": 403,
+        "dropped_header": 403,
+        "expired_link": 403,
+        "first_put": 200,
+        "lost_response_retry_control_verify_bad_rejected": true,
+        "lost_response_retry_control_verify_good_ok": true,
+        "lost_response_retry_created_then_412": true,
+        "other_path": 403,
+        "passed": true,
+        "remaining_after_gc": 0,
+        "replay_put": 412,
+        "signed_sha256_supported": false,
+        "signed_sha256_tamper_status": 403,
+        "signed_sha256_valid_status": 403
+      }
+    },
+    "garage": {
+      "target": "Garage",
+      "version": "garage v1.1.0 [features: k2v, lmdb, sqlite, consul-discovery, kubernetes-discovery, metrics, telemetry-otlp, bundled-libs]",
+      "supported": false,
+      "expected_failure_reason": "Garage ignores If-None-Match: * on presigned PUT (replay returns 200 and overwrites object); NOT supported.",
+      "rust_probe": {
+        "changed_header": 403,
+        "concurrent_8": [
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200,
+          200
+        ],
+        "concurrent_8_ok": false,
+        "content_unchanged": false,
+        "copy_source": 400,
+        "copy_source_fresh_absent": true,
+        "copy_source_fresh_key": 400,
+        "dropped_header": 400,
+        "expired_link": 400,
+        "first_put": 200,
+        "lost_response_retry_control_verify_bad_rejected": true,
+        "lost_response_retry_control_verify_good_ok": true,
+        "lost_response_retry_created_then_412": false,
+        "other_path": 403,
+        "passed": false,
+        "remaining_after_gc": 0,
+        "replay_put": 200,
+        "signed_sha256_supported": false,
+        "signed_sha256_tamper_status": 403,
+        "signed_sha256_valid_status": 403
+      }
+    },
+    "cloudflare_r2": {
+      "target": "Cloudflare R2",
+      "supported": false,
+      "status": "untested_no_credentials",
+      "note": "Not claimed supported until empirically qualified with exp15_s3_probe decision3-links."
+    },
+    "hetzner": {
+      "target": "Hetzner Object Storage",
+      "project_id": "test-project-id",
+      "endpoint": "https://fsn1.your-objectstorage.com",
+      "region": "fsn1",
+      "temporary_bucket": "temp-bucket-5",
+      "bucket_versioning_status": "Disabled",
+      "key_separation_note": "Install-only key (s3-control.env) created the bucket and applied the Deny policy; all runtime signing, verification, and GC used the separate runtime key (s3-node-2.env, repurposed as Control's runtime key since compute nodes hold zero S3 keys under Decision 3).",
+      "control_runtime_put_bucket_policy_refused": {
+        "http_status": 403,
+        "code": "AccessDenied"
+      },
+      "control_runtime_delete_bucket_policy_refused": {
+        "http_status": 403,
+        "code": "AccessDenied"
+      },
+      "rust_decision3_links": {
+        "changed_header": 403,
+        "concurrent_8": [
+          200,
+          412,
+          412,
+          412,
+          412,
+          412,
+          412,
+          412
+        ],
+        "concurrent_8_ok": true,
+        "content_unchanged": true,
+        "copy_source": 403,
+        "copy_source_fresh_absent": true,
+        "copy_source_fresh_key": 403,
+        "dropped_header": 403,
+        "expired_link": 403,
+        "first_put": 200,
+        "lost_response_retry_control_verify_bad_rejected": true,
+        "lost_response_retry_control_verify_good_ok": true,
+        "lost_response_retry_created_then_412": true,
+        "other_path": 403,
+        "passed": true,
+        "remaining_after_gc": 0,
+        "replay_put": 412,
+        "signed_sha256_supported": true,
+        "signed_sha256_tamper_status": 400,
+        "signed_sha256_valid_status": 200
+      },
+      "rust_presigned_benchmark": {
+        "control_verified_count": 64,
+        "delta_mib": 512,
+        "gc_listed_objects": 64,
+        "gc_remaining_objects": 0,
+        "object_count": 64,
+        "packed_bytes": 536879104,
+        "restore_mib_per_s": 161.9,
+        "restore_ms": 3162,
+        "sha256_match": true,
+        "upload_mib_per_s": 109.9,
+        "upload_ms": 4660
+      },
+      "supported": true
+    }
+  },
+  "hetzner_teardown": {
+    "verified_at_utc": "2026-12-01T19:33:53Z",
+    "swept_buckets": {
+      "temp-bucket-5": {
+        "purge": {
+          "deleted_objects": 0,
+          "deleted_delete_markers": 0,
+          "remaining": 0
+        },
+        "delete_bucket_http_status": 204
+      }
+    },
+    "remaining_buckets_in_project": [],
+    "passed": true
+  },
+  "all_passed": true
+}

@@ -1,0 +1,24 @@
+--- a/src/channels/mod.rs
++++ b/src/channels/mod.rs
+@@ -378,6 +378,8 @@
+                 return Ok(writable);
+             }
+             let notified = self.window_size.notifier.notified();
++            tokio::pin!(notified);
++            notified.as_mut().enable();
+             drop(window_size);
+             notified.await;
+         }
+--- a/src/server/session.rs
++++ b/src/server/session.rs
+@@ -125,9 +125,8 @@
+ impl Handle {
+     /// Return credit for bytes consumed with automatic window adjustment disabled.
+     pub async fn channel_consumed(&self, channel: ChannelId, amount: u32) -> Result<(), ()> {
+-        self.sender
++        self.priority_sender
+             .send(Msg::Consumed { channel, amount })
+-            .await
+             .map_err(|_| ())
+     }
+ 

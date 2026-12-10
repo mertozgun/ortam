@@ -1,0 +1,89 @@
+{
+ "experiment": "qual-a-layout3",
+ "git_commit": "273ffaf454dbdcad3e8d1a4560bd6af2b240d90d",
+ "harness_commit": "ee8d3147ab00be58016694e49ffb79217a868b8c",
+ "attempt": 1,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "build",
+  "copy",
+  "prepare",
+  "control",
+  "join",
+  "login",
+  "wipe",
+  "smoke",
+  "check"
+ ],
+ "facts": {
+  "a_build_minutes": 2.9,
+  "tarball_sha256": {
+   "t-release": "3a470ec2b1294b6dfbf8d45cc98966a4a90552d91a62f4301711e250110a2c2e"
+  },
+  "program_sha256": {
+   "p-ortam-control": "8a4d1080dea9ff33d61c922bf2dc3e3d4cc6848199488bc57837ff19c2b7f38c",
+   "p-ortam-node": "8f72ef3b6c5bb60ea7425efd18917cd723e79a6ce4d1731c1c642dfa91841e05",
+   "p-ortam-guest": "b416148b7638dd61693efe46f4f06d43cc60d193e645ede6f8509694a2a10ec8",
+   "p-ortam": "28c0910244f2d964b921e1b770f35df8e7e48f7550e624278950dd31ffeb82f2"
+  },
+  "a_release_version": "0.1.0",
+  "h_markers_written": {
+   "fresh-2": 442
+  },
+  "h_drive_model": {
+   "fresh-2": "SAMSUNG MZVL2512HDJD-00B07"
+  },
+  "machine_kernel": {
+   "fresh-2": "6.8.0-149-generic",
+   "l3-control": "6.8.0-149-generic"
+  },
+  "machine_cpu": {
+   "fresh-2": "AMD Ryzen 5 3600 6-Core Processor",
+   "l3-control": "AMD Ryzen 5 3600 6-Core Processor"
+  },
+  "machine_threads": {
+   "fresh-2": 12,
+   "l3-control": 12
+  },
+  "machine_memory_gib": {
+   "fresh-2": 63,
+   "l3-control": 63
+  },
+  "operator_steps": "scripted from the docs",
+  "h_wipe_minutes": {
+   "fresh-2": 8.8
+  },
+  "h_group_gib": {
+   "fresh-2": 443.9
+  },
+  "h_lab_group": {
+   "fresh-2": false
+  },
+  "h_markers_left_on_device": {
+   "fresh-2": 0
+  },
+  "resume_active": {
+   "fresh-2": true
+  },
+  "a_ssh_exit": 0,
+  "a_stop_save_status": "current",
+  "a_restarted_where_its_disk_is": true,
+  "a_start_same_bytes": true,
+  "h_markers_in_sandbox_disk": {
+   "fresh-2": 0
+  },
+  "a_doctor_ok": {
+   "l3-control": true,
+   "fresh-2": true
+  },
+  "a_doctor_failed": {
+   "l3-control": [],
+   "fresh-2": []
+  },
+  "a_status_problems": []
+ },
+ "rejected": [],
+ "unexpected": []
+}

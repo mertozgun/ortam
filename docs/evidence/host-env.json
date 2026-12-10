@@ -1,0 +1,49 @@
+{
+  "host_uname": "Linux lab-1 6.8.0-146-generic #146-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep  3 16:12:30 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+  "cpu_model": "Model name:                              AMD EPYC 7232P 8-Core Processor",
+  "cpus": 16,
+  "mem_kb": 65706380,
+  "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+  "firecracker_version": "Firecracker v1.18.0\n\n2026-11-30T21:49:52.432577753 [anonymous-instance:main] Firecracker exiting successfully. exit_code=0",
+  "xfs_version": "mkfs.xfs version 6.6.0",
+  "lvm_version": "LVM version:     2.03.16(2) (2022-05-18)\n  Library version: 1.02.185 (2022-05-18)\n  Driver version:  4.48.0\n  Configuration:   ./configure --build=x86_64-linux-gnu --prefix=/usr --includedir=${prefix}/include --mandir=${prefix}/share/man --infodir=${prefix}/share/info --sysconfdir=/etc --localstatedir=/var --disable-option-checking --disable-silent-rules --libdir=${prefix}/lib/x86_64-linux-gnu --runstatedir=/run --disable-maintainer-mode --disable-dependency-tracking --prefix=/usr --exec-prefix=/usr --with-usrlibdir=/usr/lib/x86_64-linux-gnu --with-optimisation=-O2 --with-cache=internal --with-device-uid=0 --with-device-gid=6 --with-device-mode=0660 --with-default-pid-dir=/run --with-default-run-dir=/run/lvm --with-default-locking-dir=/run/lock/lvm --with-thin=internal --with-thin-check=/usr/sbin/thin_check --with-thin-dump=/usr/sbin/thin_dump --with-thin-repair=/usr/sbin/thin_repair --enable-applib --enable-blkid_wiping --enable-cmdlib --enable-dmeventd --enable-editline --enable-lvmlockd-dlm --enable-lvmlockd-sanlock --enable-lvmpolld --enable-notify-dbus --enable-pkgconfig --enable-udev_rules --enable-udev_sync --disable-readline",
+  "erofs_version": "Command '['mkfs.erofs', '-V']' returned non-zero exit status 1.",
+  "digests": {
+    "ch-remote": {
+      "size": 1135192,
+      "sha256": "2a77651c6a628a5a0edf9ec07b79a2996104577662489ec670ae65511f17ba69"
+    },
+    "cloud-hypervisor": {
+      "size": 7709448,
+      "sha256": "ce7133bf535ed5a4e2a63ea1f26025445a5b1241f73ddfb81ff2fbcb2e803a59"
+    },
+    "firecracker": {
+      "size": 3921872,
+      "sha256": "b33f46cd6d88834cf6a4f8d184f08f219809c636236bffd286d233a60602a2ba"
+    },
+    "jailer": {
+      "size": 2243040,
+      "sha256": "ddadbaa15b5c942271a83b7040ca7259c8ccf92a9e08d44cce0b86fa407ba460"
+    },
+    "ortam-guest": {
+      "size": 590440,
+      "sha256": "625a20e754b961c434ab341e426b0ef942ba75e9464fb86dda6609df65ccde17"
+    },
+    "ch-trimmed.vmlinux": {
+      "size": 48243160,
+      "sha256": "77690853bc1ebe56aa316e602c3b98f8cbb708c280980d90c4e4d00169ae15e4"
+    },
+    "ubuntu-stock.initrd": {
+      "size": 76560486,
+      "sha256": "351a494a1959278ec2160d37f33fb2b68c31d0500a6b934926c285371d42d1f9"
+    },
+    "ubuntu-stock.vmlinux": {
+      "size": 66688408,
+      "sha256": "cc5c2c0fe6854dfc9c99a835252a5ffb9faad2f2c211671986d9757d285229f7"
+    },
+    "ubuntu-stock.vmlinuz": {
+      "size": 15067528,
+      "sha256": "bae162f72d687f8f87909f1dfedea1dfe16adefe40da51f649d9a9b6d498342b"
+    }
+  }
+}

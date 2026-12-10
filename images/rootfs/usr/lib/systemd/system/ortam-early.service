@@ -1,0 +1,16 @@
+[Unit]
+Description=Ortam: mount what the server delivers
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=kmod-static-nodes.service systemd-modules-load.service systemd-udevd.service systemd-udev-trigger.service
+Before=systemd-tmpfiles-setup-dev-early.service systemd-tmpfiles-setup-dev.service systemd-tmpfiles-setup.service
+Before=local-fs-pre.target sysinit.target shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=15
+ExecStart=/usr/lib/ortam/early
+
+[Install]
+WantedBy=sysinit.target

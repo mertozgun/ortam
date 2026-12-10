@@ -1,0 +1,12 @@
+# One backup of the Control database (%i: full, or diff or incr by hand), reported to Control.
+# Started by ortam-backup-full.timer every day; setup starts the first full one.
+# The script is deploy/pgbackrest/backup-and-report.sh, installed as /usr/local/sbin/ortam-backup.
+[Unit]
+Description=Ortam Control database backup (%i), reported to Control
+After=postgresql.service
+
+[Service]
+Type=oneshot
+# One backup at a time: one started by hand while the timer's runs, and pgBackRest would refuse
+# the second.
+ExecStart=/usr/bin/flock /run/ortam-backup.lock /usr/local/sbin/ortam-backup %i

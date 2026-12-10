@@ -1,0 +1,51 @@
+{
+ "experiment": "qual-e",
+ "git_commit": "273ffaf454dbdcad3e8d1a4560bd6af2b240d90d",
+ "harness_commit": "f2c7139cc504650dc97ca66679d1814461505b61",
+ "attempt": 1,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "place",
+  "vscode",
+  "samples",
+  "cleanup"
+ ],
+ "facts": {
+  "program_sha256": {
+   "p-fresh-1-ortam-control": "fd0b7081b3d1d3b28b550cdf86d1ed8b1e57a51184c700ce7eb51a66fa1f08f0",
+   "p-fresh-1-ortam-node": "f4241172714e783ea54341aa3633eeb7cbe088598e57537ef383702fb8b5fba2",
+   "p-fresh-1-ortam-ssh": "ad78668487a922a753874d8aba1773884ad9c31deb94fd592d40306c49814d5d",
+   "p-fresh-1-ortam-guest": "90ae54ac0ad71778fcd858427d3df7deebffc60c7cf64da25bc5c1476dfd5986",
+   "p-fresh-1-ortam-resume": "c609a5b73158749bc9e5d110885f820d36519d90b53b16bda7f21defe39a9117",
+   "p-fresh-1-ortam": "09d66d0b97f097a440d05b0c6e5944178ef84ad2c0a8abaf0208cdf9212d1c4b"
+  },
+  "operator_steps": "scripted from the docs",
+  "e_connected": true,
+  "e_opened_workspace": true,
+  "e_edited_saved": true,
+  "e_terminal": true,
+  "e_language_server": true,
+  "e_build_ran": true,
+  "e_stayed_connected": true,
+  "e_state_after": "Running",
+  "e_same_vm": true,
+  "e_samples": 688,
+  "e_memory_total_mib": 7941.3,
+  "e_min_available_mib": 5345.1,
+  "e_max_used_mib": 2596.2,
+  "e_psi_full_ms": 0.0,
+  "e_oom_kills": 0,
+  "e_memory_low_terms": 0,
+  "e_memory_low_kills": 0,
+  "e_peak_pss_mib": {
+   "g-language-servers": 957.4,
+   "g-vscode-server": 626.3,
+   "g-vscode-extension-host": 326.6,
+   "g-build": 603.2
+  }
+ },
+ "rejected": [],
+ "unexpected": []
+}

@@ -1,0 +1,30 @@
+--- a/crates/node/src/vm.rs
++++ b/crates/node/src/vm.rs
+@@ -252,6 +252,13 @@
+         });
+         if let Some(group) = group {
+             config["rate_limit_groups"] = serde_json::json!([group]);
++        }
++        let lab = std::fs::read_to_string("/run/ortam-exp29").unwrap_or_default();
++        let disks = config["disks"].as_array_mut().unwrap();
++        if lab == "without-modules" {
++            disks.remove(1);
++        } else if let Some((at, path)) = lab.split_once(' ') {
++            disks.insert(at.parse().unwrap(), serde_json::json!({ "path": path, "readonly": true, "image_type": "Raw", "serial": "exp29" }));
+         }
+         config
+     }
+--- a/crates/node/src/jail.rs
++++ b/crates/node/src/jail.rs
+@@ -73,7 +73,10 @@
+     /// and under contention a share in proportion to them.
+     pub fn properties(&self) -> Vec<String> {
+         let path = |p: &Path| p.to_string_lossy().into_owned();
+-        let read_only = [self.ch_bin, &self.boot.kernel, &self.boot.modules_img, &self.boot.guest_img].map(path).join(" ");
++        let mut read_only = [self.ch_bin, &self.boot.kernel, &self.boot.modules_img, &self.boot.guest_img].map(path).join(" ");
++        if let Some((_, extra)) = std::fs::read_to_string("/run/ortam-exp29").unwrap_or_default().split_once(' ') {
++            read_only = format!("{read_only} {extra}");
++        }
+         vec![
+             format!("User={}", self.uid),
+             format!("Group={VM_GROUP}"),

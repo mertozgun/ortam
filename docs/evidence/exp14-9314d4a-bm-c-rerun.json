@@ -1,0 +1,681 @@
+{
+  "experiment": "exp14_vertical_slice_2node_hardened",
+  "timestamp": "2026-12-10T00:26:34Z",
+  "setup": "2-node loopback on single bare-metal host + real authenticated RustFS 1.0.7 S3 (zero S3 keys on compute nodes!) + real PostgreSQL 16 + real LVM (a volume group of its own per node, on a loop file) + Cloud Hypervisor v55.0",
+  "provenance": {
+    "host_uname": "Linux lab-c 6.8.0-149-generic #149-Ubuntu SMP PREEMPT_DYNAMIC Fri Oct 23 13:21:10 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "host_kernel": "6.8.0-149-generic",
+    "host_label": "bm-c",
+    "guest_kernel": {
+      "version": "linux-6.8.0-147-generic-2f7a5fe9da1d",
+      "kernel_release": "6.8.0-147-generic",
+      "vmlinuz_sha256": "41ba36d860aa0b0cd995f4ca8856d80249b244577e704929b55be13fbd1ebd2f",
+      "apt_snapshot": "20261201T000000Z"
+    },
+    "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+    "lvm_version": "LVM version:     2.03.16(2) (2022-05-18)",
+    "volume_groups_gib": {
+      "ortam_vg_n1": 272,
+      "ortam_vg_n2": 152,
+      "ortam_vg_n3": 90,
+      "ortam_vg_x": 1,
+      "ortam_vg_ksm": 1
+    },
+    "s3_server_version": "rustfs 1.0.7\nbuild time   : 2026-11-26 03:54:01 +00:00\nbuild profile: release\nbuild os     : linux-x86_64\nbuild target : x86_64-unknown-linux-musl\nrust version : rustc 1.100.0 (0ef1bc386 2026-11-09)\nrust channel : stable-x86_64-unknown-linux-musl\ngit branch   : \ngit commit   : 03c8a1733d57a6ffc3095f63f765d396f5d04a3a\ngit tag      : 1.0.7\ngit status   :",
+    "compute_nodes_have_zero_s3_keys": true,
+    "git_commit": "9314d4a9",
+    "master_key_0600_rejected": true,
+    "harness_sha256": "d6d9a5bce57144105f9840221275586dd0df94689c1dff6fa4b87c53acec4d84",
+    "unattended_upgrade_timers_held_for_the_run": [
+      "apt-daily.timer",
+      "apt-daily-upgrade.timer"
+    ],
+    "images": [
+      {
+        "what": "kernel 6.8.0-147",
+        "pin": null,
+        "how": "reused_build",
+        "reason": "no pin names the kernel 6.8.0-147",
+        "version": "linux-6.8.0-147-generic-2f7a5fe9da1d",
+        "sha256": "2f7a5fe9da1d9c487b60b13f0253ae660aecb86dcac0a3ec30bef020e9b23190",
+        "archive_sha256": "db9954d368c630110f4e3cfbd58e69abee57d772331351b51124ef1eecebdf49",
+        "matches_pin": false,
+        "seconds": 0.3
+      },
+      {
+        "what": "kernel 6.8.0-151",
+        "pin": "deploy/artifacts/kernel.json",
+        "how": "reused",
+        "version": "linux-6.8.0-151-generic-5b908c7e9c63",
+        "sha256": "5b908c7e9c63ef1bbfb1c7ae25a6c68eae266fe7ab4f59ad4ce2688845bd31cb",
+        "archive_sha256": "282bd7ea902e474d6cff7522f7ed06e3e24c00998587d6f3ef63619739b098f3",
+        "matches_pin": true,
+        "seconds": 0.3
+      },
+      {
+        "what": "base",
+        "pin": "deploy/artifacts/base.json",
+        "how": "reused",
+        "version": "ubuntu-24.04-e6bc099fef6b",
+        "sha256": "e6bc099fef6bd1371e87910038a3640576c9428501af09af23874f2e22635384",
+        "archive_sha256": "e948117f2409f0e253cf68433246871b5dfd7969e4297980d5e7c84f55cc8145",
+        "matches_pin": true,
+        "seconds": 0.5
+      }
+    ],
+    "volume_groups_wiped_s": 1083.7,
+    "wipe_mode": {
+      "node1": "zeros",
+      "node2": "zeros",
+      "node3": null
+    }
+  },
+  "gates_requested": [
+    "14A",
+    "14C",
+    "14D",
+    "14F"
+  ],
+  "gates": {
+    "14a_node1_ssh_exec_output": {
+      "boot_ms": 1189,
+      "small_lv_gib": 20,
+      "internal_route_on_public_listener_status": 404,
+      "internal_plain_http_refused": true,
+      "internal_without_certificate_status": 401,
+      "other_nodes_execution_completion_status": 403,
+      "node_rpc_with_another_nodes_certificate_status": 403,
+      "node_rpc_without_certificate_refused": true,
+      "join_token_reuse_refused": true,
+      "split_brain_start_status": 409,
+      "async_live_streaming_before_exit_ok": true,
+      "guest_sshd_count": 0,
+      "sigkill_nonzero_exit_ok": true,
+      "pty_ok": true,
+      "sftp_ok": true,
+      "direct_tcpip_forward_ok": true,
+      "controlmaster_32_concurrent_ok": true,
+      "passed": true
+    },
+    "14c_rustfs_presigned_incremental_node2_revoke_and_shared_pack_gc": {
+      "live_snapshot_stall_ms": 1,
+      "stop_sync_ok": true,
+      "incremental_stop_upload_ms": 465.4,
+      "node2_cold_restore_ms": 5255,
+      "node2_boot_ms": 1042,
+      "node2_512m_and_unsynced_file_match": true,
+      "node2_same_host_ca_ssh_ok": true,
+      "control_push_revoke_delivered": true,
+      "control_push_revoke_processes_ended": true,
+      "mid_session_revoke_ok": true,
+      "mid_session_revoke_ms": 30.9,
+      "guest_background_process_killed": true,
+      "gc_deleted_packs_count": 1,
+      "gc_retained_packs_count": 1,
+      "shared_pack_retained_after_source_delete": true,
+      "snapshot_clone_after_source_delete_and_gc_sha_match": true,
+      "passed": true
+    },
+    "14d_real_heartbeat_expiry_exclusion_and_fence_confirm": {
+      "auto_sweeper_marked_lost": true,
+      "lost_recovery_state": "rollback_to_restore_point",
+      "start_on_node2_while_node1_unreachable_status": 409,
+      "start_on_node2_after_fence_confirm_status": 200,
+      "recovered_from_s3_on_node2": true,
+      "passed": true
+    },
+    "14f_periodic_autosave": {
+      "interval_secs": 10,
+      "first_save": {
+        "at": "2026-12-10T00:46:02.535187149Z",
+        "captured_at": "2026-12-10T00:46:01.575209875Z",
+        "changed_bytes": 42991616,
+        "compared": false,
+        "incremental": false,
+        "node_ms": 951,
+        "outcome": "saved",
+        "pause_ms": 3,
+        "queued_ms": 0,
+        "rounds": 3,
+        "staged_bytes": 43393024,
+        "total_ms": 971,
+        "upload_ms": 263,
+        "uploaded_bytes": 1347900
+      },
+      "idle_attempts": [
+        {
+          "at": "2026-12-10T00:46:14.069707429Z",
+          "captured_at": "2026-12-10T00:46:10.758874Z",
+          "changed_bytes": 0,
+          "checked_by": "write_counter",
+          "compared": false,
+          "incremental": true,
+          "node_ms": 0,
+          "outcome": "unchanged",
+          "pause_ms": 0,
+          "queued_ms": 0,
+          "rounds": 0,
+          "staged_bytes": 0,
+          "total_ms": 3,
+          "upload_ms": 0,
+          "uploaded_bytes": 0
+        },
+        {
+          "at": "2026-12-10T00:46:24.073050936Z",
+          "captured_at": "2026-12-10T00:46:19.808681Z",
+          "changed_bytes": 0,
+          "checked_by": "write_counter",
+          "compared": false,
+          "incremental": true,
+          "node_ms": 0,
+          "outcome": "unchanged",
+          "pause_ms": 0,
+          "queued_ms": 0,
+          "rounds": 0,
+          "staged_bytes": 0,
+          "total_ms": 6,
+          "upload_ms": 0,
+          "uploaded_bytes": 0
+        },
+        {
+          "at": "2026-12-10T00:46:34.076268256Z",
+          "captured_at": "2026-12-10T00:46:28.816491Z",
+          "changed_bytes": 0,
+          "checked_by": "write_counter",
+          "compared": false,
+          "incremental": true,
+          "node_ms": 0,
+          "outcome": "unchanged",
+          "pause_ms": 0,
+          "queued_ms": 0,
+          "rounds": 0,
+          "staged_bytes": 0,
+          "total_ms": 7,
+          "upload_ms": 0,
+          "uploaded_bytes": 0
+        }
+      ],
+      "idle_unchanged_count": 3,
+      "idle_writers_in_the_guest": {
+        "secs": 31.6,
+        "volume_writes": 0,
+        "volume_mib_written": 0.0,
+        "guest_uptime_secs": 42.25,
+        "kib_written_since_boot": {
+          "systemd-journal[104]": 4784,
+          "jbd2/vda-8[80]": 3200,
+          "dockerd[244]": 380,
+          "systemd[1]": 268,
+          "containerd[222]": 28,
+          "kthreadd[2]": 0,
+          "pool_workqueue_release[3]": 0,
+          "kworker/R-rcu_g[4]": 0,
+          "kworker/R-rcu_p[5]": 0,
+          "kworker/R-slub_[6]": 0,
+          "kworker/R-netns[7]": 0,
+          "kworker/0:0-events[8]": 0,
+          "kworker/0:0H-kblockd[9]": 0,
+          "kworker/0:1-cgroup_free[10]": 0,
+          "kworker/u4:0-events_unbound[11]": 0
+        }
+      },
+      "small_write_8m": {
+        "at": "2026-12-10T00:46:46.910588330Z",
+        "captured_at": "2026-12-10T00:46:46.595517526Z",
+        "changed_bytes": 18874368,
+        "compared": false,
+        "incremental": true,
+        "node_ms": 311,
+        "outcome": "saved",
+        "pause_ms": 6,
+        "queued_ms": 0,
+        "rounds": 2,
+        "staged_bytes": 18882560,
+        "total_ms": 344,
+        "upload_ms": 193,
+        "uploaded_bytes": 8911092
+      },
+      "small_write_attempts": [
+        {
+          "at": "2026-12-10T00:46:46.910588330Z",
+          "captured_at": "2026-12-10T00:46:46.595517526Z",
+          "changed_bytes": 18874368,
+          "compared": false,
+          "incremental": true,
+          "node_ms": 311,
+          "outcome": "saved",
+          "pause_ms": 6,
+          "queued_ms": 0,
+          "rounds": 2,
+          "staged_bytes": 18882560,
+          "total_ms": 344,
+          "upload_ms": 193,
+          "uploaded_bytes": 8911092
+        }
+      ],
+      "large_write_512m": {
+        "at": "2026-12-10T00:47:02.979739122Z",
+        "captured_at": "2026-12-10T00:46:59.119311795Z",
+        "changed_bytes": 543162368,
+        "compared": false,
+        "incremental": true,
+        "node_ms": 3858,
+        "outcome": "saved",
+        "pause_ms": 4,
+        "queued_ms": 0,
+        "rounds": 2,
+        "staged_bytes": 543162368,
+        "total_ms": 3916,
+        "upload_ms": 3110,
+        "uploaded_bytes": 537163384
+      },
+      "large_write_attempts": [
+        {
+          "at": "2026-12-10T00:47:02.979739122Z",
+          "captured_at": "2026-12-10T00:46:59.119311795Z",
+          "changed_bytes": 543162368,
+          "compared": false,
+          "incremental": true,
+          "node_ms": 3858,
+          "outcome": "saved",
+          "pause_ms": 4,
+          "queued_ms": 0,
+          "rounds": 2,
+          "staged_bytes": 543162368,
+          "total_ms": 3916,
+          "upload_ms": 3110,
+          "uploaded_bytes": 537163384
+        }
+      ],
+      "large_upload_mib_per_s": 166.6,
+      "max_pause_ms": 40,
+      "pause_within_300_ms": true,
+      "writer_3000_iops": {
+        "autosaves": 10,
+        "converged": 10,
+        "writer": {
+          "secs": 121,
+          "writes": 331158,
+          "longest_gap_ms": 114,
+          "mean_latency_us": 2837.1270752933647,
+          "longest_latency_us": 114054,
+          "unsure_secs": 0.1
+        },
+        "attempts": [
+          {
+            "at": "2026-12-10T00:49:33.094800564Z",
+            "captured_at": "2026-12-10T00:49:26.206811571Z",
+            "changed_bytes": 1088421888,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6886,
+            "outcome": "saved",
+            "pause_ms": 5,
+            "queued_ms": 0,
+            "rounds": 6,
+            "staged_bytes": 1111171072,
+            "total_ms": 6925,
+            "upload_ms": 4827,
+            "uploaded_bytes": 2289706
+          },
+          {
+            "at": "2026-12-10T00:49:45.484185277Z",
+            "captured_at": "2026-12-10T00:49:38.705740174Z",
+            "changed_bytes": 1091567616,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6778,
+            "outcome": "saved",
+            "pause_ms": 37,
+            "queued_ms": 0,
+            "rounds": 4,
+            "staged_bytes": 1112993792,
+            "total_ms": 6814,
+            "upload_ms": 4825,
+            "uploaded_bytes": 3783813
+          },
+          {
+            "at": "2026-12-10T00:49:57.845310542Z",
+            "captured_at": "2026-12-10T00:49:51.209053335Z",
+            "changed_bytes": 1093664768,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6630,
+            "outcome": "saved",
+            "pause_ms": 36,
+            "queued_ms": 0,
+            "rounds": 4,
+            "staged_bytes": 1113513984,
+            "total_ms": 6675,
+            "upload_ms": 4847,
+            "uploaded_bytes": 4651773
+          },
+          {
+            "at": "2026-12-10T00:50:10.321822347Z",
+            "captured_at": "2026-12-10T00:50:03.721167169Z",
+            "changed_bytes": 1095761920,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6598,
+            "outcome": "saved",
+            "pause_ms": 11,
+            "queued_ms": 0,
+            "rounds": 3,
+            "staged_bytes": 1115234304,
+            "total_ms": 6651,
+            "upload_ms": 4818,
+            "uploaded_bytes": 4976606
+          },
+          {
+            "at": "2026-12-10T00:50:22.827115938Z",
+            "captured_at": "2026-12-10T00:50:16.195706849Z",
+            "changed_bytes": 1094713344,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6627,
+            "outcome": "saved",
+            "pause_ms": 14,
+            "queued_ms": 0,
+            "rounds": 3,
+            "staged_bytes": 1114566656,
+            "total_ms": 6658,
+            "upload_ms": 4860,
+            "uploaded_bytes": 5227387
+          },
+          {
+            "at": "2026-12-10T00:50:32.980416241Z",
+            "captured_at": "2026-12-10T00:50:26.187377316Z",
+            "changed_bytes": 1092616192,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6783,
+            "outcome": "saved",
+            "pause_ms": 6,
+            "queued_ms": 0,
+            "rounds": 4,
+            "staged_bytes": 1113460736,
+            "total_ms": 6812,
+            "upload_ms": 4852,
+            "uploaded_bytes": 4480825
+          },
+          {
+            "at": "2026-12-10T00:50:45.722776754Z",
+            "captured_at": "2026-12-10T00:50:38.706365828Z",
+            "changed_bytes": 1096810496,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 7015,
+            "outcome": "saved",
+            "pause_ms": 40,
+            "queued_ms": 0,
+            "rounds": 4,
+            "staged_bytes": 1118732288,
+            "total_ms": 7053,
+            "upload_ms": 5027,
+            "uploaded_bytes": 5374535
+          },
+          {
+            "at": "2026-12-10T00:50:55.791494657Z",
+            "captured_at": "2026-12-10T00:50:48.703349421Z",
+            "changed_bytes": 1088421888,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 7082,
+            "outcome": "saved",
+            "pause_ms": 14,
+            "queued_ms": 0,
+            "rounds": 7,
+            "staged_bytes": 1113714688,
+            "total_ms": 7122,
+            "upload_ms": 4819,
+            "uploaded_bytes": 4104351
+          },
+          {
+            "at": "2026-12-10T00:51:05.340845795Z",
+            "captured_at": "2026-12-10T00:50:58.708405518Z",
+            "changed_bytes": 1093664768,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6630,
+            "outcome": "saved",
+            "pause_ms": 14,
+            "queued_ms": 0,
+            "rounds": 3,
+            "staged_bytes": 1113477120,
+            "total_ms": 6671,
+            "upload_ms": 4821,
+            "uploaded_bytes": 5133412
+          },
+          {
+            "at": "2026-12-10T00:51:18.206021853Z",
+            "captured_at": "2026-12-10T00:51:11.208218516Z",
+            "changed_bytes": 1092616192,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 6995,
+            "outcome": "saved",
+            "pause_ms": 7,
+            "queued_ms": 0,
+            "rounds": 4,
+            "staged_bytes": 1115734016,
+            "total_ms": 7035,
+            "upload_ms": 4868,
+            "uploaded_bytes": 5331876
+          }
+        ],
+        "passed": true
+      },
+      "snapshot_during_another_autosave": {
+        "tries": [
+          {
+            "snapshot_status": 201,
+            "snapshot_secs": 0.129,
+            "autosave": {
+              "at": "2026-12-10T00:51:54.607906080Z",
+              "captured_at": "2026-12-10T00:51:40.707912921Z",
+              "changed_bytes": 2040528896,
+              "compared": false,
+              "incremental": true,
+              "node_ms": 13893,
+              "outcome": "saved",
+              "pause_ms": 5,
+              "queued_ms": 0,
+              "rounds": 3,
+              "staged_bytes": 2040578048,
+              "total_ms": 13935,
+              "upload_ms": 11135,
+              "uploaded_bytes": 2032843088
+            },
+            "snapshot_during_autosave": true
+          }
+        ],
+        "passed": true
+      },
+      "status_after_large_write": {
+        "state": "Running",
+        "save_status": "current",
+        "save_behind": false,
+        "last_saved_at": "2026-12-10T00:46:59.119311Z",
+        "restore_point": {
+          "age_secs": 4,
+          "captured_at": "2026-12-10T00:46:59.119311Z",
+          "id": "4707486d-a15e-4e34-a91a-5dbbc37b774a"
+        }
+      },
+      "stop_during_autosave": {
+        "node_reported_save_in_flight_before_stop": true,
+        "node_cancelled_a_save_that_was_uploading": true,
+        "lane_waited_for_reader_ms": [
+          10
+        ],
+        "autosave_cancelled_by_stop": true,
+        "stop_ms": 18523,
+        "autosave_recorded_after_stop": {
+          "at": "2026-12-10T00:52:16.529998464Z",
+          "host_detail": {
+            "error": "node snapshot failed: HTTP 409 Conflict: {\"error\":\"the save of 45ffbac8-75d2-4fea-9418-2ae267917df0 was cancelled before it ended (longest hold 11 ms)\"}"
+          },
+          "outcome": "cancelled",
+          "total_ms": 10358
+        },
+        "final_restore_point_kept": true,
+        "save_left_in_flight": false,
+        "data_intact_after_start": true
+      },
+      "idle_skipped_by_write_counter": 3,
+      "idle_allocation_rows_added": 0,
+      "uncommitted_save": {
+        "saw_save_in_flight_before_control_kill": true,
+        "first_save_after_kill_changed_bytes": 3238002688,
+        "node_finished_without_that_control": true,
+        "node_reported_save_pending": true,
+        "control_killed_before_commit": true,
+        "next_autosave_after_control_restart": {
+          "at": "2026-12-10T00:48:17.645198772Z",
+          "captured_at": "2026-12-10T00:47:56.195597467Z",
+          "changed_bytes": 3238002688,
+          "compared": false,
+          "incremental": true,
+          "node_ms": 21433,
+          "outcome": "saved",
+          "pause_ms": 13,
+          "queued_ms": 0,
+          "rounds": 2,
+          "staged_bytes": 3238060032,
+          "total_ms": 21464,
+          "upload_ms": 17206,
+          "uploaded_bytes": 3230103888
+        },
+        "next_autosave_attempts": [
+          {
+            "at": "2026-12-10T00:48:17.645198772Z",
+            "captured_at": "2026-12-10T00:47:56.195597467Z",
+            "changed_bytes": 3238002688,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 21433,
+            "outcome": "saved",
+            "pause_ms": 13,
+            "queued_ms": 0,
+            "rounds": 2,
+            "staged_bytes": 3238060032,
+            "total_ms": 21464,
+            "upload_ms": 17206,
+            "uploaded_bytes": 3230103888
+          },
+          {
+            "at": "2026-12-10T00:48:17.778043321Z",
+            "captured_at": "2026-12-10T00:48:17.656737622Z",
+            "changed_bytes": 0,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 111,
+            "outcome": "unchanged",
+            "pause_ms": 3,
+            "queued_ms": 0,
+            "rounds": 2,
+            "staged_bytes": 0,
+            "total_ms": 130,
+            "upload_ms": 0,
+            "uploaded_bytes": 0
+          }
+        ],
+        "passed": true
+      },
+      "node_restart_with_pending_save": {
+        "save_pending_before_restart": true,
+        "next_autosave_after_node_restart": {
+          "at": "2026-12-10T00:49:14.852083567Z",
+          "captured_at": "2026-12-10T00:48:51.210548310Z",
+          "changed_bytes": 14680064,
+          "compared": true,
+          "incremental": true,
+          "node_ms": 23643,
+          "outcome": "saved",
+          "pause_ms": 6,
+          "queued_ms": 0,
+          "rounds": 2,
+          "staged_bytes": 14680064,
+          "total_ms": 23680,
+          "upload_ms": 138,
+          "uploaded_bytes": 8676096
+        },
+        "next_autosave_attempts": [
+          {
+            "at": "2026-12-10T00:49:14.852083567Z",
+            "captured_at": "2026-12-10T00:48:51.210548310Z",
+            "changed_bytes": 14680064,
+            "compared": true,
+            "incremental": true,
+            "node_ms": 23643,
+            "outcome": "saved",
+            "pause_ms": 6,
+            "queued_ms": 0,
+            "rounds": 2,
+            "staged_bytes": 14680064,
+            "total_ms": 23680,
+            "upload_ms": 138,
+            "uploaded_bytes": 8676096
+          },
+          {
+            "at": "2026-12-10T00:49:14.979761643Z",
+            "captured_at": "2026-12-10T00:49:14.861987769Z",
+            "changed_bytes": 0,
+            "compared": false,
+            "incremental": true,
+            "node_ms": 111,
+            "outcome": "unchanged",
+            "pause_ms": 3,
+            "queued_ms": 0,
+            "rounds": 2,
+            "staged_bytes": 0,
+            "total_ms": 126,
+            "upload_ms": 0,
+            "uploaded_bytes": 0
+          }
+        ],
+        "passed": true
+      },
+      "disaster_restore": {
+        "last_autosave_before_disaster": {
+          "at": "2026-12-10T00:53:11.438060852Z",
+          "captured_at": "2026-12-10T00:53:11.211117809Z",
+          "changed_bytes": 6291456,
+          "compared": false,
+          "incremental": true,
+          "node_ms": 228,
+          "outcome": "saved",
+          "pause_ms": 3,
+          "queued_ms": 0,
+          "rounds": 2,
+          "staged_bytes": 6291456,
+          "total_ms": 268,
+          "upload_ms": 94,
+          "uploaded_bytes": 620894
+        },
+        "restore_point_at_restore": {
+          "age_secs": 5,
+          "captured_at": "2026-12-10T00:53:11.211117Z",
+          "id": "1dfc4486-a288-4576-84e2-35d402e900bf"
+        },
+        "autosaved_data_restored_and_later_write_lost": true
+      },
+      "passed": true
+    }
+  },
+  "tables_kept_after_node_shutdown": [
+    "table inet ortam_170_caps",
+    "table inet ortam_170",
+    "table arp ortam_170",
+    "table inet ortam_188_caps",
+    "table inet ortam_188",
+    "table arp ortam_188"
+  ],
+  "volume_groups_left": {
+    "volume_groups": [],
+    "physical_volumes": [],
+    "loop_devices": [],
+    "files": []
+  },
+  "all_passed": true
+}

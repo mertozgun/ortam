@@ -1,0 +1,90 @@
+{
+ "experiment": "qual-a-fresh-fixed",
+ "git_commit": "273ffaf454dbdcad3e8d1a4560bd6af2b240d90d",
+ "harness_commit": "96fc78315cc6a7b15780195484f83b3442f1effc",
+ "attempt": 1,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "off",
+  "build",
+  "prepare",
+  "control",
+  "join",
+  "login",
+  "wipe",
+  "smoke",
+  "check"
+ ],
+ "facts": {
+  "fixed_commit": "2ce1a60f2650dcef581beaee30581c5565dc2458",
+  "a_old_machine_off": true,
+  "tarball_sha256": {
+   "t-fixed": "ec8d154b8d61c04abeb2f513b3667062db65295307ac8a4a29133b196796206d"
+  },
+  "program_sha256": {
+   "p-fixed-ortam-control": "3304d5ce94d8e47985969fa91847411cfb976db4f31a531f0ecd0c3e82275426",
+   "p-fixed-ortam-node": "a86f75cd5ce89c9ed9fb915bcc3fd7a6980a6a4b20606d3a4dcf5459eca2e087",
+   "p-fixed-ortam-ssh": "a7745a97c52cfa5a5ec340ce76b4dddf8eb6aca2813e350d0aff0c63a7707d94",
+   "p-fixed-ortam-guest": "b416148b7638dd61693efe46f4f06d43cc60d193e645ede6f8509694a2a10ec8",
+   "p-fixed-ortam-resume": "19c99935395ed7a18e5845345f789288c91370c0dee52baf6b318fe44fce7579",
+   "p-fixed-ortam": "28c0910244f2d964b921e1b770f35df8e7e48f7550e624278950dd31ffeb82f2"
+  },
+  "a_build_minutes": 3.2,
+  "a_release_version": "0.1.0",
+  "h_taken_out_of_mirror": {
+   "fresh-1": true
+  },
+  "h_markers_written": {
+   "fresh-1": 860
+  },
+  "h_drive_model": {
+   "fresh-1": "SAMSUNG MZQLB960HAJR-00007"
+  },
+  "machine_kernel": {
+   "fresh-1": "6.8.0-149-generic"
+  },
+  "machine_cpu": {
+   "fresh-1": "Intel(R) Xeon(R) E-2176G CPU @ 3.70GHz"
+  },
+  "machine_threads": {
+   "fresh-1": 12
+  },
+  "machine_memory_gib": {
+   "fresh-1": 63
+  },
+  "operator_steps": "scripted from the docs",
+  "h_wipe_minutes": {
+   "fresh-1": 17.4
+  },
+  "h_group_gib": {
+   "fresh-1": 861.2
+  },
+  "h_lab_group": {
+   "fresh-1": false
+  },
+  "h_markers_left_on_device": {
+   "fresh-1": 0
+  },
+  "resume_active": {
+   "fresh-1": true
+  },
+  "a_ssh_exit": 0,
+  "a_stop_save_status": "current",
+  "a_restarted_where_its_disk_is": true,
+  "a_start_same_bytes": true,
+  "h_markers_in_sandbox_disk": {
+   "fresh-1": 0
+  },
+  "a_doctor_ok": {
+   "fresh-1": true
+  },
+  "a_doctor_failed": {
+   "fresh-1": []
+  },
+  "a_status_problems": []
+ },
+ "rejected": [],
+ "unexpected": []
+}

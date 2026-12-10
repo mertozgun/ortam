@@ -1,0 +1,20 @@
+[package]
+name = "ortam-seal"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license.workspace = true
+publish = false
+
+[dependencies]
+ring = "0.17"
+zeroize = "1"
+
+[dev-dependencies]
+# The implementation saves were sealed with before ring: kept to prove the bytes are unchanged.
+aes-gcm = "0.10"
+criterion = { version = "0.5", default-features = false }
+
+[[bench]]
+name = "seal"
+harness = false

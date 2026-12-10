@@ -1,0 +1,2 @@
+# Private: the lab addresses the export replaces. Never in the published tree.
+.github/publish/labels.tsv export-ignore

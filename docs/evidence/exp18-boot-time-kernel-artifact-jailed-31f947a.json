@@ -1,0 +1,40 @@
+{
+  "experiment": "exp18-boot-time",
+  "git_commit": "31f947a",
+  "label": "kernel-artifact-jailed",
+  "host_kernel": "6.8.0-151-generic",
+  "guest_kernel": "6.8.0-151-generic",
+  "kernel_artifact": "linux-6.8.0-151-generic-5b908c7e9c63",
+  "guest_loaded_a_module__modules_mount": [
+    "1",
+    "ro"
+  ],
+  "first_boot_ms": 1572,
+  "warm_boot_ms": [
+    1467,
+    1534,
+    1505,
+    1495,
+    1583,
+    1526,
+    1574,
+    1523,
+    1591,
+    1517,
+    1462,
+    1529,
+    2320,
+    1502,
+    1534,
+    1523,
+    1539,
+    1586,
+    1509,
+    1528
+  ],
+  "warm_boot_ms_median": 1527.0,
+  "warm_boot_ms_min_max": [
+    1462,
+    2320
+  ]
+}

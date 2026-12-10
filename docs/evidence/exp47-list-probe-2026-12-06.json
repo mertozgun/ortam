@@ -1,0 +1,2034 @@
+{
+  "experiment": "exp47-list-probe",
+  "date": "2026-12-06",
+  "script": "spike/exp47_list_probe.py",
+  "script_commit": "78d168c2 for the runs of 2026-12-06 (later commits up to then change only the script's docstring); the nbg1 run of 2026-12-09 ran the script as it was that day (its commit was not recorded)",
+  "host": "lab-1 (the client, and the RustFS server on loopback); Hetzner Object Storage fsn1 over the internet; for hetzner_object_storage_nbg1_from_nbg1, a Hetzner Cloud VM in nbg1, the bucket's location",
+  "question": "Does one ListObjectsV2 of a pack's prefix give what Control's HEAD per object checks today: every object present right after its create-only PUT, its Size, and an ETag equal to the MD5 of its bytes, also for presigned create-only links? Does a second PUT of an existing key leave the listing as it was? What does a multipart object list as? How fast do one-at-a-time DELETEs (as garbage collection makes them) and DeleteObjects go, and what does DeleteObjects answer for keys already gone?",
+  "method": "TCP connect time to the endpoint first (20 connects). Each round: 150 objects of random sizes (17 B, 4 KiB, 64 KiB, 120 KiB, 1 MiB, 8 MiB + 128 B), random bytes, half by the SDK's PUT and half by presigned links (query-string SigV4, payload not signed, the length signed), all with If-None-Match: *, 16 at a time; a listing of the prefix by a second client with its own connections, started as soon as the pool handed back the last PUT (the gap from when that PUT returned in its worker is recorded); a HEAD of every object; four keys put again with other bytes (two by the SDK, two by link) and a second listing; half the objects deleted one at a time in sequence and a listing, the other half with DeleteObjects and a listing; a DeleteObjects of 10 keys already gone. Ten rounds, then one of 1,100 small objects (more than one page of 1,000; 100 deleted one at a time, 1,000 in one DeleteObjects). One multipart object of 2 x 5 MiB parts. Retries of every SDK request but the bucket's creation and the cleanup counted from botocore's RetryAttempts (link PUTs: transit failures, 429 and 5xx sent again up to twice, counted). Client hosts: lab-1 (2026-12-06) and a VM in nbg1, the bucket's location (2026-12-09).",
+  "hetzner_object_storage_fsn1": {
+    "experiment": "exp47-list-probe",
+    "label": "hetzner-fsn1",
+    "bucket": "a fresh test bucket (the test prefix and six random hex digits), created and deleted by the probe",
+    "boto3": "1.34.46",
+    "tcp_connect_ms_to_endpoint": {
+      "median": 27.75,
+      "min": 22.08,
+      "max": 33.88,
+      "samples": 20,
+      "note": "connect only, the address resolved once before"
+    },
+    "link_signed_headers": "content-length;host;if-none-match",
+    "endpoint_host": "fsn1.your-objectstorage.com",
+    "rounds": [
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.2283,
+        "heads_secs": 0.5467,
+        "list_started_ms_after_last_put": 2.259,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.079,
+          "4096": 0.0825,
+          "65536": 0.0952,
+          "122880": 0.0765,
+          "1048576": 0.1144,
+          "8388736": 0.3349
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 4.991,
+          "median_secs": 0.0468,
+          "mean_secs": 0.0665,
+          "max_secs": 0.8776,
+          "per_sec": 15.0,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.2691,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0816,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.9874,
+        "heads_secs": 0.4911,
+        "list_started_ms_after_last_put": 2.289,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.1128,
+          "4096": 0.0875,
+          "65536": 0.0823,
+          "122880": 0.1176,
+          "1048576": 0.1398,
+          "8388736": 0.3376
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 6.4076,
+          "median_secs": 0.0519,
+          "mean_secs": 0.0854,
+          "max_secs": 1.3213,
+          "per_sec": 11.7,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.9642,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0796,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.0856,
+        "heads_secs": 0.5291,
+        "list_started_ms_after_last_put": 2.793,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0775,
+          "4096": 0.0753,
+          "65536": 0.0768,
+          "122880": 0.0909,
+          "1048576": 0.101,
+          "8388736": 0.4213
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 6.8627,
+          "median_secs": 0.0437,
+          "mean_secs": 0.0915,
+          "max_secs": 2.8987,
+          "per_sec": 10.9,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.4057,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0756,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.111,
+        "heads_secs": 0.4925,
+        "list_started_ms_after_last_put": 2.87,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0708,
+          "4096": 0.0809,
+          "65536": 0.1127,
+          "122880": 0.1145,
+          "1048576": 0.1428,
+          "8388736": 0.286
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 5.9307,
+          "median_secs": 0.0423,
+          "mean_secs": 0.0791,
+          "max_secs": 2.1433,
+          "per_sec": 12.6,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 1.4125,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0759,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.082,
+        "heads_secs": 0.4878,
+        "list_started_ms_after_last_put": 2.621,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 1,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0784,
+          "4096": 0.0962,
+          "65536": 0.1019,
+          "122880": 0.1164,
+          "1048576": 0.1089,
+          "8388736": 0.4209
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 4.975,
+          "median_secs": 0.0536,
+          "mean_secs": 0.0663,
+          "max_secs": 0.2697,
+          "per_sec": 15.1,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.2626,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0366,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.1111,
+        "heads_secs": 0.4522,
+        "list_started_ms_after_last_put": 2.389,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0844,
+          "4096": 0.0827,
+          "65536": 0.0875,
+          "122880": 0.0979,
+          "1048576": 0.0969,
+          "8388736": 0.3057
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 8.3518,
+          "median_secs": 0.0497,
+          "mean_secs": 0.1114,
+          "max_secs": 3.669,
+          "per_sec": 9.0,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.3728,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0746,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.0822,
+        "heads_secs": 0.5023,
+        "list_started_ms_after_last_put": 2.154,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0814,
+          "4096": 0.0859,
+          "65536": 0.0865,
+          "122880": 0.0855,
+          "1048576": 0.1461,
+          "8388736": 0.3094
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 4.9318,
+          "median_secs": 0.054,
+          "mean_secs": 0.0658,
+          "max_secs": 0.2608,
+          "per_sec": 15.2,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.4318,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0777,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.1108,
+        "heads_secs": 0.4944,
+        "list_started_ms_after_last_put": 2.338,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0887,
+          "4096": 0.0742,
+          "65536": 0.1243,
+          "122880": 0.1024,
+          "1048576": 0.1077,
+          "8388736": 0.3196
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 5.6272,
+          "median_secs": 0.0546,
+          "mean_secs": 0.075,
+          "max_secs": 0.5122,
+          "per_sec": 13.3,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.7898,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0789,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.082,
+        "heads_secs": 0.4972,
+        "list_started_ms_after_last_put": 2.026,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0759,
+          "4096": 0.0817,
+          "65536": 0.0897,
+          "122880": 0.0921,
+          "1048576": 0.1451,
+          "8388736": 0.2637
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 4.7403,
+          "median_secs": 0.0557,
+          "mean_secs": 0.0632,
+          "max_secs": 0.163,
+          "per_sec": 15.8,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.2719,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0775,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.1125,
+        "heads_secs": 2.2411,
+        "list_started_ms_after_last_put": 1.995,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0909,
+          "4096": 0.0732,
+          "65536": 0.0734,
+          "122880": 0.0953,
+          "1048576": 0.1267,
+          "8388736": 0.4216
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 4.9268,
+          "median_secs": 0.053,
+          "mean_secs": 0.0657,
+          "max_secs": 0.2087,
+          "per_sec": 15.2,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 3.3456,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0738,
+          "retries": 0
+        }
+      }
+    ],
+    "page_boundary_round": {
+      "objects": 1100,
+      "missing_from_list": 0,
+      "extra_in_list": 0,
+      "list_size_wrong": 0,
+      "list_etag_not_md5": 0,
+      "head_etag_not_list": 0,
+      "head_size_not_list": 0,
+      "put_by_link": 550,
+      "link_etag_not_md5": 0,
+      "replay_statuses": [
+        412,
+        412,
+        412,
+        412
+      ],
+      "replay_changed_listing": 0,
+      "list_requests": 2,
+      "list_secs": 0.3552,
+      "heads_secs": 3.616,
+      "list_started_ms_after_last_put": 2.034,
+      "keys_listed_twice": 0,
+      "retries": {
+        "puts": 0,
+        "lists": 0,
+        "heads": 0,
+        "replays": 0,
+        "deletes": 0
+      },
+      "put_secs_by_size": {
+        "17": 0.0855,
+        "4096": 0.0809
+      },
+      "delete_serial": {
+        "keys": 100,
+        "total_secs": 7.8824,
+        "median_secs": 0.0566,
+        "mean_secs": 0.0788,
+        "max_secs": 1.1028,
+        "per_sec": 12.7,
+        "retries": 0
+      },
+      "listed_right_after_serial_deletes": 0,
+      "delete_batched": {
+        "keys": 1000,
+        "requests": 1,
+        "deleted_reported": 1000,
+        "keys_not_reported": 0,
+        "errors": 0,
+        "error_codes": [],
+        "total_secs": 4.2981,
+        "retries": 0
+      },
+      "listed_right_after_batched_deletes": 0,
+      "delete_batched_keys_already_gone": {
+        "keys": 10,
+        "requests": 1,
+        "deleted_reported": 10,
+        "keys_not_reported": 0,
+        "errors": 0,
+        "error_codes": [],
+        "total_secs": 0.0824,
+        "retries": 0
+      }
+    },
+    "multipart": {
+      "listed_etag_is_32_hex": false,
+      "listed_etag_has_part_count": true,
+      "md5_of_bytes_matches": false,
+      "listed_size_is_bytes": true,
+      "head_etag_equals_listed": true,
+      "head_size_equals_listed": true,
+      "retries": 0
+    },
+    "totals": {
+      "objects": 2600,
+      "missing_from_list": 0,
+      "extra_in_list": 0,
+      "list_size_wrong": 0,
+      "list_etag_not_md5": 0,
+      "head_etag_not_list": 0,
+      "head_size_not_list": 0,
+      "list_requests": 12,
+      "put_by_link": 1300,
+      "link_etag_not_md5": 0,
+      "replay_changed_listing": 0,
+      "keys_listed_twice": 0,
+      "listed_right_after_serial_deletes": 0,
+      "listed_right_after_batched_deletes": 0
+    },
+    "replay_statuses": [
+      412
+    ],
+    "retries": {
+      "puts": 1,
+      "lists": 0,
+      "heads": 0,
+      "replays": 0,
+      "deletes": 0
+    },
+    "max_list_started_ms_after_last_put": 2.87,
+    "delete_serial": {
+      "keys": 850,
+      "total_secs": 65.6273,
+      "per_sec_overall": 13.0,
+      "median_secs_median_of_rounds": 0.053,
+      "retries": 0
+    },
+    "delete_batched": {
+      "keys": 1750,
+      "requests": 11,
+      "deleted_reported": 1750,
+      "keys_not_reported": 0,
+      "errors": 0,
+      "retries": 0,
+      "keys_per_sec_requests_of_75": 88.0,
+      "secs_request_of_1000_small_keys": 4.2981
+    },
+    "delete_batched_keys_already_gone": {
+      "keys": 110,
+      "deleted_reported": 110,
+      "keys_not_reported": 0,
+      "errors": 0,
+      "error_codes": []
+    },
+    "bucket_created_at": "2026-12-06T07:24:11Z",
+    "bucket_deleted_at": "2026-12-06T07:27:10Z",
+    "bucket_gone_secs_after_delete": 1.1
+  },
+  "rustfs_1_0_7_loopback": {
+    "experiment": "exp47-list-probe",
+    "label": "rustfs-1.0.7-loopback",
+    "bucket": "exp47-rustfs-<six random hex digits> on a RustFS of its own, removed with its data",
+    "boto3": "1.34.46",
+    "tcp_connect_ms_to_endpoint": {
+      "median": 0.19,
+      "min": 0.15,
+      "max": 0.26,
+      "samples": 20,
+      "note": "connect only, the address resolved once before"
+    },
+    "link_signed_headers": "content-length;host;if-none-match",
+    "endpoint_host": "127.0.0.1:9047",
+    "rounds": [
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.044,
+        "heads_secs": 0.4662,
+        "list_started_ms_after_last_put": 1.618,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0501,
+          "4096": 0.054,
+          "65536": 0.0531,
+          "122880": 0.0496,
+          "1048576": 0.0825,
+          "8388736": 0.1917
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 3.1187,
+          "median_secs": 0.0338,
+          "mean_secs": 0.0416,
+          "max_secs": 0.1143,
+          "per_sec": 24.0,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.7542,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0121,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.0379,
+        "heads_secs": 0.4704,
+        "list_started_ms_after_last_put": 1.746,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0521,
+          "4096": 0.0599,
+          "65536": 0.0629,
+          "122880": 0.0579,
+          "1048576": 0.0963,
+          "8388736": 0.2041
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 2.9964,
+          "median_secs": 0.0345,
+          "mean_secs": 0.04,
+          "max_secs": 0.0861,
+          "per_sec": 25.0,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.731,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0116,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.041,
+        "heads_secs": 0.4582,
+        "list_started_ms_after_last_put": 1.732,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0581,
+          "4096": 0.0551,
+          "65536": 0.061,
+          "122880": 0.0582,
+          "1048576": 0.1031,
+          "8388736": 0.2079
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 2.9513,
+          "median_secs": 0.0342,
+          "mean_secs": 0.0394,
+          "max_secs": 0.0732,
+          "per_sec": 25.4,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.7514,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0121,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.043,
+        "heads_secs": 0.4626,
+        "list_started_ms_after_last_put": 1.574,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0563,
+          "4096": 0.0479,
+          "65536": 0.0598,
+          "122880": 0.068,
+          "1048576": 0.0888,
+          "8388736": 0.2
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 2.9777,
+          "median_secs": 0.0338,
+          "mean_secs": 0.0397,
+          "max_secs": 0.0705,
+          "per_sec": 25.2,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.7271,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0111,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.0429,
+        "heads_secs": 0.4698,
+        "list_started_ms_after_last_put": 1.56,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0548,
+          "4096": 0.0599,
+          "65536": 0.0578,
+          "122880": 0.0609,
+          "1048576": 0.0932,
+          "8388736": 0.2151
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 2.9966,
+          "median_secs": 0.034,
+          "mean_secs": 0.04,
+          "max_secs": 0.0827,
+          "per_sec": 25.0,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.7631,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0126,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.0404,
+        "heads_secs": 0.4724,
+        "list_started_ms_after_last_put": 1.458,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0526,
+          "4096": 0.0532,
+          "65536": 0.055,
+          "122880": 0.0571,
+          "1048576": 0.0839,
+          "8388736": 0.199
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 3.0781,
+          "median_secs": 0.0347,
+          "mean_secs": 0.041,
+          "max_secs": 0.0867,
+          "per_sec": 24.4,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.7501,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0116,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.0327,
+        "heads_secs": 0.4792,
+        "list_started_ms_after_last_put": 1.735,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0569,
+          "4096": 0.0547,
+          "65536": 0.0556,
+          "122880": 0.061,
+          "1048576": 0.0915,
+          "8388736": 0.186
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 3.029,
+          "median_secs": 0.0345,
+          "mean_secs": 0.0404,
+          "max_secs": 0.0608,
+          "per_sec": 24.8,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.7591,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0119,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.0413,
+        "heads_secs": 0.4668,
+        "list_started_ms_after_last_put": 1.624,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.057,
+          "4096": 0.0537,
+          "65536": 0.0532,
+          "122880": 0.0555,
+          "1048576": 0.0889,
+          "8388736": 0.1918
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 3.0022,
+          "median_secs": 0.034,
+          "mean_secs": 0.04,
+          "max_secs": 0.074,
+          "per_sec": 25.0,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.7257,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0122,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.0446,
+        "heads_secs": 0.4641,
+        "list_started_ms_after_last_put": 1.752,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0651,
+          "4096": 0.0605,
+          "65536": 0.0631,
+          "122880": 0.0643,
+          "1048576": 0.088,
+          "8388736": 0.1703
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 3.4717,
+          "median_secs": 0.0405,
+          "mean_secs": 0.0463,
+          "max_secs": 0.0724,
+          "per_sec": 21.6,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.9087,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0125,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.0401,
+        "heads_secs": 0.476,
+        "list_started_ms_after_last_put": 1.644,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0577,
+          "4096": 0.0555,
+          "65536": 0.0617,
+          "122880": 0.0525,
+          "1048576": 0.0868,
+          "8388736": 0.1935
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 3.1025,
+          "median_secs": 0.0348,
+          "mean_secs": 0.0414,
+          "max_secs": 0.0739,
+          "per_sec": 24.2,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.7654,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0115,
+          "retries": 0
+        }
+      }
+    ],
+    "page_boundary_round": {
+      "objects": 1100,
+      "missing_from_list": 0,
+      "extra_in_list": 0,
+      "list_size_wrong": 0,
+      "list_etag_not_md5": 0,
+      "head_etag_not_list": 0,
+      "head_size_not_list": 0,
+      "put_by_link": 550,
+      "link_etag_not_md5": 0,
+      "replay_statuses": [
+        412,
+        412,
+        412,
+        412
+      ],
+      "replay_changed_listing": 0,
+      "list_requests": 2,
+      "list_secs": 0.2075,
+      "heads_secs": 3.577,
+      "list_started_ms_after_last_put": 1.891,
+      "keys_listed_twice": 0,
+      "retries": {
+        "puts": 0,
+        "lists": 0,
+        "heads": 0,
+        "replays": 0,
+        "deletes": 0
+      },
+      "put_secs_by_size": {
+        "17": 0.0719,
+        "4096": 0.0718
+      },
+      "delete_serial": {
+        "keys": 100,
+        "total_secs": 3.4087,
+        "median_secs": 0.0333,
+        "mean_secs": 0.0341,
+        "max_secs": 0.0504,
+        "per_sec": 29.3,
+        "retries": 0
+      },
+      "listed_right_after_serial_deletes": 0,
+      "delete_batched": {
+        "keys": 1000,
+        "requests": 1,
+        "deleted_reported": 1000,
+        "keys_not_reported": 0,
+        "errors": 0,
+        "error_codes": [],
+        "total_secs": 7.9558,
+        "retries": 0
+      },
+      "listed_right_after_batched_deletes": 0,
+      "delete_batched_keys_already_gone": {
+        "keys": 10,
+        "requests": 1,
+        "deleted_reported": 10,
+        "keys_not_reported": 0,
+        "errors": 0,
+        "error_codes": [],
+        "total_secs": 0.0123,
+        "retries": 0
+      }
+    },
+    "multipart": {
+      "listed_etag_is_32_hex": false,
+      "listed_etag_has_part_count": true,
+      "md5_of_bytes_matches": false,
+      "listed_size_is_bytes": true,
+      "head_etag_equals_listed": true,
+      "head_size_equals_listed": true,
+      "retries": 0
+    },
+    "totals": {
+      "objects": 2600,
+      "missing_from_list": 0,
+      "extra_in_list": 0,
+      "list_size_wrong": 0,
+      "list_etag_not_md5": 0,
+      "head_etag_not_list": 0,
+      "head_size_not_list": 0,
+      "list_requests": 12,
+      "put_by_link": 1300,
+      "link_etag_not_md5": 0,
+      "replay_changed_listing": 0,
+      "keys_listed_twice": 0,
+      "listed_right_after_serial_deletes": 0,
+      "listed_right_after_batched_deletes": 0
+    },
+    "replay_statuses": [
+      412
+    ],
+    "retries": {
+      "puts": 0,
+      "lists": 0,
+      "heads": 0,
+      "replays": 0,
+      "deletes": 0
+    },
+    "max_list_started_ms_after_last_put": 1.891,
+    "delete_serial": {
+      "keys": 850,
+      "total_secs": 34.1329,
+      "per_sec_overall": 24.9,
+      "median_secs_median_of_rounds": 0.0342,
+      "retries": 0
+    },
+    "delete_batched": {
+      "keys": 1750,
+      "requests": 11,
+      "deleted_reported": 1750,
+      "keys_not_reported": 0,
+      "errors": 0,
+      "retries": 0,
+      "keys_per_sec_requests_of_75": 98.2,
+      "secs_request_of_1000_small_keys": 7.9558
+    },
+    "delete_batched_keys_already_gone": {
+      "keys": 110,
+      "deleted_reported": 110,
+      "keys_not_reported": 0,
+      "errors": 0,
+      "error_codes": []
+    },
+    "bucket_created_at": "2026-12-06T07:22:34Z",
+    "bucket_deleted_at": "2026-12-06T07:24:01Z",
+    "bucket_gone_secs_after_delete": 0.0,
+    "rustfs_version": "rustfs 1.0.7"
+  },
+  "hetzner_object_storage_nbg1_from_nbg1": {
+    "experiment": "exp47-list-probe",
+    "label": "hetzner-nbg1-from-nbg1-vm",
+    "bucket": "a fresh test bucket (the test prefix and six random hex digits), created and deleted by the probe",
+    "boto3": "1.34.46",
+    "tcp_connect_ms_to_endpoint": {
+      "median": 0.76,
+      "min": 0.59,
+      "max": 1.11,
+      "samples": 20,
+      "note": "connect only, the address resolved once before"
+    },
+    "link_signed_headers": "content-length;host;if-none-match",
+    "endpoint_host": "nbg1.your-objectstorage.com",
+    "rounds": [
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.1483,
+        "heads_secs": 0.9,
+        "list_started_ms_after_last_put": 4.489,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0965,
+          "4096": 0.0642,
+          "65536": 0.0881,
+          "122880": 0.0605,
+          "1048576": 0.1602,
+          "8388736": 0.7201
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 1.9894,
+          "median_secs": 0.0202,
+          "mean_secs": 0.0265,
+          "max_secs": 0.0723,
+          "per_sec": 37.7,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.2332,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0496,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.095,
+        "heads_secs": 0.9767,
+        "list_started_ms_after_last_put": 3.356,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0648,
+          "4096": 0.0927,
+          "65536": 0.0715,
+          "122880": 0.0835,
+          "1048576": 0.139,
+          "8388736": 0.7979
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 1.9045,
+          "median_secs": 0.0162,
+          "mean_secs": 0.0254,
+          "max_secs": 0.0832,
+          "per_sec": 39.4,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.1899,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.0137,
+          "retries": 0
+        }
+      },
+      {
+        "objects": 150,
+        "missing_from_list": 0,
+        "extra_in_list": 0,
+        "list_size_wrong": 0,
+        "list_etag_not_md5": 0,
+        "head_etag_not_list": 0,
+        "head_size_not_list": 0,
+        "put_by_link": 75,
+        "link_etag_not_md5": 0,
+        "replay_statuses": [
+          412,
+          412,
+          412,
+          412
+        ],
+        "replay_changed_listing": 0,
+        "list_requests": 1,
+        "list_secs": 0.0979,
+        "heads_secs": 0.7436,
+        "list_started_ms_after_last_put": 3.947,
+        "keys_listed_twice": 0,
+        "retries": {
+          "puts": 0,
+          "lists": 0,
+          "heads": 0,
+          "replays": 0,
+          "deletes": 0
+        },
+        "put_secs_by_size": {
+          "17": 0.0681,
+          "4096": 0.0901,
+          "65536": 0.06,
+          "122880": 0.0949,
+          "1048576": 0.1268,
+          "8388736": 0.6764
+        },
+        "delete_serial": {
+          "keys": 75,
+          "total_secs": 1.9022,
+          "median_secs": 0.0172,
+          "mean_secs": 0.0254,
+          "max_secs": 0.0952,
+          "per_sec": 39.4,
+          "retries": 0
+        },
+        "listed_right_after_serial_deletes": 0,
+        "delete_batched": {
+          "keys": 75,
+          "requests": 1,
+          "deleted_reported": 75,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.1762,
+          "retries": 0
+        },
+        "listed_right_after_batched_deletes": 0,
+        "delete_batched_keys_already_gone": {
+          "keys": 10,
+          "requests": 1,
+          "deleted_reported": 10,
+          "keys_not_reported": 0,
+          "errors": 0,
+          "error_codes": [],
+          "total_secs": 0.01,
+          "retries": 0
+        }
+      }
+    ],
+    "page_boundary_round": {
+      "objects": 1100,
+      "missing_from_list": 0,
+      "extra_in_list": 0,
+      "list_size_wrong": 0,
+      "list_etag_not_md5": 0,
+      "head_etag_not_list": 0,
+      "head_size_not_list": 0,
+      "put_by_link": 550,
+      "link_etag_not_md5": 0,
+      "replay_statuses": [
+        412,
+        412,
+        412,
+        412
+      ],
+      "replay_changed_listing": 0,
+      "list_requests": 2,
+      "list_secs": 0.2453,
+      "heads_secs": 5.7385,
+      "list_started_ms_after_last_put": 3.577,
+      "keys_listed_twice": 0,
+      "retries": {
+        "puts": 0,
+        "lists": 0,
+        "heads": 0,
+        "replays": 0,
+        "deletes": 0
+      },
+      "put_secs_by_size": {
+        "17": 0.0664,
+        "4096": 0.0728
+      },
+      "delete_serial": {
+        "keys": 100,
+        "total_secs": 3.2421,
+        "median_secs": 0.0244,
+        "mean_secs": 0.0324,
+        "max_secs": 0.1206,
+        "per_sec": 30.8,
+        "retries": 0
+      },
+      "listed_right_after_serial_deletes": 0,
+      "delete_batched": {
+        "keys": 1000,
+        "requests": 1,
+        "deleted_reported": 1000,
+        "keys_not_reported": 0,
+        "errors": 0,
+        "error_codes": [],
+        "total_secs": 2.2942,
+        "retries": 0
+      },
+      "listed_right_after_batched_deletes": 0,
+      "delete_batched_keys_already_gone": {
+        "keys": 10,
+        "requests": 1,
+        "deleted_reported": 10,
+        "keys_not_reported": 0,
+        "errors": 0,
+        "error_codes": [],
+        "total_secs": 0.0497,
+        "retries": 0
+      }
+    },
+    "multipart": {
+      "listed_etag_is_32_hex": false,
+      "listed_etag_has_part_count": true,
+      "md5_of_bytes_matches": false,
+      "listed_size_is_bytes": true,
+      "head_etag_equals_listed": true,
+      "head_size_equals_listed": true,
+      "retries": 0
+    },
+    "totals": {
+      "objects": 1550,
+      "missing_from_list": 0,
+      "extra_in_list": 0,
+      "list_size_wrong": 0,
+      "list_etag_not_md5": 0,
+      "head_etag_not_list": 0,
+      "head_size_not_list": 0,
+      "list_requests": 5,
+      "put_by_link": 775,
+      "link_etag_not_md5": 0,
+      "replay_changed_listing": 0,
+      "keys_listed_twice": 0,
+      "listed_right_after_serial_deletes": 0,
+      "listed_right_after_batched_deletes": 0
+    },
+    "replay_statuses": [
+      412
+    ],
+    "retries": {
+      "puts": 0,
+      "lists": 0,
+      "heads": 0,
+      "replays": 0,
+      "deletes": 0
+    },
+    "max_list_started_ms_after_last_put": 4.489,
+    "delete_serial": {
+      "keys": 325,
+      "total_secs": 9.0382,
+      "per_sec_overall": 36.0,
+      "median_secs_median_of_rounds": 0.0187,
+      "retries": 0
+    },
+    "delete_batched": {
+      "keys": 1225,
+      "requests": 4,
+      "deleted_reported": 1225,
+      "keys_not_reported": 0,
+      "errors": 0,
+      "retries": 0,
+      "keys_per_sec_requests_of_75": 375.4,
+      "secs_request_of_1000_small_keys": 2.2942
+    },
+    "delete_batched_keys_already_gone": {
+      "keys": 40,
+      "deleted_reported": 40,
+      "keys_not_reported": 0,
+      "errors": 0,
+      "error_codes": []
+    },
+    "bucket_created_at": "2026-12-09T09:05:31Z",
+    "bucket_deleted_at": "2026-12-09T09:06:21Z",
+    "bucket_gone_secs_after_delete": 1.0,
+    "host_note": "a cx23 VM in Hetzner nbg1 (ortam-bm-exp47-nbg1, deleted after about 0.3 h at EUR 0.0088/h gross), the bucket's location; 3 rounds instead of 10: the two earlier runs from it failed with NoSuchBucket on fresh buckets (Hetzner answered NoSuchBucket for minutes after a bucket was created)",
+    "date": "2026-12-09"
+  }
+}

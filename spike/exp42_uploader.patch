@@ -1,0 +1,39 @@
+--- a/crates/storage/src/pack.rs
++++ b/crates/storage/src/pack.rs
+@@ -291,8 +291,6 @@
+     where
+         F: FnMut(u32, Vec<u64>) -> LinksFuture<Vec<PresignedUploadLink>>,
+     {
+-        let key = Zeroizing::new(key);
+-        let slot_count = source.slot_count();
+         let slots = match prev {
+             Some(prev) => slots_to_save(prev, touched),
+             None => SlotsToSave {
+@@ -300,6 +298,27 @@
+                 optional: Vec::new(),
+             },
+         };
++        let slot_count = source.slot_count();
++        Self::upload_slots(client, source, slot_count, base, slots, prev, pack_id, key, ask).await
++    }
++
++    /// exp42 (lab only): as `upload`, with the slots and the disk's size given by the caller.
++    #[allow(clippy::too_many_arguments)]
++    pub async fn upload_slots<F>(
++        client: PresignedHttpClient,
++        source: Arc<BlockDeviceSource>,
++        slot_count: u32,
++        base: &BaseRef,
++        slots: SlotsToSave,
++        prev: Option<&RootManifest>,
++        pack_id: Uuid,
++        key: [u8; 32],
++        ask: F,
++    ) -> Result<UploadResult>
++    where
++        F: FnMut(u32, Vec<u64>) -> LinksFuture<Vec<PresignedUploadLink>>,
++    {
++        let key = Zeroizing::new(key);
+         let sealer = PackSealer::new(pack_id, *key)?;
+         let nonce_prefix = sealer.nonce_prefix();
+         let (sender, receiver) = tokio::sync::mpsc::channel(1);

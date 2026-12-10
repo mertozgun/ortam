@@ -1,0 +1,374 @@
+{
+  "experiment": "exp36-resize",
+  "git_commit": "abddc95",
+  "host_kernel": "6.8.0-146-generic",
+  "checks": {
+    "A0 the disk and the size asked for": {
+      "passed": true,
+      "detail": {
+        "disk_gib": 20.0,
+        "fs_gib": 19.6,
+        "vcpus": 2,
+        "mem_mib": 1966,
+        "kept": "d2a0e1688b9e74f3"
+      }
+    },
+    "A1 changed while Stopped": {
+      "passed": true,
+      "detail": {
+        "disk_gib": 40,
+        "id": "55e7868d-9544-4670-b1ee-e7512f3f6996",
+        "idle_stop_secs": null,
+        "name": "grow",
+        "protected": false,
+        "ram_mib": 8192,
+        "size": "large",
+        "vcpus": 4
+      }
+    },
+    "A2 a warm Start has the grown disk and the compute size": {
+      "passed": true,
+      "detail": {
+        "started": {
+          "boot_ms": 1322,
+          "cluster_epoch": 1,
+          "generation": 2,
+          "id": "55e7868d-9544-4670-b1ee-e7512f3f6996",
+          "node_id": "node-1",
+          "recovered_from": null,
+          "restore_ms": 0,
+          "restored_from_backup_at": null,
+          "restored_from_s3": false,
+          "ssh_host": "127.0.0.1:2221",
+          "state": "Running",
+          "vsock_socket": "/var/lib/ortam-slice/node1/runs/55e7868d9544/vsock.e1.g2.sock"
+        },
+        "seen": {
+          "disk_gib": 40.0,
+          "fs_gib": 39.29,
+          "vcpus": 4,
+          "mem_mib": 7940,
+          "kept": "d2a0e1688b9e74f3"
+        }
+      }
+    },
+    "A3 data is past the old end of the disk": {
+      "passed": true,
+      "detail": {
+        "last_extent_ends_at_mib": 27055
+      }
+    },
+    "B1 a Snapshot of the grown disk": {
+      "passed": true,
+      "detail": {
+        "status": 201,
+        "snapshot": {
+          "base_version": "ubuntu-24.04-e6bc099fef6b",
+          "created_at": "2026-12-04T02:38:52.725789Z",
+          "disk_bytes": 42949672960,
+          "id": "b10bed56-15ac-472a-97cc-0e7a3e410bb2",
+          "source_sandbox_id": "55e7868d-9544-4670-b1ee-e7512f3f6996",
+          "state": "Completed"
+        }
+      }
+    },
+    "B2 the Stop saved it, and both saves what changed": {
+      "passed": true,
+      "detail": {
+        "stop": {
+          "final_uploaded": true,
+          "host_detail": null,
+          "id": "55e7868d-9544-4670-b1ee-e7512f3f6996",
+          "local_ahead_of_s3": false,
+          "restore_point_id": "8476b86e-2e95-42ac-aa16-372e11c196ff",
+          "save_status": "current",
+          "state": "Stopped",
+          "sync_ok": true
+        },
+        "snapshot_stored_mib": 49,
+        "stop_stored_mib": 0
+      }
+    },
+    "C1 a cold Start restores the grown disk": {
+      "passed": true,
+      "detail": {
+        "started": {
+          "boot_ms": 1222,
+          "cluster_epoch": 1,
+          "generation": 3,
+          "id": "55e7868d-9544-4670-b1ee-e7512f3f6996",
+          "node_id": "node-1",
+          "recovered_from": null,
+          "restore_ms": 1881,
+          "restored_from_backup_at": null,
+          "restored_from_s3": true,
+          "ssh_host": "127.0.0.1:2221",
+          "state": "Running",
+          "vsock_socket": "/var/lib/ortam-slice/node1/runs/55e7868d9544/vsock.e1.g3.sock"
+        },
+        "seen": {
+          "disk_gib": 40.0,
+          "fs_gib": 39.29,
+          "vcpus": 4,
+          "mem_mib": 7940,
+          "kept": "d2a0e1688b9e74f3"
+        }
+      }
+    },
+    "C2 a cold Start restores a 40 GiB save onto a 50 GiB disk": {
+      "passed": true,
+      "detail": {
+        "started": {
+          "boot_ms": 1266,
+          "cluster_epoch": 1,
+          "generation": 4,
+          "id": "55e7868d-9544-4670-b1ee-e7512f3f6996",
+          "node_id": "node-1",
+          "recovered_from": null,
+          "restore_ms": 1853,
+          "restored_from_backup_at": null,
+          "restored_from_s3": true,
+          "ssh_host": "127.0.0.1:2221",
+          "state": "Running",
+          "vsock_socket": "/var/lib/ortam-slice/node1/runs/55e7868d9544/vsock.e1.g4.sock"
+        },
+        "seen": {
+          "disk_gib": 50.0,
+          "fs_gib": 49.13,
+          "vcpus": 4,
+          "mem_mib": 7940,
+          "kept": "d2a0e1688b9e74f3"
+        }
+      }
+    },
+    "C3 and it is saved": {
+      "passed": true,
+      "detail": {
+        "final_uploaded": true,
+        "host_detail": null,
+        "id": "55e7868d-9544-4670-b1ee-e7512f3f6996",
+        "local_ahead_of_s3": false,
+        "restore_point_id": "18914ed5-76db-4ff0-8d9c-eba3b4b6e5cf",
+        "save_status": "current",
+        "state": "Stopped",
+        "sync_ok": true
+      }
+    },
+    "D1 a clone smaller than its Snapshot is refused": {
+      "passed": true,
+      "detail": {
+        "error": "disk_cannot_shrink: the Snapshot's disk has 40 GiB; a Sandbox made from it has at least that"
+      }
+    },
+    "D2 clone-same": {
+      "passed": true,
+      "detail": {
+        "disk_gib": 40.0,
+        "fs_gib": 39.29,
+        "vcpus": 2,
+        "mem_mib": 1966,
+        "kept": "d2a0e1688b9e74f3"
+      }
+    },
+    "D2 clone-larger": {
+      "passed": true,
+      "detail": {
+        "disk_gib": 60.0,
+        "fs_gib": 58.97,
+        "vcpus": 2,
+        "mem_mib": 1966,
+        "kept": "d2a0e1688b9e74f3"
+      }
+    },
+    "E1 shrink is refused": {
+      "passed": true,
+      "detail": null
+    },
+    "E2 above the limit is refused": {
+      "passed": true,
+      "detail": null
+    },
+    "E3 a change while Running is refused": {
+      "passed": true,
+      "detail": null
+    },
+    "F a resize cut off between LVM and the kernel is finished by the next Start": {
+      "passed": true,
+      "detail": {
+        "device_gib_before": 50,
+        "started": {
+          "boot_ms": 1479,
+          "cluster_epoch": 1,
+          "generation": 6,
+          "id": "55e7868d-9544-4670-b1ee-e7512f3f6996",
+          "node_id": "node-1",
+          "recovered_from": null,
+          "restore_ms": 0,
+          "restored_from_backup_at": null,
+          "restored_from_s3": false,
+          "ssh_host": "127.0.0.1:2221",
+          "state": "Running",
+          "vsock_socket": "/var/lib/ortam-slice/node1/runs/55e7868d9544/vsock.e1.g6.sock"
+        },
+        "seen": {
+          "disk_gib": 52.0,
+          "fs_gib": 51.1,
+          "vcpus": 4,
+          "mem_mib": 7940,
+          "kept": "d2a0e1688b9e74f3"
+        }
+      }
+    },
+    "G every killed Start was followed by one with the whole disk and the files": {
+      "passed": true,
+      "detail": {
+        "rounds": 8
+      }
+    },
+    "H the boot with a grow from 20 to 80 GiB": {
+      "passed": true,
+      "detail": {
+        "first_boot_ms": 1369,
+        "warm_boot_ms": 1315,
+        "boot_with_grow_ms": 1393,
+        "start_with_grow_s": 1.77,
+        "guest_wrote_mib_at_boot": 15,
+        "guest_wrote_mib_in_5_min_after": 1192,
+        "kernel": "",
+        "seen": {
+          "disk_gib": 80.0,
+          "fs_gib": 78.66,
+          "vcpus": 2,
+          "mem_mib": 1966,
+          "kept": "297dde49b6f30de0"
+        }
+      }
+    },
+    "H2 compute back to small": {
+      "passed": true,
+      "detail": {
+        "disk_gib": 52.0,
+        "fs_gib": 51.1,
+        "vcpus": 2,
+        "mem_mib": 1966,
+        "kept": "d2a0e1688b9e74f3"
+      }
+    }
+  },
+  "kill_rounds": [
+    {
+      "killed_after_s": 0.73,
+      "answer": 502,
+      "lv_gib": "21.00",
+      "state": "Running",
+      "seen": {
+        "disk_gib": 21.0,
+        "fs_gib": 20.59,
+        "vcpus": 2,
+        "mem_mib": 1966,
+        "kept": "c05ee9bcd128cb41"
+      },
+      "ok": true
+    },
+    {
+      "killed_after_s": 0.41,
+      "answer": 502,
+      "lv_gib": "22.00",
+      "state": "Running",
+      "seen": {
+        "disk_gib": 22.0,
+        "fs_gib": 21.57,
+        "vcpus": 2,
+        "mem_mib": 1966,
+        "kept": "c05ee9bcd128cb41"
+      },
+      "ok": true
+    },
+    {
+      "killed_after_s": 0.49,
+      "answer": 502,
+      "lv_gib": "23.00",
+      "state": "Running",
+      "seen": {
+        "disk_gib": 23.0,
+        "fs_gib": 22.56,
+        "vcpus": 2,
+        "mem_mib": 1966,
+        "kept": "c05ee9bcd128cb41"
+      },
+      "ok": true
+    },
+    {
+      "killed_after_s": 1.07,
+      "answer": 502,
+      "lv_gib": "24.00",
+      "state": "Running",
+      "seen": {
+        "disk_gib": 24.0,
+        "fs_gib": 23.54,
+        "vcpus": 2,
+        "mem_mib": 1966,
+        "kept": "c05ee9bcd128cb41"
+      },
+      "ok": true
+    },
+    {
+      "killed_after_s": 1.16,
+      "answer": 502,
+      "lv_gib": "25.00",
+      "state": "Running",
+      "seen": {
+        "disk_gib": 25.0,
+        "fs_gib": 24.52,
+        "vcpus": 2,
+        "mem_mib": 1966,
+        "kept": "c05ee9bcd128cb41"
+      },
+      "ok": true
+    },
+    {
+      "killed_after_s": 0.88,
+      "answer": 502,
+      "lv_gib": "26.00",
+      "state": "Running",
+      "seen": {
+        "disk_gib": 26.0,
+        "fs_gib": 25.51,
+        "vcpus": 2,
+        "mem_mib": 1966,
+        "kept": "c05ee9bcd128cb41"
+      },
+      "ok": true
+    },
+    {
+      "killed_after_s": 0.7,
+      "answer": 502,
+      "lv_gib": "27.00",
+      "state": "Running",
+      "seen": {
+        "disk_gib": 27.0,
+        "fs_gib": 26.49,
+        "vcpus": 2,
+        "mem_mib": 1966,
+        "kept": "c05ee9bcd128cb41"
+      },
+      "ok": true
+    },
+    {
+      "killed_after_s": 0.41,
+      "answer": 502,
+      "lv_gib": "28.00",
+      "state": "Running",
+      "seen": {
+        "disk_gib": 28.0,
+        "fs_gib": 27.48,
+        "vcpus": 2,
+        "mem_mib": 1966,
+        "kept": "c05ee9bcd128cb41"
+      },
+      "ok": true
+    }
+  ],
+  "node_log_errors": [],
+  "all_passed": true
+}

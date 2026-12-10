@@ -1,0 +1,60 @@
+{
+  "experiment": "exp4_density_oom_noisy_neighbor",
+  "timestamp": "2026-11-30T22:08:27Z",
+  "vmm": "cloud-hypervisor",
+  "kernel": "ubuntu-stock.vmlinuz",
+  "ksm_run": "0",
+  "num_vms": 24,
+  "per_vm_cpus": 2,
+  "per_vm_mem_mib": 2048,
+  "host_mem_avail_before_mib": 62873.0,
+  "clone_all_s": 1.516,
+  "wave_wall_s": 5.756,
+  "boot_s_min": 3.72,
+  "boot_s_p50": 5.142,
+  "boot_s_p95": 5.61,
+  "boot_s_max": 5.677,
+  "idle_host_rss_mib": {
+    "min": 388.4,
+    "median": 402.3,
+    "max": 414.4,
+    "sum": 9629.4
+  },
+  "idle_host_pss_mib_sum": 9511.7,
+  "host_mem_avail_idle_mib": 53291.9,
+  "parallel_active_256m_all_ok": true,
+  "parallel_active_wall_s": 1.28,
+  "post_active_host_rss_mib": {
+    "median": 670.4,
+    "sum": 16083.4
+  },
+  "host_mem_avail_post_active_mib": 46805.1,
+  "guest_oom_survival": {
+    "oom_cmd_exit_code": -1,
+    "oom_cmd_ok_field": true,
+    "guest_agent_survived": true,
+    "dmesg_oom_line": "STILL_ALIVE\n[   10.033233] Out of memory: Killed process 458 (python3) total-vm:1869928kB, anon-rss:1848064kB, file-rss:1664kB, shmem-rss:0kB, UID:1000 pgtables:3688kB oom_score_adj:0"
+  },
+  "noisy_neighbor_fairness": {
+    "sibling_4m_fsync_samples_ms": [
+      63.0,
+      43.6,
+      62.2,
+      42.2,
+      62.1,
+      42.1,
+      41.8,
+      41.6,
+      41.4,
+      41.8
+    ],
+    "sibling_4m_fsync_p50_ms": 42.2,
+    "sibling_4m_fsync_max_ms": 63.0
+  },
+  "disk_fill_containment": {
+    "vm3_fill_output": "dd: error writing '/home/developer/fill.bin': No space left on device\nFilesystem      Size  Used Avail Use% Mounted on\n/dev/root        12G   12G     0 100% /",
+    "sibling_vm_unaffected": true,
+    "host_xfs_unaffected": true
+  },
+  "all_passed": true
+}

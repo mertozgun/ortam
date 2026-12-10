@@ -1,0 +1,33 @@
+{
+  "experiment": "exp7_unprivileged_jail_and_ufw",
+  "timestamp": "2026-11-30T22:22:11Z",
+  "part_a_unprivileged_jail": {
+    "boot_ready_s": 1.291,
+    "proc_status": {
+      "Uid": "65001\t65001\t65001\t65001",
+      "Gid": "993\t993\t993\t993",
+      "Groups": "",
+      "CapInh": "0000000000000000",
+      "CapPrm": "0000000000000000",
+      "CapEff": "0000000000000000",
+      "CapBnd": "000001ffffffffff",
+      "NoNewPrivs": "1",
+      "Seccomp": "2"
+    },
+    "uid_is_unprivileged_65001": true,
+    "cap_eff_is_zero": true,
+    "no_new_privs_enabled": true,
+    "seccomp_mode_2": true,
+    "pause_resume_ok": true,
+    "outbound_https_over_preopened_tap_fd_ok": true,
+    "cross_tenant_disk_dac_denied": true
+  },
+  "part_b_ufw_coexistence": {
+    "ufw_tested": true,
+    "ufw_default_forward_drop_broke_vm_without_route_rule": true,
+    "ufw_route_allow_restored_outbound_https": true,
+    "metadata_still_blocked_under_ufw": true,
+    "host_ssh_from_vm_still_blocked_under_ufw": true
+  },
+  "all_passed": true
+}

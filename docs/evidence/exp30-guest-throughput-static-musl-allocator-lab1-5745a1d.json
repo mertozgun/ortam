@@ -1,0 +1,45 @@
+{
+  "experiment": "exp30-guest-throughput",
+  "git_commit": "5745a1d960d68feee77a1294d5ebcfa129b2b063",
+  "label": "static-musl-allocator-lab1",
+  "host_kernel": "6.8.0-151-generic",
+  "base": "ubuntu-24.04-e6bc099fef6b",
+  "guest": [
+    " x86-64, static-pie linked, BuildID[sha1]=4c422085ed4128c1f0bed6d0d2b4f1213cbd9fbe",
+    "7c42b550db98"
+  ],
+  "mib_per_s": {
+    "download_1_session": [
+      213,
+      225,
+      206,
+      216,
+      220
+    ],
+    "download_4_sessions_together": [
+      367,
+      364,
+      356,
+      380,
+      401
+    ],
+    "upload_1_session": [
+      179,
+      179,
+      174,
+      173,
+      169
+    ]
+  },
+  "mib_per_s_median": {
+    "download_1_session": 216,
+    "download_4_sessions_together": 367,
+    "upload_1_session": 174
+  },
+  "twenty_ssh_commands_s": [
+    2.55,
+    2.56,
+    2.58
+  ],
+  "guest_rss_kib": 2416
+}

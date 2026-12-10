@@ -1,0 +1,230 @@
+{
+  "experiment": "exp15-upload-length",
+  "captured_at_utc": "2026-12-03T12:48:16Z",
+  "commit": "d456344328e6967e347343524be9a0f46cc4d5ac",
+  "host": "lab-1",
+  "probe": "crates/storage/examples/exp15_s3_probe.rs (cargo build --release --example exp15_s3_probe)",
+  "probe_sha256": "8f0afa5c9855d2169a7fcc8c2ae5f9966e4de09515d2fd3ac684b32fece8f325",
+  "script_path": "spike/exp15_upload_length.py",
+  "script_sha256": "b0aa4c7be18804e6b2a8727c92e29ff2b8af666c426d0c7a9a0bed051e9ab767",
+  "what": "Upload links sign content-length: decision3-links checks that a body longer or shorter than the signed length is refused and creates nothing (other_length_*), besides the create-only checks; benchmark 13 uploads one full and one 5-chunk object.",
+  "security_hygiene": "No access key, secret key or presigned URL query string is recorded.",
+  "targets": {
+    "rustfs": {
+      "decision3_links": {
+        "changed_header": 403,
+        "concurrent_8": [
+          200,
+          412,
+          412,
+          412,
+          412,
+          412,
+          412,
+          412
+        ],
+        "concurrent_8_ok": true,
+        "content_unchanged": true,
+        "copy_source": 403,
+        "copy_source_fresh_absent": true,
+        "copy_source_fresh_key": 403,
+        "dropped_header": 403,
+        "expired_link": 403,
+        "first_put": 200,
+        "lost_response_retry_control_verify_bad_rejected": true,
+        "lost_response_retry_control_verify_good_ok": true,
+        "lost_response_retry_created_then_412": true,
+        "other_length_refused": true,
+        "other_length_status_and_created": [
+          [
+            403,
+            false
+          ],
+          [
+            403,
+            false
+          ],
+          [
+            403,
+            false
+          ]
+        ],
+        "other_path": 403,
+        "passed": true,
+        "remaining_after_gc": 0,
+        "replay_put": 412,
+        "signed_sha256_supported": false,
+        "signed_sha256_tamper_status": 403,
+        "signed_sha256_valid_status": 403
+      },
+      "benchmark_13_mib": {
+        "control_verified_count": 2,
+        "delta_mib": 13,
+        "gc_listed_objects": 2,
+        "gc_remaining_objects": 0,
+        "object_count": 2,
+        "packed_bytes": 13631696,
+        "restore_mib_per_s": 173.3,
+        "restore_ms": 75,
+        "sha256_match": true,
+        "upload_mib_per_s": 82.8,
+        "upload_ms": 157
+      },
+      "signed_length_exact_control": {
+        "status": 200,
+        "stored_bytes": 1024
+      },
+      "signed_length_plus_chunked_4x": {
+        "status": 403,
+        "stored_bytes": null
+      },
+      "objects_left_under_probe": 0,
+      "version": "rustfs 1.0.7"
+    },
+    "seaweedfs": {
+      "decision3_links": {
+        "changed_header": 403,
+        "concurrent_8": [
+          200,
+          412,
+          412,
+          412,
+          412,
+          412,
+          412,
+          412
+        ],
+        "concurrent_8_ok": true,
+        "content_unchanged": true,
+        "copy_source": 403,
+        "copy_source_fresh_absent": true,
+        "copy_source_fresh_key": 403,
+        "dropped_header": 403,
+        "expired_link": 403,
+        "first_put": 200,
+        "lost_response_retry_control_verify_bad_rejected": true,
+        "lost_response_retry_control_verify_good_ok": true,
+        "lost_response_retry_created_then_412": true,
+        "other_length_refused": true,
+        "other_length_status_and_created": [
+          [
+            403,
+            false
+          ],
+          [
+            403,
+            false
+          ],
+          [
+            403,
+            false
+          ]
+        ],
+        "other_path": 403,
+        "passed": true,
+        "remaining_after_gc": 0,
+        "replay_put": 412,
+        "signed_sha256_supported": false,
+        "signed_sha256_tamper_status": 403,
+        "signed_sha256_valid_status": 403
+      },
+      "benchmark_13_mib": {
+        "control_verified_count": 2,
+        "delta_mib": 13,
+        "gc_listed_objects": 2,
+        "gc_remaining_objects": 0,
+        "object_count": 2,
+        "packed_bytes": 13631696,
+        "restore_mib_per_s": 168.8,
+        "restore_ms": 77,
+        "sha256_match": true,
+        "upload_mib_per_s": 66.0,
+        "upload_ms": 197
+      },
+      "signed_length_exact_control": {
+        "status": 200,
+        "stored_bytes": 1024
+      },
+      "signed_length_plus_chunked_4x": {
+        "status": 403,
+        "stored_bytes": null
+      },
+      "objects_left_under_probe": 0,
+      "version": "version 30GB 4.56 604d3910123912cf3e0e4208b0bd38f117373fa7 linux amd64"
+    },
+    "hetzner": {
+      "decision3_links": {
+        "changed_header": 403,
+        "concurrent_8": [
+          200,
+          412,
+          412,
+          412,
+          412,
+          412,
+          412,
+          412
+        ],
+        "concurrent_8_ok": true,
+        "content_unchanged": false,
+        "copy_source": 200,
+        "copy_source_fresh_absent": false,
+        "copy_source_fresh_key": 200,
+        "dropped_header": 403,
+        "expired_link": 403,
+        "first_put": 200,
+        "lost_response_retry_control_verify_bad_rejected": true,
+        "lost_response_retry_control_verify_good_ok": true,
+        "lost_response_retry_created_then_412": true,
+        "other_length_refused": true,
+        "other_length_status_and_created": [
+          [
+            403,
+            false
+          ],
+          [
+            403,
+            false
+          ],
+          [
+            403,
+            false
+          ]
+        ],
+        "other_path": 403,
+        "passed": false,
+        "remaining_after_gc": 0,
+        "replay_put": 412,
+        "signed_sha256_supported": true,
+        "signed_sha256_tamper_status": 400,
+        "signed_sha256_valid_status": 200
+      },
+      "benchmark_13_mib": {
+        "control_verified_count": 2,
+        "delta_mib": 13,
+        "gc_listed_objects": 2,
+        "gc_remaining_objects": 0,
+        "object_count": 2,
+        "packed_bytes": 13631696,
+        "restore_mib_per_s": 31.1,
+        "restore_ms": 418,
+        "sha256_match": true,
+        "upload_mib_per_s": 24.8,
+        "upload_ms": 524
+      },
+      "signed_length_exact_control": {
+        "status": 200,
+        "stored_bytes": 1024
+      },
+      "signed_length_plus_chunked_4x": {
+        "status": 403,
+        "stored_bytes": null
+      },
+      "objects_left_under_probe": 0,
+      "endpoint": "https://fsn1.your-objectstorage.com",
+      "region": "fsn1",
+      "bucket": "install-bucket-1",
+      "bucket_policy": "ClientError: NoSuchBucketPolicy"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+#!/bin/sh
+# Mounts the disk the server delivers ortam-guest on, which its virtio serial names whatever its
+# letter is, and runs `ortam-guest early` from it (ADR 0023). Runs before udev.
+set -eu
+# Not what the user put into /usr/local.
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+disk=""
+for serial in /sys/block/*/serial; do
+    found=""
+    # The kernel ends a serial without a newline, which `read` takes for a failure.
+    read -r found 2>/dev/null <"$serial" || true
+    if [ "$found" = ortam-guest ]; then
+        disk=${serial%/serial}
+        disk=/dev/${disk##*/}
+        break
+    fi
+done
+if [ -z "$disk" ]; then
+    echo "no disk has the serial ortam-guest" >&2
+    exit 1
+fi
+if ! mountpoint -q /run/ortam-guest; then
+    mkdir -p /run/ortam-guest
+    mount -o ro,nosuid,nodev,noatime "$disk" /run/ortam-guest
+fi
+exec /run/ortam-guest/ortam-guest early

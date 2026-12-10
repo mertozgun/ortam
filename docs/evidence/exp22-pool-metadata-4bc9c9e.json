@@ -1,0 +1,97 @@
+{
+  "experiment": "exp22-pool-metadata",
+  "git_commit": "4bc9c9e",
+  "kernel": "6.8.0-146-generic",
+  "lvm": "2.03.16(2) (2022-05-18)",
+  "chunk_bytes": 65536,
+  "metadata_bytes_per_pool_chunk_required": 256,
+  "pool_on": "a loop device over a file on the root filesystem",
+  "disjoint": {
+    "pool_mib": 8192,
+    "metadata_mib": 32,
+    "disk_mib": 2560,
+    "volumes": 3,
+    "mappings": 122880,
+    "pool_chunks": 131072,
+    "steps": [
+      {
+        "after": "disk written",
+        "data_pct": 31.25,
+        "metadata_pct": 12.51,
+        "metadata_pct_highest_during": 12.51
+      },
+      {
+        "after": "snapshot 1",
+        "data_pct": 31.25,
+        "metadata_pct": 12.51,
+        "metadata_pct_highest_during": 12.51
+      },
+      {
+        "after": "disk rewritten",
+        "data_pct": 62.5,
+        "metadata_pct": 14.82,
+        "metadata_pct_highest_during": 14.82
+      },
+      {
+        "after": "snapshot 2",
+        "data_pct": 62.5,
+        "metadata_pct": 14.82,
+        "metadata_pct_highest_during": 14.82
+      },
+      {
+        "after": "disk rewritten again",
+        "data_pct": 93.75,
+        "metadata_pct": 17.13,
+        "metadata_pct_highest_during": 17.13
+      }
+    ],
+    "metadata_bytes_per_mapping_at_the_end": 46.8,
+    "metadata_pct_highest": 17.13,
+    "pool_mode": "rw"
+  },
+  "shared": {
+    "pool_mib": 8192,
+    "metadata_mib": 32,
+    "disk_mib": 2560,
+    "volumes": 3,
+    "mappings": 122880,
+    "pool_chunks": 131072,
+    "steps": [
+      {
+        "after": "disk written",
+        "data_pct": 31.25,
+        "metadata_pct": 12.51,
+        "metadata_pct_highest_during": 12.51
+      },
+      {
+        "after": "snapshot 1",
+        "data_pct": 31.25,
+        "metadata_pct": 12.51,
+        "metadata_pct_highest_during": 12.51
+      },
+      {
+        "after": "every 100th chunk rewritten",
+        "data_pct": 31.56,
+        "metadata_pct": 14.82,
+        "metadata_pct_highest_during": 14.82
+      },
+      {
+        "after": "snapshot 2",
+        "data_pct": 31.56,
+        "metadata_pct": 14.82,
+        "metadata_pct_highest_during": 14.82
+      },
+      {
+        "after": "every 100th chunk from the 50th rewritten",
+        "data_pct": 31.88,
+        "metadata_pct": 18.73,
+        "metadata_pct_highest_during": 18.73
+      }
+    ],
+    "metadata_bytes_per_mapping_at_the_end": 51.1,
+    "metadata_pct_highest": 18.73,
+    "pool_mode": "rw"
+  },
+  "metadata_pct_highest": 18.73,
+  "passed": true
+}

@@ -1,0 +1,18 @@
+{
+  "experiment": "exp6_single_port_ssh_mux",
+  "timestamp": "2026-11-30T22:14:14Z",
+  "vmm": "cloud-hypervisor",
+  "kernel": "ubuntu-stock.vmlinuz",
+  "checks": {
+    "cold_wake_single_conn_ok": true,
+    "cold_wake_e2e_s": 1.604,
+    "vm_wake_internal_s": 1.279,
+    "warm_ssh_ok": true,
+    "warm_ssh_ms": 304.9,
+    "rsync_4m_ok": true,
+    "sftp_ok": true,
+    "ssh_local_forward_ok": true,
+    "tmux_survives_disconnect_ok": true
+  },
+  "all_passed": true
+}

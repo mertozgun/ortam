@@ -1,0 +1,2224 @@
+{
+  "experiment": "exp47-pack-size",
+  "date": "2026-12-09",
+  "question": "How large should a pack object be (item 4 of exp47): B1, a fixed number of chunks per object, at 8, 16 or 32, or B2, objects filled to a byte size; what does each cost in objects, restore reads, memory and upload time?",
+  "finding": "Larger objects cut objects and requests (estimated over exp33's real use: 34,902 pack objects at 8 chunks per object, 17,551 at 16, 8,883 at 32), but an object is held whole until it is stored, so at one memory budget larger objects mean fewer on their way. Measured with 8 to 16 GiB per run (at least 64 objects per stream), three runs each, from bm-b (1 Gbit/s link, 24 ms) to Hetzner nbg1: with 64 chunks on their way, 8 MiB x 8 moved 108.1 MiB/s (median; 102.6 to 108.5), 16 MiB x 4 103.8 (103.3 to 104.7) and 32 MiB x 2 83.7 (65.2 to 84.9); with more memory, 16 MiB x 8 (twice) moved 108.1 and 16 MiB x 12 (2.8 times) 108.9, as fast as 8 MiB x 8, and 32 MiB x 8 (4 times) 91.9. 8 MiB x 8 runs at the link's 1 Gbit/s; 4 PUTs at once fall short of it (see why_16x4_is_slower). A 50 GiB first save that does not compress takes about 474 s at 8 MiB x 8, 493 s at 16 MiB x 4 and 612 s at 32 MiB x 2 (computed), against the 540 s deadline. Larger objects also read more on a restore of a developer's working set (medians over its saves of 1.12 to 1.13, 1.22 to 1.24 and 1.34 to 1.38 times the bytes in use at 8, 16 and 32, p90 up to 1.15, 1.27 and 1.45; modelled).",
+  "decision": "decided 2026-12-09 (ADR 0024, Object size): each pack records its chunks per object, and the default stays 8: with the same chunks on their way (176 MiB per upload against 152) 16 chunks per object is about 4% slower here and has half the streams, matching 8 only with twice the memory",
+  "scripts": [
+    "crates/storage/examples/exp31_stored_format.rs (lengths)",
+    "crates/storage/examples/exp47_packing.rs",
+    "spike/exp47_put_depth.py",
+    "spike/exp47_delete_sweep.py"
+  ],
+  "objects_per_save_real_use": {
+    "saves": 344,
+    "changed_slots": 278095,
+    "uploaded_mib": 77462.8,
+    "how": "for each save, N = changed slots (product_changed_mib), S = uploaded bytes (product_uploaded_mib, rounded to 0.1 MiB in exp33). B1 at k: ceil(N / k) pack objects. B2 at k (objects filled to k x 1,048,592 bytes): between ceil(S / (k M)) and min(ceil(N / k), floor(S / ((k - 1) M)) + 1), and at least 1 (six saves have S rounded to 0.0 MiB; they count one object each, which adds 6 to each lower total). N counts changed slots, so zeros (not stored) make it high and the slots compaction adds make it low; S is rounded: estimates",
+    "layouts": {
+      "B1 k=8": 34902,
+      "B2 k=8": [
+        9889,
+        11274
+      ],
+      "B1 k=16": 17551,
+      "B2 k=16": [
+        5056,
+        5381
+      ],
+      "B1 k=32": 8883,
+      "B2 k=32": [
+        2651,
+        2715
+      ]
+    }
+  },
+  "restore_reads": {
+    "how": "exp47_packing replays histories through the real save planner (SavePlan::of, keep_optional(1024), RootManifest::next) on per-slot sealed lengths of exp31's content images (zstd level 1, sealed), from the image saved once; after every save, the objects and sealed bytes a cold restore fetches (every object holding a chunk in use, read whole) at 8, 16 and 32 chunks per object, against the sealed bytes in use (amplification). 300 saves per history, seed 7. The developer history's write positions are a model, not recorded positions: each save writes as many slots as one exp33 save changed, in turn (at most half the disk: 7 saves are cut on the 12 GiB images, none on the 20 GiB one), in runs of 1 to 64 slots none longer than what is left, 80% of each save in a working set of 5% of the disk as far as it holds them, the rest anywhere; over all saves 33% of the written slots fell in the working set (47% on the 20 GiB image), because the large saves are bigger than it (share_written_in_working_set). Rerun on bm-b after round 3 of the review: from the first model's, the median amplification of an image moved by up to 0.016, the p90 by up to 0.041 and the maximum by up to 0.052",
+    "content": {
+      "apt.u32": {
+        "sha256": "f7867476b206a75f79d66683db9fb3c4c12fb62f52a2a6be16dd2a15196e6cfa",
+        "slots": 12288,
+        "written": 1888,
+        "stored_mib": 743.6,
+        "ratio": 2.54
+      },
+      "base.u32": {
+        "sha256": "a56b5fe1340653d2eae1077667f92670ec3e03dce84854c9f80fe82a58a6e4c5",
+        "slots": 12288,
+        "written": 154,
+        "stored_mib": 62.2,
+        "ratio": 2.47
+      },
+      "docker.u32": {
+        "sha256": "4156089e241588b1beff7b1f93cb4810093c759830c3daae5d9a38a7854558e1",
+        "slots": 12288,
+        "written": 2950,
+        "stored_mib": 1019.1,
+        "ratio": 2.89
+      },
+      "mixed.u32": {
+        "sha256": "b70b986f044173cb0a41f383d0b5d056606e35df1e72db4f7f1a5d509c8197bc",
+        "slots": 20480,
+        "written": 9969,
+        "stored_mib": 3248.6,
+        "ratio": 3.07
+      },
+      "node.u32": {
+        "sha256": "c1a6de366bcdb3b5d078e489cf1557ee4bf4069461f14a05852723b42cc3edbe",
+        "slots": 12288,
+        "written": 1196,
+        "stored_mib": 438.9,
+        "ratio": 2.72
+      },
+      "rust.u32": {
+        "sha256": "8b4d136093a0026fba9274575239bd33255e91e6ee3bdac3cf4c80d0b78d5b7a",
+        "slots": 12288,
+        "written": 3875,
+        "stored_mib": 985.3,
+        "ratio": 3.93
+      }
+    },
+    "content_host": "ortam-bm-exp47-m4, Hetzner Cloud cx33 nbg1 (research project), created 2026-12-09T08:53:13Z, deleted 09:48Z (listing confirmed): about 0.92 h at EUR 0.0136/h gross, about EUR 0.013; exp31's content step with Hetzner's Ubuntu mirror instead of archive.ubuntu.com (timeouts)",
+    "runs": [
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0020549872297189,
+              "p50": 1.001981116447307,
+              "p90": 1.0020156503544442
+            },
+            "restore_mib": {
+              "max": 3348.415196418762,
+              "p50": 3119.718388557434,
+              "p90": 3190.7498025894165
+            },
+            "restore_objects": {
+              "max": 626.0,
+              "p50": 626.0,
+              "p90": 626.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0020549872297189,
+              "p50": 1.001981116447307,
+              "p90": 1.0020156503544442
+            },
+            "restore_mib": {
+              "max": 3348.415196418762,
+              "p50": 3119.718388557434,
+              "p90": 3190.7498025894165
+            },
+            "restore_objects": {
+              "max": 313.0,
+              "p50": 313.0,
+              "p90": 313.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0012795063953812,
+              "p50": 1.0012335118815658,
+              "p90": 1.0012550138911163
+            },
+            "restore_mib": {
+              "max": 3346.087414741516,
+              "p50": 3117.390606880188,
+              "p90": 3188.4220209121704
+            },
+            "restore_objects": {
+              "max": 1250.0,
+              "p50": 1250.0,
+              "p90": 1250.0
+            }
+          }
+        },
+        "history": "heavy-fixed",
+        "lengths_file": "mixed.u32",
+        "live_mib": {
+          "max": 3342.2466859817505,
+          "p50": 3113.5498781204224
+        },
+        "packs_at_end": 2,
+        "saves": 300,
+        "slots": 20480,
+        "slots_stored_per_save": {
+          "p50": 1024.0,
+          "p90": 1024.0
+        },
+        "written_slots_of_image": 9969
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0163974886721694,
+              "p50": 1.011006590999176,
+              "p90": 1.0135560428539991
+            },
+            "restore_mib": {
+              "max": 7255.4633111953735,
+              "p50": 6660.930210113525,
+              "p90": 7005.551905632019
+            },
+            "restore_objects": {
+              "max": 1292.0,
+              "p50": 1288.0,
+              "p90": 1290.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0343337590626653,
+              "p50": 1.024069711288089,
+              "p90": 1.030283989916076
+            },
+            "restore_mib": {
+              "max": 7327.156264305115,
+              "p50": 6751.686224937439,
+              "p90": 7075.164933204651
+            },
+            "restore_objects": {
+              "max": 661.0,
+              "p50": 654.0,
+              "p90": 658.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0078126661730697,
+              "p50": 1.0053899607816623,
+              "p90": 1.0063940352026508
+            },
+            "restore_mib": {
+              "max": 7206.382754325867,
+              "p50": 6611.887041091919,
+              "p90": 6962.783362388611
+            },
+            "restore_objects": {
+              "max": 2563.0,
+              "p50": 2557.0,
+              "p90": 2560.0
+            }
+          }
+        },
+        "history": "heavy-drifting",
+        "lengths_file": "mixed.u32",
+        "live_mib": {
+          "max": 7167.350576400757,
+          "p50": 6578.129531860352
+        },
+        "packs_at_end": 38,
+        "saves": 300,
+        "slots": 20480,
+        "slots_stored_per_save": {
+          "p50": 1024.0,
+          "p90": 1076.0
+        },
+        "written_slots_of_image": 9969
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9878554924227567,
+              "p50": 1.9138976086978823,
+              "p90": 1.9783890763486438
+            },
+            "restore_mib": {
+              "max": 13301.178957939148,
+              "p50": 11706.984457969666,
+              "p90": 13100.92289352417
+            },
+            "restore_objects": {
+              "max": 2570.0,
+              "p50": 2224.0,
+              "p90": 2547.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9933591399874917,
+              "p50": 1.9186929616597534,
+              "p90": 1.9860132863836635
+            },
+            "restore_mib": {
+              "max": 13370.792914390564,
+              "p50": 11724.86977481842,
+              "p90": 13151.648959159851
+            },
+            "restore_objects": {
+              "max": 1362.0,
+              "p50": 1178.0,
+              "p90": 1347.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9380868341053374,
+              "p50": 1.876149466344521,
+              "p90": 1.9262107498403804
+            },
+            "restore_mib": {
+              "max": 12960.640451431274,
+              "p50": 11449.24129486084,
+              "p90": 12727.480619430542
+            },
+            "restore_objects": {
+              "max": 4862.0,
+              "p50": 4213.0,
+              "p90": 4823.0
+            }
+          }
+        },
+        "history": "scattered",
+        "lengths_file": "mixed.u32",
+        "live_mib": {
+          "max": 6737.966924667358,
+          "p50": 6210.679856300354
+        },
+        "packs_at_end": 165,
+        "saves": 300,
+        "slots": 20480,
+        "slots_stored_per_save": {
+          "p50": 200.0,
+          "p90": 272.0
+        },
+        "written_slots_of_image": 9969
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.000001766666876,
+              "p50": 1.0000017065946774,
+              "p90": 1.0000017315617196
+            },
+            "restore_mib": {
+              "max": 1420.0556211471558,
+              "p50": 1374.786280632019,
+              "p90": 1395.3256368637085
+            },
+            "restore_objects": {
+              "max": 249.0,
+              "p50": 249.0,
+              "p90": 249.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.000001766666876,
+              "p50": 1.0000017065946774,
+              "p90": 1.0000017315617196
+            },
+            "restore_mib": {
+              "max": 1420.0556211471558,
+              "p50": 1374.786280632019,
+              "p90": 1395.3256368637085
+            },
+            "restore_objects": {
+              "max": 125.0,
+              "p50": 125.0,
+              "p90": 125.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.000001766666876,
+              "p50": 1.0000017065946774,
+              "p90": 1.0000017315617196
+            },
+            "restore_mib": {
+              "max": 1420.0556211471558,
+              "p50": 1374.786280632019,
+              "p90": 1395.3256368637085
+            },
+            "restore_objects": {
+              "max": 497.0,
+              "p50": 497.0,
+              "p90": 497.0
+            }
+          }
+        },
+        "history": "heavy-fixed",
+        "lengths_file": "docker.u32",
+        "live_mib": {
+          "max": 1420.053274154663,
+          "p50": 1374.7839336395264
+        },
+        "packs_at_end": 2,
+        "saves": 300,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 1024.0,
+          "p90": 1024.0
+        },
+        "written_slots_of_image": 2950
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0183656812467143,
+              "p50": 1.0117959427059244,
+              "p90": 1.0156445280314768
+            },
+            "restore_mib": {
+              "max": 4419.530088424683,
+              "p50": 4286.431426048279,
+              "p90": 4345.547500610352
+            },
+            "restore_objects": {
+              "max": 780.0,
+              "p50": 776.0,
+              "p90": 778.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0365317384342263,
+              "p50": 1.0243410554819106,
+              "p90": 1.0322691419372922
+            },
+            "restore_mib": {
+              "max": 4463.383877754211,
+              "p50": 4340.756013870239,
+              "p90": 4406.0422468185425
+            },
+            "restore_objects": {
+              "max": 398.0,
+              "p50": 394.0,
+              "p90": 396.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0087948491697805,
+              "p50": 1.0055372387646142,
+              "p90": 1.0072384477788643
+            },
+            "restore_mib": {
+              "max": 4386.197519302368,
+              "p50": 4260.397548675537,
+              "p90": 4313.5773277282715
+            },
+            "restore_objects": {
+              "max": 1543.0,
+              "p50": 1538.0,
+              "p90": 1540.0
+            }
+          }
+        },
+        "history": "heavy-drifting",
+        "lengths_file": "docker.u32",
+        "live_mib": {
+          "max": 4356.735307693481,
+          "p50": 4234.939372062683
+        },
+        "packs_at_end": 21,
+        "saves": 300,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 1024.0,
+          "p90": 1138.0
+        },
+        "written_slots_of_image": 2950
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9784095843603031,
+              "p50": 1.9622521332475615,
+              "p90": 1.9731206695077381
+            },
+            "restore_mib": {
+              "max": 8399.71475982666,
+              "p50": 7759.851600646973,
+              "p90": 8294.180603027344
+            },
+            "restore_objects": {
+              "max": 1553.0,
+              "p50": 1454.0,
+              "p90": 1536.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9842205294619426,
+              "p50": 1.9692989220952222,
+              "p90": 1.9798919229909593
+            },
+            "restore_mib": {
+              "max": 8434.895432472229,
+              "p50": 7793.376156806946,
+              "p90": 8320.648216247559
+            },
+            "restore_objects": {
+              "max": 800.0,
+              "p50": 772.0,
+              "p90": 793.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9264660577987793,
+              "p50": 1.9069117693449231,
+              "p90": 1.9174084925986128
+            },
+            "restore_mib": {
+              "max": 8177.031792640686,
+              "p50": 7547.730903625488,
+              "p90": 8063.799136161804
+            },
+            "restore_objects": {
+              "max": 2977.0,
+              "p50": 2771.0,
+              "p90": 2944.0
+            }
+          }
+        },
+        "history": "scattered",
+        "lengths_file": "docker.u32",
+        "live_mib": {
+          "max": 4266.382630348206,
+          "p50": 3943.6602067947388
+        },
+        "packs_at_end": 98,
+        "saves": 300,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 238.0,
+          "p90": 255.0
+        },
+        "written_slots_of_image": 2950
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0000019749219602,
+              "p50": 1.0000018736967575,
+              "p90": 1.0000019147830512
+            },
+            "restore_mib": {
+              "max": 1316.3188667297363,
+              "p50": 1245.8913898468018,
+              "p90": 1272.543231010437
+            },
+            "restore_objects": {
+              "max": 307.0,
+              "p50": 307.0,
+              "p90": 307.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0000019749219602,
+              "p50": 1.0000018736967575,
+              "p90": 1.0000019147830512
+            },
+            "restore_mib": {
+              "max": 1316.3188667297363,
+              "p50": 1245.8913898468018,
+              "p90": 1272.543231010437
+            },
+            "restore_objects": {
+              "max": 154.0,
+              "p50": 154.0,
+              "p90": 154.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0000019749219602,
+              "p50": 1.0000018736967575,
+              "p90": 1.0000019147830512
+            },
+            "restore_mib": {
+              "max": 1316.3188667297363,
+              "p50": 1245.8913898468018,
+              "p90": 1272.543231010437
+            },
+            "restore_objects": {
+              "max": 613.0,
+              "p50": 613.0,
+              "p90": 613.0
+            }
+          }
+        },
+        "history": "heavy-fixed",
+        "lengths_file": "rust.u32",
+        "live_mib": {
+          "max": 1316.3165321350098,
+          "p50": 1245.8890552520752
+        },
+        "packs_at_end": 2,
+        "saves": 300,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 1024.0,
+          "p90": 1024.0
+        },
+        "written_slots_of_image": 3875
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.017596022914148,
+              "p50": 1.0114494983399824,
+              "p90": 1.0142729792733554
+            },
+            "restore_mib": {
+              "max": 3349.754574775696,
+              "p50": 3060.7224016189575,
+              "p90": 3252.8039922714233
+            },
+            "restore_objects": {
+              "max": 778.0,
+              "p50": 758.0,
+              "p90": 776.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.032080208071367,
+              "p50": 1.0222436640442623,
+              "p90": 1.0264375004519577
+            },
+            "restore_mib": {
+              "max": 3377.9873304367065,
+              "p50": 3091.547441482544,
+              "p90": 3302.6708450317383
+            },
+            "restore_objects": {
+              "max": 397.0,
+              "p50": 384.0,
+              "p90": 395.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0083695618820445,
+              "p50": 1.0053369696229804,
+              "p90": 1.0067393029721234
+            },
+            "restore_mib": {
+              "max": 3334.399634361267,
+              "p50": 3042.8957147598267,
+              "p90": 3231.584746360779
+            },
+            "restore_objects": {
+              "max": 1542.0,
+              "p50": 1506.0,
+              "p90": 1540.0
+            }
+          }
+        },
+        "history": "heavy-drifting",
+        "lengths_file": "rust.u32",
+        "live_mib": {
+          "max": 3327.0712060928345,
+          "p50": 3029.5795431137085
+        },
+        "packs_at_end": 22,
+        "saves": 300,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 1024.0,
+          "p90": 1093.0
+        },
+        "written_slots_of_image": 3875
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9810973422976859,
+              "p50": 1.961283359633498,
+              "p90": 1.9719066891979633
+            },
+            "restore_mib": {
+              "max": 6170.2690715789795,
+              "p50": 5863.8578748703,
+              "p90": 6110.7471351623535
+            },
+            "restore_objects": {
+              "max": 1555.0,
+              "p50": 1483.0,
+              "p90": 1536.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9875983623217666,
+              "p50": 1.9684767065185993,
+              "p90": 1.9782455009514144
+            },
+            "restore_mib": {
+              "max": 6186.084723472595,
+              "p50": 5890.04643535614,
+              "p90": 6125.618981361389
+            },
+            "restore_objects": {
+              "max": 804.0,
+              "p50": 783.0,
+              "p90": 796.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9345097658274932,
+              "p50": 1.9026020854407368,
+              "p90": 1.9184395509911305
+            },
+            "restore_mib": {
+              "max": 5979.230527877808,
+              "p50": 5711.055985450745,
+              "p90": 5929.788290023804
+            },
+            "restore_objects": {
+              "max": 2958.0,
+              "p50": 2808.0,
+              "p90": 2938.0
+            }
+          }
+        },
+        "history": "scattered",
+        "lengths_file": "rust.u32",
+        "live_mib": {
+          "max": 3130.435688972473,
+          "p50": 2991.8609676361084
+        },
+        "packs_at_end": 96,
+        "saves": 300,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 236.0,
+          "p90": 265.0
+        },
+        "written_slots_of_image": 3875
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0000023757064198,
+              "p50": 1.0000020478227265,
+              "p90": 1.0000022114456408
+            },
+            "restore_mib": {
+              "max": 1397.9411325454712,
+              "p50": 1142.2411165237427,
+              "p90": 1247.0648097991943
+            },
+            "restore_objects": {
+              "max": 182.0,
+              "p50": 182.0,
+              "p90": 182.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0000023757064198,
+              "p50": 1.0000020478227265,
+              "p90": 1.0000022114456408
+            },
+            "restore_mib": {
+              "max": 1397.9411325454712,
+              "p50": 1142.2411165237427,
+              "p90": 1247.0648097991943
+            },
+            "restore_objects": {
+              "max": 91.0,
+              "p50": 91.0,
+              "p90": 91.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0000023757064198,
+              "p50": 1.0000020478227265,
+              "p90": 1.0000022114456408
+            },
+            "restore_mib": {
+              "max": 1397.9411325454712,
+              "p50": 1142.2411165237427,
+              "p90": 1247.0648097991943
+            },
+            "restore_objects": {
+              "max": 364.0,
+              "p50": 364.0,
+              "p90": 364.0
+            }
+          }
+        },
+        "history": "heavy-fixed",
+        "lengths_file": "apt.u32",
+        "live_mib": {
+          "max": 1397.9387912750244,
+          "p50": 1142.238775253296
+        },
+        "packs_at_end": 2,
+        "saves": 300,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 1024.0,
+          "p90": 1024.0
+        },
+        "written_slots_of_image": 1888
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0189842690187283,
+              "p50": 1.011868960199697,
+              "p90": 1.015831116554584
+            },
+            "restore_mib": {
+              "max": 5528.082779884338,
+              "p50": 4691.293803215027,
+              "p90": 5078.395958900452
+            },
+            "restore_objects": {
+              "max": 781.0,
+              "p50": 775.0,
+              "p90": 779.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0400965142958594,
+              "p50": 1.0243701191673291,
+              "p90": 1.032895058635069
+            },
+            "restore_mib": {
+              "max": 5614.047904014587,
+              "p50": 4761.828463554382,
+              "p90": 5152.116171836853
+            },
+            "restore_objects": {
+              "max": 398.0,
+              "p50": 394.0,
+              "p90": 397.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0092625199127958,
+              "p50": 1.0056271285943943,
+              "p90": 1.0070395800625138
+            },
+            "restore_mib": {
+              "max": 5491.138689994812,
+              "p50": 4658.866543769836,
+              "p90": 5059.938228607178
+            },
+            "restore_objects": {
+              "max": 1545.0,
+              "p50": 1539.0,
+              "p90": 1543.0
+            }
+          }
+        },
+        "history": "heavy-drifting",
+        "lengths_file": "apt.u32",
+        "live_mib": {
+          "max": 5461.116079330444,
+          "p50": 4628.739916801453
+        },
+        "packs_at_end": 22,
+        "saves": 300,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 1024.0,
+          "p90": 1149.0
+        },
+        "written_slots_of_image": 1888
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9835269647683962,
+              "p50": 1.955029352343664,
+              "p90": 1.9695716641784364
+            },
+            "restore_mib": {
+              "max": 10000.193685531616,
+              "p50": 9123.119709968567,
+              "p90": 9739.360684394836
+            },
+            "restore_objects": {
+              "max": 1605.0,
+              "p50": 1507.0,
+              "p90": 1579.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9888148833398323,
+              "p50": 1.9655782665798653,
+              "p90": 1.9793690557898087
+            },
+            "restore_mib": {
+              "max": 10060.443717002869,
+              "p50": 9180.892213821411,
+              "p90": 9786.110894203186
+            },
+            "restore_objects": {
+              "max": 839.0,
+              "p50": 800.0,
+              "p90": 824.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9268615793758224,
+              "p50": 1.8924263714338065,
+              "p90": 1.9118877697117163
+            },
+            "restore_mib": {
+              "max": 9617.659364700317,
+              "p50": 8810.528982162476,
+              "p90": 9397.291328430176
+            },
+            "restore_objects": {
+              "max": 3008.0,
+              "p50": 2795.0,
+              "p90": 2978.0
+            }
+          }
+        },
+        "history": "scattered",
+        "lengths_file": "apt.u32",
+        "live_mib": {
+          "max": 5095.293663024902,
+          "p50": 4663.1922817230225
+        },
+        "packs_at_end": 101,
+        "saves": 300,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 227.0,
+          "p90": 272.0
+        },
+        "written_slots_of_image": 1888
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0000034543883816,
+              "p50": 1.0000028791887283,
+              "p90": 1.000003163689259
+            },
+            "restore_mib": {
+              "max": 976.141321182251,
+              "p50": 814.6565465927124,
+              "p90": 887.6572322845459
+            },
+            "restore_objects": {
+              "max": 139.0,
+              "p50": 139.0,
+              "p90": 139.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0000034543883816,
+              "p50": 1.0000028791887283,
+              "p90": 1.000003163689259
+            },
+            "restore_mib": {
+              "max": 976.141321182251,
+              "p50": 814.6565465927124,
+              "p90": 887.6572322845459
+            },
+            "restore_objects": {
+              "max": 70.0,
+              "p50": 70.0,
+              "p90": 70.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0000034543883816,
+              "p50": 1.0000028791887283,
+              "p90": 1.000003163689259
+            },
+            "restore_mib": {
+              "max": 976.141321182251,
+              "p50": 814.6565465927124,
+              "p90": 887.6572322845459
+            },
+            "restore_objects": {
+              "max": 278.0,
+              "p50": 278.0,
+              "p90": 278.0
+            }
+          }
+        },
+        "history": "heavy-fixed",
+        "lengths_file": "node.u32",
+        "live_mib": {
+          "max": 976.1389751434326,
+          "p50": 814.654200553894
+        },
+        "packs_at_end": 2,
+        "saves": 300,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 1024.0,
+          "p90": 1024.0
+        },
+        "written_slots_of_image": 1196
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0184425720013919,
+              "p50": 1.0118588504802775,
+              "p90": 1.0149381726465716
+            },
+            "restore_mib": {
+              "max": 5028.417031288147,
+              "p50": 4552.503593444824,
+              "p90": 4783.452736854553
+            },
+            "restore_objects": {
+              "max": 777.0,
+              "p50": 770.0,
+              "p90": 774.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0406303598960802,
+              "p50": 1.0251827066508556,
+              "p90": 1.0340812552823593
+            },
+            "restore_mib": {
+              "max": 5161.300518035889,
+              "p50": 4602.631361961365,
+              "p90": 4870.364279747009
+            },
+            "restore_objects": {
+              "max": 397.0,
+              "p50": 391.0,
+              "p90": 394.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.0091977110227253,
+              "p50": 1.0057031448179485,
+              "p90": 1.0076845634670555
+            },
+            "restore_mib": {
+              "max": 5001.1997747421265,
+              "p50": 4521.623943328857,
+              "p90": 4747.618926048279
+            },
+            "restore_objects": {
+              "max": 1540.0,
+              "p50": 1529.0,
+              "p90": 1536.0
+            }
+          }
+        },
+        "history": "heavy-drifting",
+        "lengths_file": "node.u32",
+        "live_mib": {
+          "max": 4972.1412897109985,
+          "p50": 4490.980888366699
+        },
+        "packs_at_end": 22,
+        "saves": 300,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 1024.0,
+          "p90": 1073.0
+        },
+        "written_slots_of_image": 1196
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9810307891745353,
+              "p50": 1.95907407616122,
+              "p90": 1.9720004285887747
+            },
+            "restore_mib": {
+              "max": 8858.605330467224,
+              "p50": 8033.588980674744,
+              "p90": 8633.837608337402
+            },
+            "restore_objects": {
+              "max": 1597.0,
+              "p50": 1468.0,
+              "p90": 1573.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9888911429050187,
+              "p50": 1.9666162358629553,
+              "p90": 1.9790253129010533
+            },
+            "restore_mib": {
+              "max": 8904.88422870636,
+              "p50": 8077.053217887878,
+              "p90": 8654.836236000061
+            },
+            "restore_objects": {
+              "max": 837.0,
+              "p50": 782.0,
+              "p90": 820.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.9367389054859747,
+              "p50": 1.8952421897430356,
+              "p90": 1.9136826296712464
+            },
+            "restore_mib": {
+              "max": 8540.425963401794,
+              "p50": 7813.544641494751,
+              "p90": 8354.794867515564
+            },
+            "restore_objects": {
+              "max": 3008.0,
+              "p50": 2764.0,
+              "p90": 2974.0
+            }
+          }
+        },
+        "history": "scattered",
+        "lengths_file": "node.u32",
+        "live_mib": {
+          "max": 4503.461488723755,
+          "p50": 4095.2333459854126
+        },
+        "packs_at_end": 99,
+        "saves": 300,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 231.0,
+          "p90": 267.0
+        },
+        "written_slots_of_image": 1196
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.2844863349762135,
+              "p50": 1.2163600921340716,
+              "p90": 1.2609570306728328
+            },
+            "restore_mib": {
+              "max": 8650.393217086792,
+              "p50": 7986.8974504470825,
+              "p90": 8301.60247039795
+            },
+            "restore_objects": {
+              "max": 1645.0,
+              "p50": 1544.0,
+              "p90": 1594.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.4424374379091698,
+              "p50": 1.3449958116722442,
+              "p90": 1.4036755109908325
+            },
+            "restore_mib": {
+              "max": 9667.883931159973,
+              "p50": 8734.300838470459,
+              "p90": 9242.752771377563
+            },
+            "restore_objects": {
+              "max": 938.0,
+              "p50": 851.0,
+              "p90": 896.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.1627142947074656,
+              "p50": 1.118663344263078,
+              "p90": 1.1402889142839223
+            },
+            "restore_mib": {
+              "max": 7836.224610328674,
+              "p50": 7385.579517364502,
+              "p90": 7494.7758436203
+            },
+            "restore_objects": {
+              "max": 2964.0,
+              "p50": 2838.0,
+              "p90": 2893.0
+            }
+          }
+        },
+        "history": "developer",
+        "lengths_file": "mixed.u32",
+        "live_mib": {
+          "max": 6796.801074028015,
+          "p50": 6551.541533470154
+        },
+        "packs_at_end": 30,
+        "saves": 300,
+        "share_written_in_working_set": 0.465609769243207,
+        "slots": 20480,
+        "slots_stored_per_save": {
+          "p50": 238.0,
+          "p90": 3134.0
+        },
+        "slots_written": 259754,
+        "written_slots_of_image": 9969
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.2916038758335107,
+              "p50": 1.2282473647048007,
+              "p90": 1.2559453821018158
+            },
+            "restore_mib": {
+              "max": 5453.0512771606445,
+              "p50": 5201.881922721863,
+              "p90": 5356.017108917236
+            },
+            "restore_objects": {
+              "max": 997.0,
+              "p50": 943.0,
+              "p90": 970.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.4763276516982065,
+              "p50": 1.3695065921660698,
+              "p90": 1.41181488261337
+            },
+            "restore_mib": {
+              "max": 6186.654796600342,
+              "p50": 5795.29297542572,
+              "p90": 6033.253003120422
+            },
+            "restore_objects": {
+              "max": 568.0,
+              "p50": 527.0,
+              "p90": 548.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.1572587457516048,
+              "p50": 1.1235383289189622,
+              "p90": 1.141571973747396
+            },
+            "restore_mib": {
+              "max": 4966.975116729736,
+              "p50": 4760.845348358154,
+              "p90": 4857.702414512634
+            },
+            "restore_objects": {
+              "max": 1780.0,
+              "p50": 1721.0,
+              "p90": 1753.0
+            }
+          }
+        },
+        "history": "developer",
+        "lengths_file": "docker.u32",
+        "live_mib": {
+          "max": 4383.064516067505,
+          "p50": 4247.8568477630615
+        },
+        "packs_at_end": 13,
+        "saves": 300,
+        "share_written_in_working_set": 0.3342164358973354,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 254.0,
+          "p90": 3248.0
+        },
+        "slots_written": 255161,
+        "written_slots_of_image": 2950
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.286186296382186,
+              "p50": 1.2345269928689868,
+              "p90": 1.2681195693210296
+            },
+            "restore_mib": {
+              "max": 4111.2046909332275,
+              "p50": 3840.806296348572,
+              "p90": 3971.8973140716553
+            },
+            "restore_objects": {
+              "max": 1002.0,
+              "p50": 951.0,
+              "p90": 985.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.468705994918159,
+              "p50": 1.3820854013897121,
+              "p90": 1.450175079717193
+            },
+            "restore_mib": {
+              "max": 4618.361491203308,
+              "p50": 4306.982748031616,
+              "p90": 4464.986186027527
+            },
+            "restore_objects": {
+              "max": 582.0,
+              "p50": 534.0,
+              "p90": 564.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.1601763000121037,
+              "p50": 1.1279102977345128,
+              "p90": 1.148172161755446
+            },
+            "restore_mib": {
+              "max": 3688.1578645706177,
+              "p50": 3481.8975687026978,
+              "p90": 3603.1960163116455
+            },
+            "restore_objects": {
+              "max": 1794.0,
+              "p50": 1729.0,
+              "p90": 1772.0
+            }
+          }
+        },
+        "history": "developer",
+        "lengths_file": "rust.u32",
+        "live_mib": {
+          "max": 3232.392614364624,
+          "p50": 3091.3495359420776
+        },
+        "packs_at_end": 17,
+        "saves": 300,
+        "share_written_in_working_set": 0.33350707984370653,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 286.0,
+          "p90": 3304.0
+        },
+        "slots_written": 255161,
+        "written_slots_of_image": 3875
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.2971395125228007,
+              "p50": 1.2297155220060065,
+              "p90": 1.2659826738625528
+            },
+            "restore_mib": {
+              "max": 6859.262896537781,
+              "p50": 5895.155251502991,
+              "p90": 6672.659414291382
+            },
+            "restore_objects": {
+              "max": 998.0,
+              "p50": 944.0,
+              "p90": 980.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.5000984683742802,
+              "p50": 1.3772113282581038,
+              "p90": 1.4296368587419312
+            },
+            "restore_mib": {
+              "max": 7630.346439361572,
+              "p50": 6598.411052703857,
+              "p90": 7444.110941886902
+            },
+            "restore_objects": {
+              "max": 581.0,
+              "p50": 531.0,
+              "p90": 558.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.1678208491072142,
+              "p50": 1.1215726154176133,
+              "p90": 1.1475828957043734
+            },
+            "restore_mib": {
+              "max": 6247.276989936829,
+              "p50": 5403.829261779785,
+              "p90": 6056.679388046265
+            },
+            "restore_objects": {
+              "max": 1791.0,
+              "p50": 1726.0,
+              "p90": 1766.0
+            }
+          }
+        },
+        "history": "developer",
+        "lengths_file": "apt.u32",
+        "live_mib": {
+          "max": 5522.632762908936,
+          "p50": 4877.665349960327
+        },
+        "packs_at_end": 21,
+        "saves": 300,
+        "share_written_in_working_set": 0.33361681448183694,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 238.0,
+          "p90": 3192.0
+        },
+        "slots_written": 255161,
+        "written_slots_of_image": 1888
+      },
+      {
+        "by_object_size": {
+          "16 chunks per object": {
+            "restore_amplification": {
+              "max": 1.2952301315322148,
+              "p50": 1.2350952862580125,
+              "p90": 1.2651235510772212
+            },
+            "restore_mib": {
+              "max": 5862.285268783569,
+              "p50": 5486.957869529724,
+              "p90": 5684.291580200195
+            },
+            "restore_objects": {
+              "max": 995.0,
+              "p50": 943.0,
+              "p90": 973.0
+            }
+          },
+          "32 chunks per object": {
+            "restore_amplification": {
+              "max": 1.509724957152326,
+              "p50": 1.372241966343716,
+              "p90": 1.427868310274587
+            },
+            "restore_mib": {
+              "max": 6567.314002990723,
+              "p50": 6130.966912269592,
+              "p90": 6373.1243534088135
+            },
+            "restore_objects": {
+              "max": 567.0,
+              "p50": 526.0,
+              "p90": 552.0
+            }
+          },
+          "8 chunks per object": {
+            "restore_amplification": {
+              "max": 1.159858370821945,
+              "p50": 1.1269065364052764,
+              "p90": 1.1480808012275079
+            },
+            "restore_mib": {
+              "max": 5314.651171684265,
+              "p50": 5010.665862083435,
+              "p90": 5192.486211776733
+            },
+            "restore_objects": {
+              "max": 1783.0,
+              "p50": 1724.0,
+              "p90": 1756.0
+            }
+          }
+        },
+        "history": "developer",
+        "lengths_file": "node.u32",
+        "live_mib": {
+          "max": 4692.641090393066,
+          "p50": 4408.224060058594
+        },
+        "packs_at_end": 22,
+        "saves": 300,
+        "share_written_in_working_set": 0.33386763651184936,
+        "slots": 12288,
+        "slots_stored_per_save": {
+          "p50": 286.0,
+          "p90": 3311.0
+        },
+        "slots_written": 255161,
+        "written_slots_of_image": 1196
+      }
+    ]
+  },
+  "upload_throughput_8_gib": {
+    "how": "spike/exp47_put_depth.py from bm-b (Hetzner HEL1, Ryzen 5 3600, 1 Gbit/s link: ethtool, measured) to Hetzner Object Storage nbg1 (24 ms), boto3 1.34.46 put_object (one PUT per object: no multipart; each body MD5-hashed for Content-MD5 before its request, not SHA-256 signed: UNSIGNED-PAYLOAD), random bytes, create-only; at least 8 GiB and at least 64 objects per PUT at once in each run (12 GiB at 16 x 12, 16 GiB at 32 x 8), three runs of each layout in turn. Run 3: 8x8, 16x8, 16x12, 32x8; run 4: the layouts with 64 chunks on their way (8x8, 16x4, 32x2). Each run: wall time, PUT times, per-stream rate (object size / median PUT time), the tail (from the end of the PUT that let the last one start, with all the PUTs at once still busy, to the end of the last) and the Python process's peak RSS (the harness's, not the node's: the node's memory per layout is under memory). Each body is built (two copies of the object size) inside the timed run, outside the PUT times: for 32 MiB objects the wall time exceeds objects x median PUT / PUTs at once by 3 to 5 s, for the others by under 1 s, in runs without slow PUTs; that excess also holds PUTs slower than the median and the tail, not only the copies. No retries in any run",
+    "why_16x4_is_slower": "measured: not a multipart threshold (one PUT per object), not the tail (about 0.5 s of 78 s) and not slow outliers (its slowest PUT 1.4 s); the gap is in the ordinary PUT: 0.61 s for 16 MiB with 4 at once against 0.59 s for 8 MiB with 8 at once. boto3 1.34.46 sends each body's MD5 (Content-MD5, computed before the request; payload not SHA-256 signed: UNSIGNED-PAYLOAD), measured from the request it builds; MD5 takes 20.5 ms per 16 MiB on bm-b (SHA-256 8.2 ms), measured. Inferred: a stream sends nothing while its next body is hashed; 8 streams on a full link hide that, 4 do not, which is about 3% of 0.61 s. The node hashes each object (SHA-256 and MD5) before its PUT the same way. 32 x 2 with 2 streams carried 42 to 44 MiB/s a stream, so a stream is not capped near 26 MiB/s; its third run lost 22% to several slow PUTs (at least three of 8.9 to 13.8 s)",
+    "run_3": {
+      "summary": {
+        "8 MiB x 8 at once": {
+          "mib_per_sec_median": 107.6,
+          "mib_per_sec_mean": 107.7,
+          "mib_per_sec_all": [
+            107.3,
+            107.6,
+            108.3
+          ],
+          "per_stream_mib_per_sec_p50": [
+            13.4,
+            13.4,
+            13.6
+          ],
+          "tail_secs": [
+            0.424,
+            0.51,
+            0.471
+          ],
+          "peak_rss_mib": [
+            220.9,
+            448.3,
+            449.6
+          ],
+          "retries": 0
+        },
+        "16 MiB x 8 at once": {
+          "mib_per_sec_median": 108.1,
+          "mib_per_sec_mean": 108.0,
+          "mib_per_sec_all": [
+            108.1,
+            108.5,
+            107.3
+          ],
+          "per_stream_mib_per_sec_p50": [
+            13.6,
+            13.5,
+            13.7
+          ],
+          "tail_secs": [
+            0.5,
+            1.038,
+            0.647
+          ],
+          "peak_rss_mib": [
+            349.7,
+            448.7,
+            481.3
+          ],
+          "retries": 0
+        },
+        "16 MiB x 12 at once": {
+          "mib_per_sec_median": 108.9,
+          "mib_per_sec_mean": 108.9,
+          "mib_per_sec_all": [
+            109.1,
+            108.8,
+            108.9
+          ],
+          "per_stream_mib_per_sec_p50": [
+            9.2,
+            9.1,
+            9.1
+          ],
+          "tail_secs": [
+            1.061,
+            1.099,
+            1.103
+          ],
+          "peak_rss_mib": [
+            480.5,
+            481.2,
+            481.4
+          ],
+          "retries": 0
+        },
+        "32 MiB x 8 at once": {
+          "mib_per_sec_median": 91.9,
+          "mib_per_sec_mean": 91.8,
+          "mib_per_sec_all": [
+            93.1,
+            90.3,
+            91.9
+          ],
+          "per_stream_mib_per_sec_p50": [
+            11.9,
+            11.6,
+            11.7
+          ],
+          "tail_secs": [
+            1.751,
+            2.604,
+            2.603
+          ],
+          "peak_rss_mib": [
+            704.1,
+            709.4,
+            672.6
+          ],
+          "retries": 0
+        }
+      },
+      "runs": {
+        "8 MiB x 8 at once": [
+          {
+            "objects": 1024,
+            "secs": 76.332,
+            "mib_per_sec": 107.3,
+            "put_secs": {
+              "p50": 0.598,
+              "p90": 0.668,
+              "p99": 0.76,
+              "max": 1.076
+            },
+            "mib_per_sec_per_stream_p50": 13.4,
+            "tail_secs": 0.424,
+            "peak_rss_mib": 220.9,
+            "retries": 0
+          },
+          {
+            "objects": 1024,
+            "secs": 76.154,
+            "mib_per_sec": 107.6,
+            "put_secs": {
+              "p50": 0.599,
+              "p90": 0.668,
+              "p99": 0.742,
+              "max": 0.946
+            },
+            "mib_per_sec_per_stream_p50": 13.4,
+            "tail_secs": 0.51,
+            "peak_rss_mib": 448.3,
+            "retries": 0
+          },
+          {
+            "objects": 1024,
+            "secs": 75.652,
+            "mib_per_sec": 108.3,
+            "put_secs": {
+              "p50": 0.588,
+              "p90": 0.651,
+              "p99": 0.788,
+              "max": 0.891
+            },
+            "mib_per_sec_per_stream_p50": 13.6,
+            "tail_secs": 0.471,
+            "peak_rss_mib": 449.6,
+            "retries": 0
+          }
+        ],
+        "16 MiB x 8 at once": [
+          {
+            "objects": 512,
+            "secs": 75.78,
+            "mib_per_sec": 108.1,
+            "put_secs": {
+              "p50": 1.173,
+              "p90": 1.259,
+              "p99": 1.496,
+              "max": 1.662
+            },
+            "mib_per_sec_per_stream_p50": 13.6,
+            "tail_secs": 0.5,
+            "peak_rss_mib": 349.7,
+            "retries": 0
+          },
+          {
+            "objects": 512,
+            "secs": 75.506,
+            "mib_per_sec": 108.5,
+            "put_secs": {
+              "p50": 1.185,
+              "p90": 1.264,
+              "p99": 1.485,
+              "max": 2.098
+            },
+            "mib_per_sec_per_stream_p50": 13.5,
+            "tail_secs": 1.038,
+            "peak_rss_mib": 448.7,
+            "retries": 0
+          },
+          {
+            "objects": 512,
+            "secs": 76.376,
+            "mib_per_sec": 107.3,
+            "put_secs": {
+              "p50": 1.168,
+              "p90": 1.259,
+              "p99": 2.677,
+              "max": 4.941
+            },
+            "mib_per_sec_per_stream_p50": 13.7,
+            "tail_secs": 0.647,
+            "peak_rss_mib": 481.3,
+            "retries": 0
+          }
+        ],
+        "16 MiB x 12 at once": [
+          {
+            "objects": 768,
+            "secs": 112.639,
+            "mib_per_sec": 109.1,
+            "put_secs": {
+              "p50": 1.748,
+              "p90": 1.804,
+              "p99": 2.013,
+              "max": 2.165
+            },
+            "mib_per_sec_per_stream_p50": 9.2,
+            "tail_secs": 1.061,
+            "peak_rss_mib": 480.5,
+            "retries": 0
+          },
+          {
+            "objects": 768,
+            "secs": 112.919,
+            "mib_per_sec": 108.8,
+            "put_secs": {
+              "p50": 1.752,
+              "p90": 1.835,
+              "p99": 1.972,
+              "max": 2.098
+            },
+            "mib_per_sec_per_stream_p50": 9.1,
+            "tail_secs": 1.099,
+            "peak_rss_mib": 481.2,
+            "retries": 0
+          },
+          {
+            "objects": 768,
+            "secs": 112.847,
+            "mib_per_sec": 108.9,
+            "put_secs": {
+              "p50": 1.764,
+              "p90": 1.85,
+              "p99": 2.381,
+              "max": 3.119
+            },
+            "mib_per_sec_per_stream_p50": 9.1,
+            "tail_secs": 1.103,
+            "peak_rss_mib": 481.4,
+            "retries": 0
+          }
+        ],
+        "32 MiB x 8 at once": [
+          {
+            "objects": 512,
+            "secs": 175.907,
+            "mib_per_sec": 93.1,
+            "put_secs": {
+              "p50": 2.697,
+              "p90": 2.848,
+              "p99": 2.931,
+              "max": 2.98
+            },
+            "mib_per_sec_per_stream_p50": 11.9,
+            "tail_secs": 1.751,
+            "peak_rss_mib": 704.1,
+            "retries": 0
+          },
+          {
+            "objects": 512,
+            "secs": 181.425,
+            "mib_per_sec": 90.3,
+            "put_secs": {
+              "p50": 2.754,
+              "p90": 2.911,
+              "p99": 3.049,
+              "max": 3.128
+            },
+            "mib_per_sec_per_stream_p50": 11.6,
+            "tail_secs": 2.604,
+            "peak_rss_mib": 709.4,
+            "retries": 0
+          },
+          {
+            "objects": 512,
+            "secs": 178.349,
+            "mib_per_sec": 91.9,
+            "put_secs": {
+              "p50": 2.725,
+              "p90": 2.865,
+              "p99": 2.97,
+              "max": 3.013
+            },
+            "mib_per_sec_per_stream_p50": 11.7,
+            "tail_secs": 2.603,
+            "peak_rss_mib": 672.6,
+            "retries": 0
+          }
+        ]
+      }
+    },
+    "run_4": {
+      "summary": {
+        "8 MiB x 8 at once": {
+          "mib_per_sec_median": 108.1,
+          "mib_per_sec_mean": 106.4,
+          "mib_per_sec_all": [
+            108.1,
+            108.5,
+            102.6
+          ],
+          "per_stream_mib_per_sec_p50": [
+            13.6,
+            13.6,
+            13.6
+          ],
+          "tail_secs": [
+            0.346,
+            0.414,
+            0.404
+          ],
+          "peak_rss_mib": [
+            220.8,
+            285.3,
+            310.3
+          ],
+          "retries": 0
+        },
+        "16 MiB x 4 at once": {
+          "mib_per_sec_median": 103.8,
+          "mib_per_sec_mean": 103.9,
+          "mib_per_sec_all": [
+            104.7,
+            103.8,
+            103.3
+          ],
+          "per_stream_mib_per_sec_p50": [
+            26.0,
+            26.3,
+            26.1
+          ],
+          "tail_secs": [
+            0.63,
+            0.493,
+            0.539
+          ],
+          "peak_rss_mib": [
+            285.6,
+            310.6,
+            294.8
+          ],
+          "retries": 0
+        },
+        "32 MiB x 2 at once": {
+          "mib_per_sec_median": 83.7,
+          "mib_per_sec_mean": 77.9,
+          "mib_per_sec_all": [
+            84.9,
+            83.7,
+            65.2
+          ],
+          "per_stream_mib_per_sec_p50": [
+            44.4,
+            43.5,
+            41.9
+          ],
+          "tail_secs": [
+            0.833,
+            0.5,
+            0.466
+          ],
+          "peak_rss_mib": [
+            349.3,
+            374.3,
+            358.5
+          ],
+          "retries": 0
+        }
+      },
+      "runs": {
+        "8 MiB x 8 at once": [
+          {
+            "objects": 1024,
+            "secs": 75.761,
+            "mib_per_sec": 108.1,
+            "put_secs": {
+              "p50": 0.59,
+              "p90": 0.655,
+              "p99": 0.762,
+              "max": 1.034
+            },
+            "mib_per_sec_per_stream_p50": 13.6,
+            "tail_secs": 0.346,
+            "peak_rss_mib": 220.8,
+            "retries": 0
+          },
+          {
+            "objects": 1024,
+            "secs": 75.531,
+            "mib_per_sec": 108.5,
+            "put_secs": {
+              "p50": 0.589,
+              "p90": 0.659,
+              "p99": 0.769,
+              "max": 0.95
+            },
+            "mib_per_sec_per_stream_p50": 13.6,
+            "tail_secs": 0.414,
+            "peak_rss_mib": 285.3,
+            "retries": 0
+          },
+          {
+            "objects": 1024,
+            "secs": 79.806,
+            "mib_per_sec": 102.6,
+            "put_secs": {
+              "p50": 0.59,
+              "p90": 0.674,
+              "p99": 2.148,
+              "max": 6.036
+            },
+            "mib_per_sec_per_stream_p50": 13.6,
+            "tail_secs": 0.404,
+            "peak_rss_mib": 310.3,
+            "retries": 0
+          }
+        ],
+        "16 MiB x 4 at once": [
+          {
+            "objects": 512,
+            "secs": 78.232,
+            "mib_per_sec": 104.7,
+            "put_secs": {
+              "p50": 0.615,
+              "p90": 0.696,
+              "p99": 0.804,
+              "max": 0.921
+            },
+            "mib_per_sec_per_stream_p50": 26.0,
+            "tail_secs": 0.63,
+            "peak_rss_mib": 285.6,
+            "retries": 0
+          },
+          {
+            "objects": 512,
+            "secs": 78.919,
+            "mib_per_sec": 103.8,
+            "put_secs": {
+              "p50": 0.609,
+              "p90": 0.695,
+              "p99": 0.876,
+              "max": 1.376
+            },
+            "mib_per_sec_per_stream_p50": 26.3,
+            "tail_secs": 0.493,
+            "peak_rss_mib": 310.6,
+            "retries": 0
+          },
+          {
+            "objects": 512,
+            "secs": 79.293,
+            "mib_per_sec": 103.3,
+            "put_secs": {
+              "p50": 0.612,
+              "p90": 0.715,
+              "p99": 0.776,
+              "max": 0.889
+            },
+            "mib_per_sec_per_stream_p50": 26.1,
+            "tail_secs": 0.539,
+            "peak_rss_mib": 294.8,
+            "retries": 0
+          }
+        ],
+        "32 MiB x 2 at once": [
+          {
+            "objects": 256,
+            "secs": 96.539,
+            "mib_per_sec": 84.9,
+            "put_secs": {
+              "p50": 0.72,
+              "p90": 0.813,
+              "p99": 0.873,
+              "max": 0.894
+            },
+            "mib_per_sec_per_stream_p50": 44.4,
+            "tail_secs": 0.833,
+            "peak_rss_mib": 349.3,
+            "retries": 0
+          },
+          {
+            "objects": 256,
+            "secs": 97.889,
+            "mib_per_sec": 83.7,
+            "put_secs": {
+              "p50": 0.735,
+              "p90": 0.822,
+              "p99": 0.88,
+              "max": 0.93
+            },
+            "mib_per_sec_per_stream_p50": 43.5,
+            "tail_secs": 0.5,
+            "peak_rss_mib": 374.3,
+            "retries": 0
+          },
+          {
+            "objects": 256,
+            "secs": 125.589,
+            "mib_per_sec": 65.2,
+            "put_secs": {
+              "p50": 0.764,
+              "p90": 0.824,
+              "p99": 8.93,
+              "max": 13.767
+            },
+            "mib_per_sec_per_stream_p50": 41.9,
+            "tail_secs": 0.466,
+            "peak_rss_mib": 358.5,
+            "retries": 0
+          }
+        ]
+      }
+    },
+    "first_save_50_gib_secs": {
+      "how": "51,200 MiB / the median rate (computed); the deadline is 540 s",
+      "8 MiB x 8 at once": 476,
+      "16 MiB x 8 at once": 474,
+      "16 MiB x 12 at once": 470,
+      "32 MiB x 8 at once": 557,
+      "8 MiB x 8 at once (run 4)": 474,
+      "16 MiB x 4 at once (run 4)": 493,
+      "32 MiB x 2 at once (run 4)": 612
+    },
+    "buckets": {
+      "run_3": {
+        "created_at": "2026-12-09T10:10:29Z",
+        "steady_after_secs": 292.7,
+        "rounds": 16,
+        "failed_rounds": 5,
+        "steady": true,
+        "deleted_at": "2026-12-09T10:37:58Z",
+        "gone_secs_after_delete": 2.2
+      },
+      "run_4": {
+        "created_at": "2026-12-09T10:38:59Z",
+        "steady_after_secs": 236.8,
+        "rounds": 12,
+        "failed_rounds": 3,
+        "steady": true,
+        "deleted_at": "2026-12-09T10:56:20Z",
+        "gone_secs_after_delete": 2.2
+      },
+      "note": "each made for its run and used once a HeadBucket and a PUT, GET and DELETE succeeded 5 times in a row; steady only after 293 and 237 s (5 and 3 failed rounds); deleted after, gone from the listing in 2.2 s"
+    }
+  },
+  "upload_throughput_by_depth": {
+    "how": "superseded by upload_throughput_8_gib: one upload of 512 MiB (64 objects or fewer) of random bytes as objects of a given size with a given number of PUTs at once, create-only, three times each, from bm-b to nbg1; two runs, each against one test bucket that answered steadily first. Too short: 16 MiB x 8 measured 99 here and 108 at 8 GiB",
+    "run_1": {
+      "8 MiB x 8 at once": {
+        "mib_per_sec_median": 101.0,
+        "mib_per_sec_all": [
+          93.2,
+          101.0,
+          102.0
+        ],
+        "retries": 0
+      },
+      "32 MiB x 2 at once": {
+        "mib_per_sec_median": 71.3,
+        "mib_per_sec_all": [
+          72.2,
+          70.0,
+          71.3
+        ],
+        "retries": 0
+      },
+      "32 MiB x 4 at once": {
+        "mib_per_sec_median": 87.1,
+        "mib_per_sec_all": [
+          86.7,
+          87.1,
+          87.3
+        ],
+        "retries": 0
+      },
+      "32 MiB x 8 at once": {
+        "mib_per_sec_median": 87.5,
+        "mib_per_sec_all": [
+          87.5,
+          90.3,
+          87.0
+        ],
+        "retries": 0
+      }
+    },
+    "run_2": {
+      "8 MiB x 8 at once": {
+        "mib_per_sec_median": 105.1,
+        "mib_per_sec_all": [
+          91.7,
+          105.1,
+          105.6
+        ],
+        "retries": 0
+      },
+      "16 MiB x 8 at once": {
+        "mib_per_sec_median": 99.1,
+        "mib_per_sec_all": [
+          93.5,
+          99.1,
+          101.9
+        ],
+        "retries": 0
+      },
+      "32 MiB x 8 at once": {
+        "mib_per_sec_median": 93.0,
+        "mib_per_sec_all": [
+          93.0,
+          92.6,
+          93.8
+        ],
+        "retries": 0
+      },
+      "16 MiB x 4 at once": {
+        "mib_per_sec_median": 96.6,
+        "mib_per_sec_all": [
+          88.9,
+          97.0,
+          96.6
+        ],
+        "retries": 0
+      }
+    }
+  },
+  "delete_rates_realistic_sizes": {
+    "how": "spike/exp47_delete_sweep.py: objects of about 2.9 MiB on average, one DELETE at a time (50) and one DeleteObjects of 100, 250, 500 and 1,000 keys, twice each; Hetzner from bm-b (HEL1) to nbg1, RustFS 1.0.7 and SeaweedFS 4.56 on bm-b's loopback",
+    "hetzner_nbg1_from_bm_b": {
+      "serial_per_sec": 20.1,
+      "batched_keys_per_sec": {
+        "100": 448.6,
+        "250": 572.2,
+        "500": 597.3,
+        "1000": 660.0
+      },
+      "batched_max_secs": {
+        "100": 0.2344,
+        "250": 0.4448,
+        "500": 0.8528,
+        "1000": 1.5791
+      },
+      "keys_not_reported": 0,
+      "errors": 0,
+      "listed_after": 0,
+      "retries": 0
+    },
+    "rustfs_1_0_7": {
+      "serial_per_sec": 14.8,
+      "batched_keys_per_sec": {
+        "100": 59.3,
+        "250": 59.4,
+        "500": 60.3,
+        "1000": 59.2
+      },
+      "batched_max_secs": {
+        "100": 1.7521,
+        "250": 4.2094,
+        "500": 8.2951,
+        "1000": 17.0777
+      },
+      "keys_not_reported": 0,
+      "errors": 0,
+      "listed_after": 0,
+      "retries": 0
+    },
+    "seaweedfs_4_56": {
+      "serial_per_sec": 724.1,
+      "batched_keys_per_sec": {
+        "100": 1808.3,
+        "250": 1562.5,
+        "500": 1121.5,
+        "1000": 1102.4
+      },
+      "batched_max_secs": {
+        "100": 0.0553,
+        "250": 0.1627,
+        "500": 0.4636,
+        "1000": 0.9327
+      },
+      "keys_not_reported": 0,
+      "errors": 0,
+      "listed_after": 0,
+      "retries": 0
+    }
+  },
+  "hetzner_test_bucket_2": {
+    "note": "the same way, for run 2 of the throughput",
+    "created_at": "2026-12-09T09:58:45Z",
+    "steady_after_secs": 121.7,
+    "rounds": 5,
+    "failed_rounds": 0,
+    "steady": true,
+    "deleted_at": "2026-12-09T10:01:54Z",
+    "gone_secs_after_delete": 2.2
+  },
+  "hetzner_test_bucket": {
+    "note": "one bucket for the runs of 2026-12-09 after fresh buckets answered NoSuchBucket for minutes: made, then used only once a HeadBucket and a PUT, GET and DELETE had succeeded 5 times in a row about 24 s apart; deleted at the end, gone from the listing 2.2 s after",
+    "created_at": "2026-12-09T09:36:11Z",
+    "steady_after_secs": 126.6,
+    "failed_rounds": 1,
+    "deleted_at": "2026-12-09T09:49:44Z"
+  },
+  "memory": {
+    "how": "from the code: an upload holds at most in-flight + waiting-for-links + channel + handoff + reader objects, where the links asked for at once equal the objects on their way (objects_in_flight(k) since decision A; each row assumes both are the stated number); a restore in-flight objects with 2 MiB each; computed, not measured",
+    "per_upload_mib": {
+      "8 chunks, 8 on their way (today)": 152,
+      "16 chunks, 8": 304,
+      "16 chunks, 12": 432,
+      "16 chunks, 4": 176,
+      "32 chunks, 8": 608,
+      "32 chunks, 4": 352,
+      "32 chunks, 2": 224
+    },
+    "per_restore_mib": {
+      "8 chunks, 8 (today)": 80,
+      "16 chunks, 8": 144,
+      "32 chunks, 2": 68
+    },
+    "per_server_worst": "14 uploads at once with Control's defaults (2 lanes, 6 idle Stops, 6 save retries): today 2.1 GiB, 16 chunks x 8 about 4.2 GiB, 16 x 4 about 2.4 GiB, 32 x 8 about 8.3 GiB, 32 x 2 about 3.1 GiB; requested Stops and promotions add one upload each"
+  },
+  "objects_and_bytes_per_hour_active_use": {
+    "how": "computed from exp33's tick series: the five-minute saves of the hours worked in (not the idle runs, not the hours left alone after work; a save counts if its window began before the work ended), hours from each save's window; objects = ceil(changed slots / k) + 1 manifest per save; bytes = uploaded. Means, estimates (zeros and compaction as in objects_per_save_real_use). capacity.md, How many servers one bucket holds, uses these",
+    "with_first_save": {
+      "saves": 296,
+      "hours": 25.04,
+      "objects_per_hour": {
+        "8": 1396.6,
+        "16": 707.4,
+        "32": 363.1
+      },
+      "gib_per_hour": 3.01
+    },
+    "without_first_save": {
+      "saves": 271,
+      "hours": 22.98,
+      "objects_per_hour": {
+        "8": 879.3,
+        "16": 448.7,
+        "32": 233.7
+      },
+      "gib_per_hour": 1.75
+    }
+  }
+}

@@ -1,0 +1,16 @@
+[Unit]
+Description=Ortam: network setup
+DefaultDependencies=no
+Conflicts=shutdown.target
+Wants=ortam-early.service
+After=ortam-early.service systemd-udevd.service local-fs.target
+Before=network.target docker.service shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=15
+ExecStart=/run/ortam-guest/ortam-guest network
+
+[Install]
+WantedBy=multi-user.target

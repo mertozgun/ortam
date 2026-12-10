@@ -1,0 +1,249 @@
+{
+  "experiment": "exp22-pool-metadata",
+  "git_commit": "8ddc878",
+  "kernel": "6.8.0-146-generic",
+  "lvm": "2.03.16(2) (2022-05-18)",
+  "chunk_bytes": 65536,
+  "metadata_bytes_per_pool_chunk_required": 256,
+  "pool_on": "a loop device over a file on the root filesystem",
+  "disjoint": {
+    "pool_mib": 8192,
+    "metadata_mib": 32,
+    "disk_mib": 2560,
+    "volumes": 3,
+    "mappings": 122880,
+    "pool_chunks": 131072,
+    "steps": [
+      {
+        "after": "disk written",
+        "data_pct": 31.25,
+        "metadata_pct": 12.51,
+        "metadata_pct_highest_during": 12.51
+      },
+      {
+        "after": "snapshot 1",
+        "data_pct": 31.25,
+        "metadata_pct": 12.51,
+        "metadata_pct_highest_during": 12.51
+      },
+      {
+        "after": "disk rewritten",
+        "data_pct": 62.5,
+        "metadata_pct": 14.82,
+        "metadata_pct_highest_during": 14.82
+      },
+      {
+        "after": "snapshot 2",
+        "data_pct": 62.5,
+        "metadata_pct": 14.82,
+        "metadata_pct_highest_during": 14.82
+      },
+      {
+        "after": "disk rewritten again",
+        "data_pct": 93.75,
+        "metadata_pct": 17.13,
+        "metadata_pct_highest_during": 17.19
+      }
+    ],
+    "metadata_blocks": 8192,
+    "metadata_bytes_per_pool_chunk_highest": 44.0,
+    "metadata_pct_highest": 17.19,
+    "pool_mode": "rw"
+  },
+  "shared": {
+    "pool_mib": 8192,
+    "metadata_mib": 32,
+    "disk_mib": 2560,
+    "volumes": 3,
+    "mappings": 122880,
+    "pool_chunks": 131072,
+    "steps": [
+      {
+        "after": "disk written",
+        "data_pct": 31.25,
+        "metadata_pct": 12.51,
+        "metadata_pct_highest_during": 12.51
+      },
+      {
+        "after": "snapshot 1",
+        "data_pct": 31.25,
+        "metadata_pct": 12.51,
+        "metadata_pct_highest_during": 12.51
+      },
+      {
+        "after": "every 100th chunk rewritten",
+        "data_pct": 31.56,
+        "metadata_pct": 14.82,
+        "metadata_pct_highest_during": 14.82
+      },
+      {
+        "after": "snapshot 2",
+        "data_pct": 31.56,
+        "metadata_pct": 14.82,
+        "metadata_pct_highest_during": 14.82
+      },
+      {
+        "after": "every 100th chunk from the 50th rewritten",
+        "data_pct": 31.88,
+        "metadata_pct": 18.73,
+        "metadata_pct_highest_during": 18.73
+      }
+    ],
+    "metadata_blocks": 8192,
+    "metadata_bytes_per_pool_chunk_highest": 47.9,
+    "metadata_pct_highest": 18.73,
+    "pool_mode": "rw"
+  },
+  "worst": {
+    "pool_mib": 8192,
+    "metadata_mib": 17,
+    "disk_mib": 2560,
+    "volumes": 3,
+    "mappings": 122880,
+    "pool_chunks": 131072,
+    "steps": [
+      {
+        "after": "disk written",
+        "data_pct": 31.25,
+        "metadata_pct": 14.02,
+        "metadata_pct_highest_during": 14.02
+      },
+      {
+        "after": "snapshot 1",
+        "data_pct": 31.25,
+        "metadata_pct": 14.02,
+        "metadata_pct_highest_during": 14.02
+      },
+      {
+        "after": "disk rewritten",
+        "data_pct": 62.5,
+        "metadata_pct": 17.71,
+        "metadata_pct_highest_during": 17.71
+      },
+      {
+        "after": "snapshot 2",
+        "data_pct": 62.5,
+        "metadata_pct": 17.71,
+        "metadata_pct_highest_during": 17.71
+      },
+      {
+        "after": "disk rewritten again",
+        "data_pct": 93.75,
+        "metadata_pct": 21.41,
+        "metadata_pct_highest_during": 21.5
+      },
+      {
+        "after": "two of three chunks of snap1 discarded",
+        "data_pct": 72.92,
+        "metadata_pct": 19.47,
+        "metadata_pct_highest_during": 21.41
+      },
+      {
+        "after": "two of three chunks of snap2 discarded",
+        "data_pct": 52.08,
+        "metadata_pct": 17.54,
+        "metadata_pct_highest_during": 19.47
+      },
+      {
+        "after": "two of three chunks of disk discarded",
+        "data_pct": 31.25,
+        "metadata_pct": 15.61,
+        "metadata_pct_highest_during": 17.54
+      },
+      {
+        "after": "metadata snapshot held",
+        "data_pct": 31.25,
+        "metadata_pct": 15.62,
+        "metadata_pct_highest_during": 15.62
+      },
+      {
+        "after": "the disk's remaining chunks rewritten while it is held",
+        "data_pct": 31.25,
+        "metadata_pct": 15.62,
+        "metadata_pct_highest_during": 15.62
+      },
+      {
+        "after": "every chunk of the disk written while it is held",
+        "data_pct": 52.08,
+        "metadata_pct": 19.34,
+        "metadata_pct_highest_during": 19.34
+      },
+      {
+        "after": "metadata snapshot released",
+        "data_pct": 52.08,
+        "metadata_pct": 17.52,
+        "metadata_pct_highest_during": 19.34
+      }
+    ],
+    "metadata_blocks": 5120,
+    "metadata_bytes_per_pool_chunk_highest": 34.4,
+    "metadata_pct_highest": 21.5,
+    "pool_mode": "rw"
+  },
+  "pinned": {
+    "no metadata snapshot": {
+      "volume_chunks": 16384,
+      "data_chunks_before_removal": 49152,
+      "data_chunks_after_removal": 32768,
+      "data_chunks_after_release": 32768,
+      "given_back_at_removal": 16384,
+      "given_back_by_the_release": 0,
+      "lvremove_s": 0.148
+    },
+    "metadata snapshot held": {
+      "volume_chunks": 16384,
+      "data_chunks_before_removal": 49152,
+      "data_chunks_after_removal": 49152,
+      "data_chunks_after_release": 32768,
+      "given_back_at_removal": 0,
+      "given_back_by_the_release": 16384,
+      "lvremove_s": 0.125
+    },
+    "metadata snapshot held and read by thin_delta": {
+      "volume_chunks": 16384,
+      "data_chunks_before_removal": 49152,
+      "data_chunks_after_removal": 49152,
+      "data_chunks_after_release": 32768,
+      "given_back_at_removal": 0,
+      "given_back_by_the_release": 16384,
+      "lvremove_s": 0.132
+    },
+    "a_held_metadata_snapshot_keeps_removed_blocks": true
+  },
+  "ignored": {
+    "pool_status_discards": "ignore_discard",
+    "no metadata snapshot": {
+      "data_chunks": {
+        "written": 16384,
+        "after blkdiscard": 16384,
+        "after punch-hole": 16384,
+        "after zero-out": 16384,
+        "after rewrite": 16384
+      },
+      "blkdiscard": "blkdiscard: BLKDISCARD: /dev/ortam_m_vg/disk ioctl failed: Operation not supported",
+      "punch_hole": "fallocate: fallocate failed: keep size mode is unsupported",
+      "zero_out": "exit 0",
+      "data_use_never_moved": true
+    },
+    "metadata snapshot held": {
+      "data_chunks": {
+        "written": 16384,
+        "after blkdiscard": 16384,
+        "after punch-hole": 16384,
+        "after zero-out": 16384,
+        "after rewrite": 16384,
+        "after release": 16384
+      },
+      "blkdiscard": "blkdiscard: BLKDISCARD: /dev/ortam_m_vg/disk ioctl failed: Operation not supported",
+      "punch_hole": "fallocate: fallocate failed: keep size mode is unsupported",
+      "zero_out": "exit 0",
+      "data_use_never_moved": true
+    },
+    "discards_change_nothing": true
+  },
+  "metadata_pct_highest": 18.73,
+  "metadata_pct_highest_at_the_least_metadata": 21.5,
+  "metadata_bytes_per_pool_chunk_highest": 47.9,
+  "metadata_bytes_per_pool_chunk_derived_worst": 107,
+  "passed": true
+}

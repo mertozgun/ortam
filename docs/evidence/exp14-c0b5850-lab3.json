@@ -1,0 +1,2430 @@
+{
+  "experiment": "exp14_vertical_slice_2node_hardened",
+  "timestamp": "2026-12-03T12:58:08Z",
+  "setup": "2-node loopback on single bare-metal host + real authenticated RustFS 1.0.7 S3 (zero S3 keys on compute nodes!) + real PostgreSQL 16 + real LVM-thin + Cloud Hypervisor v55.0",
+  "provenance": {
+    "host_uname": "Linux lab-3 6.8.0-146-generic #146-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep  3 16:12:30 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "host_kernel": "6.8.0-146-generic",
+    "host_label": "lab3",
+    "guest_kernel": {
+      "version": "linux-6.8.0-149-generic-a3c3653032d5",
+      "kernel_release": "6.8.0-149-generic",
+      "vmlinuz_sha256": "9e9bb539fbf5e25c3fa737180e3586dacd0922257cdffe319daf8e5ceecaeaf0",
+      "apt_snapshot": "20261201T000000Z"
+    },
+    "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+    "lvm_version": "LVM version:     2.03.16(2) (2022-05-18)",
+    "thin_delta_version": "0.9.0",
+    "s3_server_version": "rustfs 1.0.7\nbuild time   : 2026-11-26 03:54:01 +00:00\nbuild profile: release\nbuild os     : linux-x86_64\nbuild target : x86_64-unknown-linux-musl\nrust version : rustc 1.100.0 (0ef1bc386 2026-11-09)\nrust channel : stable-x86_64-unknown-linux-musl\ngit branch   : \ngit commit   : 03c8a1733d57a6ffc3095f63f765d396f5d04a3a\ngit tag      : 1.0.7\ngit status   :",
+    "compute_nodes_have_zero_s3_keys": true,
+    "git_commit": "c0b5850",
+    "master_key_0600_rejected": true,
+    "harness_sha256": "a641b38ff3a6c229a854236b381040dfc1563e650faa5cee69b5f00afbb5cd28"
+  },
+  "gates": {
+    "14a_node1_ssh_exec_output": {
+      "boot_ms": 1756,
+      "small_lv_gib": 20,
+      "internal_route_on_public_listener_status": 404,
+      "internal_plain_http_refused": true,
+      "internal_without_certificate_status": 401,
+      "other_nodes_execution_completion_status": 403,
+      "node_rpc_with_another_nodes_certificate_status": 403,
+      "node_rpc_without_certificate_refused": true,
+      "join_token_reuse_refused": true,
+      "split_brain_start_status": 409,
+      "async_live_streaming_before_exit_ok": true,
+      "guest_sshd_count": 0,
+      "sigkill_nonzero_exit_ok": true,
+      "pty_ok": true,
+      "sftp_ok": true,
+      "direct_tcpip_forward_ok": true,
+      "controlmaster_32_concurrent_ok": true,
+      "passed": true
+    },
+    "14o_operability": {
+      "health": {
+        "ok": true
+      },
+      "control": {
+        "database_version": "16.15 (Ubuntu 16.15-0ubuntu0.24.04.1)",
+        "protocol": 1,
+        "version": "0.1.0"
+      },
+      "nodes": {
+        "node-1": {
+          "status": "online",
+          "heartbeat_age_secs": 0,
+          "version": "0.1.0",
+          "protocol": 1,
+          "protocol_supported": true,
+          "running_sandboxes": 1,
+          "vm_units_on_host": 1,
+          "pool_data_used_pct": 0.1,
+          "pool_metadata_used_pct": 0.3,
+          "certificate_expires_at": "2027-03-03T12:58:12Z",
+          "certificate_end_on_disk": "Mar  3 12:58:12 2027 GMT"
+        },
+        "node-2": {
+          "status": "online",
+          "heartbeat_age_secs": 1,
+          "version": "0.1.0",
+          "protocol": 1,
+          "protocol_supported": true,
+          "running_sandboxes": 0,
+          "vm_units_on_host": 0,
+          "pool_data_used_pct": 0.1,
+          "pool_metadata_used_pct": 0.3,
+          "certificate_expires_at": "2027-03-03T12:58:12Z",
+          "certificate_end_on_disk": "Mar  3 12:58:12 2027 GMT"
+        }
+      },
+      "host_pool_pct": {
+        "data": 0.13,
+        "metadata": 0.32
+      },
+      "certificates": {
+        "api_expires_at": null,
+        "cluster_ca_expires_at": "2036-11-30T12:57:52Z",
+        "control_expires_at": "2026-12-06T12:58:12Z"
+      },
+      "cluster_ca_end_on_disk": "Nov 30 12:57:52 2036 GMT",
+      "wal_archive": {
+        "archive_mode": "off",
+        "archived_count": 0,
+        "failed_count": 0,
+        "failing": false,
+        "last_archived_at": null,
+        "last_archived_wal": null,
+        "last_failed_at": null,
+        "last_failed_wal": null
+      },
+      "saves_needing_attention": 0,
+      "node_ahead_refused": {
+        "status": 412,
+        "error": "the node speaks protocol 2 and Control speaks protocol 1: upgrade Control first, then the nodes"
+      },
+      "health_while_database_refuses": {
+        "status": 503,
+        "body": {
+          "error": "Control cannot reach its database",
+          "ok": false
+        },
+        "connections_dropped": 7
+      },
+      "health_back_after_s": 0.01,
+      "passed": true
+    },
+    "14h_base_image": {
+      "version": "ubuntu-24.04-38e3e6b651e2",
+      "sha256": "38e3e6b651e27e37e7fd5695461ce1811f43e2f837ac6cd773152af206564802",
+      "image_bytes": 4294967296,
+      "archive_bytes": 286171156,
+      "apt_snapshot": "20261201T000000Z",
+      "packages_sha256": "89c86b1ce0b900ead5d643e8c0a30c22dec5e2e7ba0b2e90cec3131e3346fc6e",
+      "build_reused": false,
+      "build_or_reuse_s": 146.4,
+      "base_add_twice_second_uploads_nothing": true,
+      "both_nodes_fetched_and_verified": true,
+      "guest_root_fs_gib": 19.6,
+      "guest_sshd_or_postgres_packages__modules_dir__machine_id_bytes": [
+        "0",
+        "6.8.0-149-generic",
+        "33"
+      ],
+      "wiped_base_refetched_on_cold_start": true,
+      "cold_start_with_refetch_s": 12.8,
+      "guest_program": {
+        "probe": "sha256 of /run/ortam-guest/ortam-guest, running guest's exe, mount source fstype first option, ortam-guest on the Sandbox's disk, blockdev --getro, root touch refused read-only, root remount rw exit code, root dd to the device refused",
+        "node_guest_sha256": "421716a73e310926cf3a483202669a0d48439dddb0d009587f3bfc75e8e931f6",
+        "on_new_sandbox": [
+          "421716a73e310926cf3a483202669a0d48439dddb0d009587f3bfc75e8e931f6",
+          "/run/ortam-guest/ortam-guest",
+          "/dev/vdc",
+          "ext4",
+          "ro",
+          "not-on-disk",
+          "1",
+          "1",
+          "remount_rw_rc=32",
+          "1"
+        ],
+        "running_clone_after_its_node_was_upgraded": [
+          "421716a73e310926cf3a483202669a0d48439dddb0d009587f3bfc75e8e931f6",
+          "/run/ortam-guest/ortam-guest",
+          "/dev/vdc",
+          "ext4",
+          "ro",
+          "not-on-disk",
+          "1",
+          "1",
+          "remount_rw_rc=32",
+          "1"
+        ],
+        "upgraded_node_guest_sha256": "640b72f45553bd0aac132804468313f04967191a88bed38c5267490cde138a57",
+        "next_start_on_the_upgraded_node": [
+          "640b72f45553bd0aac132804468313f04967191a88bed38c5267490cde138a57",
+          "/run/ortam-guest/ortam-guest",
+          "/dev/vdc",
+          "ext4",
+          "ro",
+          "not-on-disk",
+          "1",
+          "1",
+          "remount_rw_rc=32",
+          "1"
+        ]
+      },
+      "clone_identity": {
+        "probe": "machine-id, D-Bus machine-id path, SSH host keys, hostname, systemd-networkd state, DHCP clients installed",
+        "original": [
+          "62113cae6eeb439e9bdf4d0c55c632bb",
+          "/etc/machine-id",
+          "0",
+          "ortam",
+          "networkd=inactive",
+          "dhcp_clients=0"
+        ],
+        "clone_first_boot": [
+          "86ed1a610528400d9be4b8b8f7567771",
+          "/etc/machine-id",
+          "0",
+          "ortam",
+          "networkd=inactive",
+          "dhcp_clients=0"
+        ],
+        "clone_warm_restart": [
+          "86ed1a610528400d9be4b8b8f7567771",
+          "/etc/machine-id",
+          "0",
+          "ortam",
+          "networkd=inactive",
+          "dhcp_clients=0"
+        ],
+        "clone_cold_start_from_its_own_save": [
+          "86ed1a610528400d9be4b8b8f7567771",
+          "/etc/machine-id",
+          "0",
+          "ortam",
+          "networkd=inactive",
+          "dhcp_clients=0"
+        ],
+        "original_cold_start_from_its_own_save": [
+          "62113cae6eeb439e9bdf4d0c55c632bb",
+          "/etc/machine-id",
+          "0",
+          "ortam",
+          "networkd=inactive",
+          "dhcp_clients=0"
+        ],
+        "clone_has_the_original_data": true,
+        "docker_engine_id_original_and_clone": [
+          "3b6bb2a9-10a5-450e-b824-4f8cf0dd74aa",
+          "3b6bb2a9-10a5-450e-b824-4f8cf0dd74aa"
+        ],
+        "systemd_random_seed_service_environment": "Environment="
+      },
+      "create_with_unknown_field": {
+        "status": 400,
+        "error": "Failed to deserialize the JSON body into the target type: sizee: unknown field `sizee`, expected one of `name`, `size`, `snapshot_id`, `isolated`, `protected`, `idle_stop_secs` at line 1 column 41"
+      },
+      "data_sha256_matches_after_refetch": true,
+      "local_hash_mismatch_start_status": 502,
+      "local_hash_mismatch_refused": true,
+      "wrong_archive_start_status": 502,
+      "wrong_archive_refused": true,
+      "no_volume_from_wrong_archive": true,
+      "unused_base_collected_by_gc": true,
+      "default_base_kept_by_gc": true,
+      "passed": true
+    },
+    "14n_kernel": {
+      "host_kernel": "6.8.0-146-generic",
+      "first": {
+        "version": "linux-6.8.0-149-generic-a3c3653032d5",
+        "kernel_release": "6.8.0-149-generic",
+        "size_bytes": 221249536,
+        "archive_bytes": 152180642,
+        "vmlinuz_sha256": "9e9bb539fbf5e25c3fa737180e3586dacd0922257cdffe319daf8e5ceecaeaf0"
+      },
+      "second": {
+        "version": "linux-6.8.0-151-generic-5b908c7e9c63",
+        "kernel_release": "6.8.0-151-generic",
+        "size_bytes": 221249536,
+        "archive_bytes": 152200564,
+        "vmlinuz_sha256": "fc6f2a37b8dafff46ac1ff66361503b1f6eeab0e2df680447299235b7d6453be"
+      },
+      "both_nodes_fetched_and_verified": true,
+      "guest_uname__modules_dir__wireguard_tun_netfilter_loaded__modules_read_only": [
+        "6.8.0-149-generic",
+        "6.8.0-149-generic",
+        "1",
+        "1"
+      ],
+      "guest_kernel_is_not_the_hosts": true,
+      "kernel_move": {
+        "from": "linux-6.8.0-149-generic-a3c3653032d5",
+        "sandboxes_moved": 3,
+        "still_running_on_from": 3,
+        "to": "linux-6.8.0-151-generic-5b908c7e9c63"
+      },
+      "running_guest_keeps_its_kernel_after_move": "6.8.0-149-generic",
+      "after_next_start": [
+        "6.8.0-151-generic",
+        "6.8.0-151-generic",
+        "1",
+        "1"
+      ],
+      "data_intact_across_the_kernel_change": true,
+      "passed": true
+    },
+    "14l_reported_facts": {
+      "revoke": {
+        "revocation_delivered": true,
+        "processes_ended": true,
+        "answered_ms": 24,
+        "client_cut_off_ms": 24,
+        "session_processes_left": 0,
+        "passed": true
+      },
+      "revoke_resisted": {
+        "kill_files_hidden": "1",
+        "revocation_delivered": true,
+        "processes_ended": false,
+        "answered_ms": 1033,
+        "client_cut_off_ms": 1033,
+        "session_processes_left": 1,
+        "passed": true
+      },
+      "cgroup_kill_timing": {
+        "cgroup_empty_after_kill_us": {
+          "1": [
+            5298,
+            4401,
+            4381,
+            4414,
+            4457
+          ],
+          "50": [
+            11256,
+            9918,
+            10595,
+            9964,
+            9095
+          ],
+          "500": [
+            63496,
+            61483,
+            58865,
+            60707,
+            59482
+          ]
+        },
+        "slowest_us": 63496,
+        "guest_wait_us": 1000000,
+        "passed": true
+      },
+      "cancel": {
+        "running": {
+          "status": 200,
+          "outcome": "cancelled",
+          "processes_left": 0
+        },
+        "ended": {
+          "status": 200,
+          "outcome": "exited",
+          "guest_answer": {
+            "ev": "ok",
+            "detail": "no such Execution is running"
+          }
+        },
+        "racing_statuses": [
+          200
+        ],
+        "passed": true
+      },
+      "credentials": {
+        "deliver": {
+          "ev": "ok",
+          "detail": null
+        },
+        "filesystem_owner_mode": [
+          "tmpfs",
+          "1000:1000",
+          "700",
+          "1000:1000",
+          "700",
+          "1000:1000",
+          "600",
+          "1000:1000",
+          "600"
+        ],
+        "developer_reads_them": true,
+        "withdraw": {
+          "ev": "ok",
+          "detail": null
+        },
+        "withdraw_again": {
+          "ev": "ok",
+          "detail": null
+        },
+        "after_withdraw": "gone",
+        "passed": true
+      },
+      "ssh_host_certificate": {
+        "admin_socket_served_while_waiting": true,
+        "no_connection_while_waiting": true,
+        "served_after_certificate_ms": 903,
+        "exit_code_for_a_file_that_is_no_certificate": 1,
+        "it_said": [
+          "    2: invalid Base64 encoding"
+        ],
+        "passed": true
+      },
+      "snapshots_in_a_row": {
+        "first": 201,
+        "second": 201,
+        "passed": true
+      },
+      "paged_listing": {
+        "pages": 6,
+        "keys": 11,
+        "reached_the_last_page": true,
+        "bad_pages": [],
+        "passed": true
+      },
+      "signature_error": {
+        "error": "presigned GET http://127.0.0.1:9000/ortam-slice/packs/signature-error-34b7e72b-de8b-402c-be70-bd536eb48ebf/0000000000000000?<redacted> failed (403 Forbidden): SignatureDoesNotMatch (body withheld: it repeats signing data)",
+        "names_code": true,
+        "passed": true,
+        "refused": true,
+        "shows_signing_data": false
+      },
+      "passed": true
+    },
+    "14m_host_privileges": {
+      "vm_processes": {
+        "a": {
+          "uid": [
+            "70171",
+            "70171",
+            "70171",
+            "70171"
+          ],
+          "gid": [
+            "993",
+            "993",
+            "993",
+            "993"
+          ],
+          "groups": [
+            "993"
+          ],
+          "caps": {
+            "CapInh": "0000000000000000",
+            "CapPrm": "0000000000000000",
+            "CapEff": "0000000000000000",
+            "CapBnd": "0000000000000000",
+            "CapAmb": "0000000000000000"
+          },
+          "no_new_privs": "1",
+          "seccomp": "2",
+          "own_network_namespace": true,
+          "own_mount_namespace": true,
+          "interfaces_held": [
+            "otap171"
+          ],
+          "slice": "ortam-vm.slice"
+        },
+        "b": {
+          "uid": [
+            "70172",
+            "70172",
+            "70172",
+            "70172"
+          ],
+          "gid": [
+            "993",
+            "993",
+            "993",
+            "993"
+          ],
+          "groups": [
+            "993"
+          ],
+          "caps": {
+            "CapInh": "0000000000000000",
+            "CapPrm": "0000000000000000",
+            "CapEff": "0000000000000000",
+            "CapBnd": "0000000000000000",
+            "CapAmb": "0000000000000000"
+          },
+          "no_new_privs": "1",
+          "seccomp": "2",
+          "own_network_namespace": true,
+          "own_mount_namespace": true,
+          "interfaces_held": [
+            "otap172"
+          ],
+          "slice": "ortam-vm.slice"
+        },
+        "different_users": true,
+        "passed": true
+      },
+      "vm_jail": {
+        "run_directories_are_on": [
+          [
+            "ortam-runs",
+            "/var/lib/ortam-slice/node1/runs",
+            "tmpfs",
+            "rw,relatime,size=16384k,nr_inodes=16384,mode=700,inode64",
+            "0",
+            "0"
+          ]
+        ],
+        "inside_the_jail": {
+          "uid": "70171",
+          "cap_eff": "0000000000000000",
+          "reads_own_disk": "yes",
+          "reads_other_disk": "no",
+          "reads_any_other_device": "no",
+          "reads_node_identity": "no",
+          "reads_master_key": "no",
+          "lists_node_state": "no",
+          "lists_other_run_dir": "no",
+          "connects_other_api_socket": "no",
+          "writes_own_run_dir": "yes",
+          "writes_root": "no",
+          "writes_tmp": "no",
+          "writes_dev": "no",
+          "writes_var_tmp": "no",
+          "writes_run": "no",
+          "writes_dev_shm": "no",
+          "writes_dev_mqueue": "no",
+          "writes_var_lib_ortam-slice_node1": "no",
+          "creates_interface": "no",
+          "opens_tun": "no",
+          "opens_inet_socket": "no",
+          "connects_host_abstract_socket": "no",
+          "files_it_can_add_to_its_run_dir": "12",
+          "writes_a_megabyte_to_its_run_dir": "no",
+          "interfaces": "0",
+          "root_holds": "bin dev lib lib64 proc run sbin srv sys usr var ",
+          "dev_holds": "char core fd full hugepages kvm log mqueue null ortam_vg ptmx pts random shm stderr stdin stdout tty urandom zero "
+        },
+        "as_the_vm_user_without_the_jail": {
+          "uid": "70171",
+          "cap_eff": "0000000000000000",
+          "reads_own_disk": "yes",
+          "reads_other_disk": "no",
+          "reads_any_other_device": "no",
+          "reads_node_identity": "no",
+          "reads_master_key": "no",
+          "lists_node_state": "no",
+          "lists_other_run_dir": "no",
+          "connects_other_api_socket": "no",
+          "writes_own_run_dir": "no",
+          "writes_root": "no",
+          "writes_tmp": "yes",
+          "writes_dev": "no",
+          "writes_var_tmp": "yes",
+          "writes_run": "no",
+          "writes_dev_shm": "yes",
+          "writes_dev_mqueue": "yes",
+          "writes_var_lib_ortam-slice_node1": "no",
+          "creates_interface": "no",
+          "opens_tun": "yes",
+          "opens_inet_socket": "yes",
+          "connects_host_abstract_socket": "yes"
+        },
+        "as_root_every_probe_works": {
+          "uid": "0",
+          "cap_eff": "000001ffffffffff",
+          "reads_own_disk": "yes",
+          "reads_other_disk": "yes",
+          "reads_any_other_device": "yes",
+          "reads_node_identity": "yes",
+          "reads_master_key": "yes",
+          "lists_node_state": "yes",
+          "lists_other_run_dir": "yes",
+          "connects_other_api_socket": "yes",
+          "writes_own_run_dir": "yes",
+          "writes_root": "yes",
+          "writes_tmp": "yes",
+          "writes_dev": "yes",
+          "writes_var_tmp": "yes",
+          "writes_run": "yes",
+          "writes_dev_shm": "yes",
+          "writes_dev_mqueue": "yes",
+          "writes_var_lib_ortam-slice_node1": "yes",
+          "creates_interface": "yes",
+          "opens_tun": "yes",
+          "opens_inet_socket": "yes",
+          "connects_host_abstract_socket": "yes"
+        },
+        "passed": true
+      },
+      "ortam_ssh": {
+        "process": {
+          "uid": [
+            "999",
+            "999",
+            "999",
+            "999"
+          ],
+          "cap_eff": "0000000000000000",
+          "cap_bnd": "0000000000000000",
+          "no_new_privs": "1",
+          "seccomp": "2"
+        },
+        "in_its_unit": {
+          "uid": "999",
+          "reads_own_host_key": "yes",
+          "reads_node_identity": "no",
+          "reads_master_key": "no",
+          "lists_node_state": "no",
+          "reads_a_sandbox_disk": "no",
+          "lists_a_run_dir": "no",
+          "connects_a_vm_vsock_socket": "no",
+          "connects_a_vm_api_socket": "no",
+          "calls_the_node_rpc_listener": "no",
+          "node_socket_says": "{\"error\":\"not a request: unknown variant `start_sandbox`, expected `ssh_authorize` or `ssh_verify` at line 1 column 16\"}",
+          "own_admin_socket_says": "ConnectionResetError: [Errno 104] Connection reset by peer"
+        },
+        "as_its_user_without_the_unit": {
+          "uid": "999",
+          "reads_own_host_key": "yes",
+          "reads_node_identity": "no",
+          "reads_master_key": "no",
+          "lists_node_state": "no",
+          "reads_a_sandbox_disk": "no",
+          "lists_a_run_dir": "no",
+          "connects_a_vm_vsock_socket": "no",
+          "connects_a_vm_api_socket": "no",
+          "calls_the_node_rpc_listener": "no",
+          "node_socket_says": "{\"error\":\"not a request: unknown variant `start_sandbox`, expected `ssh_authorize` or `ssh_verify` at line 1 column 16\"}",
+          "own_admin_socket_says": "ConnectionResetError: [Errno 104] Connection reset by peer"
+        },
+        "node_socket": {
+          "owner": [
+            0,
+            988
+          ],
+          "mode": "0o660"
+        },
+        "nobody_at_the_node_socket": {
+          "node_socket_says": "PermissionError: [Errno 13] Permission denied"
+        },
+        "nobody_with_the_socket_mode_opened": {
+          "node_socket_says": "ConnectionResetError: [Errno 104] Connection reset by peer"
+        },
+        "root_at_the_admin_socket": "{\"connected_sandboxes\":[\"45b5214c-41cd-4abd-b88f-ab16cf395ba7\"]}",
+        "passed": true
+      },
+      "memory": {
+        "sizes": {
+          "small": {
+            "ram_mib": 2048,
+            "guest_held_mib": "1637",
+            "memory_max_mib": 2208,
+            "unit_uses_mib": 2025.4,
+            "of_that_guest_ram_mib": 2016.0,
+            "beyond_guest_ram_mib": 9.4,
+            "peak_mib": 2026.6,
+            "file_cache_mib": 0.0,
+            "kernel_mib": 8.3,
+            "swap_max": "0",
+            "oom_group": "1",
+            "threads": 79,
+            "tasks_max": "1024"
+          },
+          "medium": {
+            "ram_mib": 4096,
+            "guest_held_mib": "3499",
+            "memory_max_mib": 4288,
+            "unit_uses_mib": 4051.2,
+            "of_that_guest_ram_mib": 4036.0,
+            "beyond_guest_ram_mib": 15.2,
+            "peak_mib": 4051.4,
+            "file_cache_mib": 0.0,
+            "kernel_mib": 13.7,
+            "swap_max": "0",
+            "oom_group": "1",
+            "threads": 80,
+            "tasks_max": "1024"
+          },
+          "large": {
+            "ram_mib": 8192,
+            "guest_held_mib": "7506",
+            "memory_max_mib": 8448,
+            "unit_uses_mib": 8133.3,
+            "of_that_guest_ram_mib": 8108.0,
+            "beyond_guest_ram_mib": 25.3,
+            "peak_mib": 8133.8,
+            "file_cache_mib": 0.0,
+            "kernel_mib": 23.7,
+            "swap_max": "0",
+            "oom_group": "1",
+            "threads": 80,
+            "tasks_max": "1024"
+          }
+        },
+        "over_the_limit": {
+          "vm_process_gone": true,
+          "killed_by_the_oom_killer": true,
+          "sandbox_state_after": "Lost",
+          "neighbours": {
+            "b": "alive",
+            "c": "alive"
+          },
+          "neighbour_processes_alive": true
+        },
+        "passed": true
+      },
+      "cpu": {
+        "quota": {
+          "large": "4s",
+          "small": "2s"
+        },
+        "weight": {
+          "large": "400",
+          "small": "200"
+        },
+        "four_vcpus_eight_busy_loops_pct": 398.0,
+        "the_same_with_the_quota_lowered_to_100_pct": 100.0,
+        "on_two_cpus_pct": {
+          "large_weight_400": 133.6,
+          "small_weight_200": 66.0
+        },
+        "passed": true
+      },
+      "ksm": {
+        "exit": 1,
+        "said": [
+          "Error: KSM is on (/sys/kernel/mm/ksm/run is 1): merged memory pages let one Sandbox learn about another's memory. Turn it off (echo 0 > /sys/kernel/mm/ksm/run; deploy/host-prepare.sh makes that permanent) and start again"
+        ],
+        "passed": true
+      },
+      "speed": {
+        "scp_1_gib": [
+          {
+            "upload_mib_s": 57.1,
+            "download_mib_s": 242.0,
+            "vm_held_back_by_its_quota_ms": {
+              "upload": 0,
+              "download": 630
+            }
+          },
+          {
+            "upload_mib_s": 59.7,
+            "download_mib_s": 238.7,
+            "vm_held_back_by_its_quota_ms": {
+              "upload": 14,
+              "download": 873
+            }
+          },
+          {
+            "upload_mib_s": 62.0,
+            "download_mib_s": 230.6,
+            "vm_held_back_by_its_quota_ms": {
+              "upload": 6,
+              "download": 815
+            }
+          }
+        ],
+        "download_mib_s_without_the_cpu_ceiling": [
+          285.4,
+          313.9
+        ],
+        "same_bytes": true,
+        "warm_start_ms": [
+          2622,
+          1855,
+          2677,
+          2658,
+          2638
+        ],
+        "passed": true
+      },
+      "devices": {
+        "stopped_vm_uid": 70171,
+        "devices_it_still_owns": [],
+        "devices_of_users_without_a_vm": [],
+        "passed": true
+      },
+      "ortam_control_unit": {
+        "process": {
+          "uid": [
+            "997",
+            "997",
+            "997",
+            "997"
+          ],
+          "cap_eff": "0000000000000000",
+          "cap_bnd": "0000000000000000",
+          "no_new_privs": "1"
+        },
+        "answers_its_operator": [
+          200,
+          {
+            "nodes": []
+          }
+        ],
+        "in_its_unit": {
+          "uid": "997",
+          "reads_node_identity": "no",
+          "reads_a_sandbox_disk": "no",
+          "writes_var_lib": "no",
+          "reads_its_master_key": "yes"
+        },
+        "passed": true
+      },
+      "passed": true
+    },
+    "14g_unattended": {
+      "execute_wakes_stopped": {
+        "wake_ms": 2761,
+        "state_after": "Running",
+        "passed": true
+      },
+      "two_executes_one_start": {
+        "starts": 1,
+        "passed": true
+      },
+      "cancel": {
+        "processes_before": 3,
+        "processes_after": 0,
+        "cancel_ms": 60,
+        "answer": {
+          "exit_code": -1,
+          "finished": true,
+          "id": "48fe4201-0beb-462f-b6bb-020d50fd98f3",
+          "is_live": false,
+          "learned_state": null,
+          "outcome": "cancelled",
+          "sandbox_id": "8b5b1700-bf66-4496-a2d9-1e60cd593719",
+          "stderr_bytes": 0,
+          "stderr_truncated": false,
+          "stdout_bytes": 0,
+          "stdout_truncated": false
+        },
+        "second_cancel_same_answer": true,
+        "cancel_of_ended_execution": "exited",
+        "passed": true
+      },
+      "storage_outage_at_stop": {
+        "retry_base_secs": 5,
+        "stop_answer": {
+          "final_uploaded": false,
+          "host_detail": "download presigned manifest manifests/node-2/8b52caf7-d88a-452b-b1ea-a5cc92faee65.bin.enc: presigned GET http://127.0.0.1:9000/ortam-slice/manifests/node-2/8b52caf7-d88a-452b-b1ea-a5cc92faee65.bin.enc?<redacted> transport error: error sending request",
+          "id": "8b5b1700-bf66-4496-a2d9-1e60cd593719",
+          "local_ahead_of_s3": true,
+          "restore_point_id": "8b52caf7-d88a-452b-b1ea-a5cc92faee65",
+          "save_status": "failed",
+          "state": "Stopped",
+          "sync_ok": true
+        },
+        "status_after_stop": {
+          "state": "Stopped",
+          "save_status": "failed",
+          "local_ahead_of_s3": true,
+          "save_retry": {
+            "attempts": 0,
+            "host_detail": "download presigned manifest manifests/node-2/8b52caf7-d88a-452b-b1ea-a5cc92faee65.bin.enc: presigned GET http://127.0.0.1:9000/ortam-slice/manifests/node-2/8b52caf7-d88a-452b-b1ea-a5cc92faee65.bin.enc?<redacted> transport error: error sending request",
+            "next_attempt_at": "2026-12-03T13:04:08.811733Z"
+          }
+        },
+        "retry_while_storage_down": {
+          "attempts": 1,
+          "host_detail": "502 Bad Gateway: node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"download presigned manifest manifests/node-2/8b52caf7-d88a-452b-b1ea-a5cc92faee65.bin.enc: presigned GET http://127.0.0.1:9000/ortam-slice/manifests/node-2/8b52caf7-d88a-452b-b1ea-a5cc92faee65.bin.enc?<redacted> transport error: error sending request\"}",
+          "next_attempt_at": "2026-12-03T13:04:20.484445Z"
+        },
+        "healed_after_storage_back_ms": 11302,
+        "status_after_heal": {
+          "state": "Stopped",
+          "save_status": "current",
+          "local_ahead_of_s3": false,
+          "save_retry": null,
+          "restore_point": {
+            "age_secs": 1,
+            "captured_at": "2026-12-03T13:04:20.672667Z",
+            "id": "a26fa668-3a15-44cd-bed0-c5d4833f6cc1"
+          }
+        },
+        "holder_node": "node-2",
+        "cold_start_node": "node-1",
+        "cold_start_restored_from_s3": true,
+        "sha256_matches": true,
+        "passed": true
+      },
+      "passed": true
+    },
+    "14j_sandbox_networking": {
+      "host": {
+        "egress_interface": "enp65s0f0",
+        "public_addr": "lab-3",
+        "lan_gateway": "lab-3-gateway",
+        "found_before_the_run": {
+          "ip_forward": "0",
+          "forward_policy": "-P FORWARD ACCEPT",
+          "ufw_status": "Status: inactive",
+          "ufw_added": "Added user rules (see 'ufw status' for running firewall):\n(None)\n",
+          "docker": "inactive",
+          "containerd": "inactive",
+          "nft_tables": [
+            "table ip filter",
+            "table ip nat",
+            "table ip6 filter",
+            "table ip6 nat"
+          ],
+          "ufw_chains": "0",
+          "docker_user_rules": []
+        }
+      },
+      "guests": {
+        "a_node1": "10.200.2.174",
+        "b_node1": "10.200.2.178",
+        "c_node2": "10.200.3.154"
+      },
+      "tables": [
+        "table inet ortam_230_caps",
+        "table inet ortam_170_caps",
+        "table inet ortam_230",
+        "table arp ortam_230",
+        "table inet ortam_170",
+        "table arp ortam_170"
+      ],
+      "cli_smoke": {
+        "login": {
+          "exit": 0,
+          "stdout": "Logged in to http://127.0.0.1:8080 with the operator key 'bootstrap' (fbd1ab221e90493e).\nFor plain `ssh <name>.ortam`, run `ortam ssh-config --write` once.",
+          "stderr": ""
+        },
+        "ls": {
+          "exit": 0,
+          "stdout": "Running  small  no         current  2026-12-03T13:04:51Z  node-2\nnet-b    b6157eeb-f359-470a-8125-a26219c62600  Running  small  no         current  2026-12-03T13:04:48Z  node-1\nnet-a    a04457fe-54dc-476b-909a-ebc947b18625  Running  small  no         current  2026-12-03T13:04:45Z  node-1\nslice-1  45b5214c-41cd-4abd-b88f-ab16cf395ba7  Running  small  no         current  2026-12-03T12:58:15Z  node-1",
+          "stderr": ""
+        },
+        "exec": {
+          "exit": 0,
+          "stdout": "ok",
+          "stderr": ""
+        },
+        "passed": true
+      },
+      "no_host_firewall": {
+        "from_guest_a_node1": {
+          "own_listener": "reached",
+          "resolver": "reached",
+          "ping_public": "reached",
+          "dns_udp": "reached",
+          "https_by_name": "reached",
+          "sibling_other_node_ping": "blocked",
+          "broadcast_ping": "blocked",
+          "rfc1918_172_16": "blocked",
+          "rfc1918_192_168": "blocked",
+          "host_tap_addr_ping": "blocked",
+          "cgnat_100_64": "blocked",
+          "host_lan_gateway_ping": "blocked",
+          "host_public_addr_ping": "blocked",
+          "rfc1918_10": "blocked",
+          "sibling_same_node_ping": "blocked",
+          "metadata_ping": "blocked",
+          "metadata_tcp": "blocked",
+          "host_public_addr_control_8080": "blocked",
+          "host_tap_addr_ssh1_2221": "blocked",
+          "host_public_addr_canary": "blocked",
+          "host_public_addr_ssh1_2221": "blocked",
+          "sibling_same_node_tap_addr_sshd": "blocked",
+          "sibling_other_node_tcp_8000": "blocked",
+          "sibling_other_node_tap_addr_sshd": "blocked",
+          "sibling_same_node_tcp_8000": "blocked",
+          "host_tap_addr_node1_rpc_9101": "blocked",
+          "host_public_addr_node1_rpc_9101": "blocked",
+          "host_tap_addr_control_8080": "blocked",
+          "host_tap_addr_sshd": "blocked",
+          "host_tap_addr_canary": "blocked",
+          "host_tap_addr_control_internal_8081": "blocked",
+          "host_public_addr_node2_rpc_9102": "blocked",
+          "host_public_addr_ssh2_2222": "blocked",
+          "host_public_addr_control_internal_8081": "blocked",
+          "host_public_addr_sshd": "blocked",
+          "host_public_addr_postgres_drill_5433": "blocked",
+          "host_public_addr_storage_9000": "blocked",
+          "host_tap_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_ssh2_2222": "blocked",
+          "host_tap_addr_postgres_drill_5433": "blocked",
+          "host_tap_addr_storage_9000": "blocked",
+          "host_tap_addr_postgres_5432": "blocked",
+          "host_public_addr_postgres_5432": "blocked"
+        },
+        "from_guest_b_node1": {
+          "ping_public": "reached",
+          "resolver": "reached",
+          "own_listener": "reached",
+          "dns_udp": "reached",
+          "https_by_name": "reached",
+          "broadcast_ping": "blocked",
+          "metadata_ping": "blocked",
+          "rfc1918_192_168": "blocked",
+          "rfc1918_10": "blocked",
+          "cgnat_100_64": "blocked",
+          "host_tap_addr_ping": "blocked",
+          "host_lan_gateway_ping": "blocked",
+          "host_public_addr_ping": "blocked",
+          "rfc1918_172_16": "blocked",
+          "sibling_same_node_ping": "blocked",
+          "sibling_other_node_ping": "blocked",
+          "host_public_addr_canary": "blocked",
+          "host_tap_addr_sshd": "blocked",
+          "host_public_addr_control_8080": "blocked",
+          "host_public_addr_control_internal_8081": "blocked",
+          "host_tap_addr_control_internal_8081": "blocked",
+          "host_tap_addr_canary": "blocked",
+          "metadata_tcp": "blocked",
+          "host_public_addr_sshd": "blocked",
+          "host_tap_addr_node1_rpc_9101": "blocked",
+          "host_public_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_control_8080": "blocked",
+          "host_public_addr_node1_rpc_9101": "blocked",
+          "host_tap_addr_ssh2_2222": "blocked",
+          "sibling_other_node_tap_addr_sshd": "blocked",
+          "sibling_same_node_tcp_8000": "blocked",
+          "sibling_other_node_tcp_8000": "blocked",
+          "host_tap_addr_postgres_5432": "blocked",
+          "host_public_addr_postgres_5432": "blocked",
+          "host_tap_addr_ssh1_2221": "blocked",
+          "host_tap_addr_postgres_drill_5433": "blocked",
+          "host_public_addr_ssh2_2222": "blocked",
+          "host_public_addr_ssh1_2221": "blocked",
+          "host_public_addr_postgres_drill_5433": "blocked",
+          "sibling_same_node_tap_addr_sshd": "blocked",
+          "host_tap_addr_storage_9000": "blocked",
+          "host_public_addr_storage_9000": "blocked"
+        },
+        "from_guest_c_node2": {
+          "own_listener": "reached",
+          "resolver": "reached",
+          "ping_public": "reached",
+          "dns_udp": "reached",
+          "https_by_name": "reached",
+          "rfc1918_10": "blocked",
+          "broadcast_ping": "blocked",
+          "rfc1918_172_16": "blocked",
+          "host_lan_gateway_ping": "blocked",
+          "host_public_addr_ping": "blocked",
+          "metadata_ping": "blocked",
+          "cgnat_100_64": "blocked",
+          "rfc1918_192_168": "blocked",
+          "host_tap_addr_ping": "blocked",
+          "sibling_other_node_a_ping": "blocked",
+          "sibling_other_node_b_ping": "blocked",
+          "host_tap_addr_node1_rpc_9101": "blocked",
+          "host_tap_addr_sshd": "blocked",
+          "host_public_addr_node1_rpc_9101": "blocked",
+          "host_public_addr_node2_rpc_9102": "blocked",
+          "host_public_addr_ssh1_2221": "blocked",
+          "host_tap_addr_control_8080": "blocked",
+          "host_tap_addr_ssh1_2221": "blocked",
+          "host_tap_addr_control_internal_8081": "blocked",
+          "host_public_addr_control_internal_8081": "blocked",
+          "host_public_addr_sshd": "blocked",
+          "metadata_tcp": "blocked",
+          "host_public_addr_canary": "blocked",
+          "host_tap_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_canary": "blocked",
+          "host_public_addr_postgres_drill_5433": "blocked",
+          "host_tap_addr_ssh2_2222": "blocked",
+          "host_public_addr_control_8080": "blocked",
+          "host_public_addr_storage_9000": "blocked",
+          "host_tap_addr_storage_9000": "blocked",
+          "host_public_addr_ssh2_2222": "blocked",
+          "host_tap_addr_postgres_5432": "blocked",
+          "host_tap_addr_postgres_drill_5433": "blocked",
+          "host_public_addr_postgres_5432": "blocked",
+          "sibling_other_node_a_tcp_8000": "blocked",
+          "sibling_other_node_a_tap_addr_sshd": "blocked",
+          "sibling_other_node_b_tcp_8000": "blocked",
+          "sibling_other_node_b_tap_addr_sshd": "blocked"
+        },
+        "host_can_reach_what_guests_cannot": {
+          "sshd_on_public_addr": "reached",
+          "sshd_on_tap_addr": "reached",
+          "canary_on_public_addr": "reached",
+          "canary_on_tap_addr": "reached",
+          "lan_gateway_ping": "reached"
+        },
+        "from_host_to_guests": {
+          "ping_a": "blocked",
+          "tcp_8000_a": "blocked",
+          "ping_c": "blocked",
+          "tcp_8000_c": "blocked"
+        },
+        "forward_policy": "-P FORWARD ACCEPT",
+        "ip_forward": "0",
+        "passed": true
+      },
+      "packet_from_outside_for_someone_else": {
+        "routed_before_any_node_ip_forward_0": false,
+        "routed_with_only_the_egress_forwarding_sysctl_on": true,
+        "routed_with_nodes_running": false,
+        "dropped_by_the_nodes_rule": 3,
+        "rule_absent_once_docker_turned_ip_forward_on": true,
+        "passed": true
+      },
+      "nft_fails_and_table_lost": {
+        "node_restarted_while_links_were_down": {
+          "link_up_while_node_down": false,
+          "guest_a_after_restart": {
+            "ping_public": "reached",
+            "host_public_addr_sshd": "blocked"
+          }
+        },
+        "links_down_after_table_loss_ms": 32,
+        "fault_in_v1_nodes": "Sandbox interfaces are down: nft did not load the table ortam_170: nft [\"-f\", \"-\"] failed (exit status: 1): nft: broken for the test",
+        "table_while_nft_fails": "absent",
+        "guest_a_while_nft_fails": {
+          "exec_works": "reached",
+          "ping_public": "blocked",
+          "sibling_ping": "blocked",
+          "tcp_public": "blocked",
+          "host_public_addr_sshd": "blocked",
+          "host_tap_addr_sshd": "blocked"
+        },
+        "ssh_to_guest_a_while_nft_fails": "SSH_WHILE_BROKEN",
+        "guest_on_other_node_while_nft_fails": {
+          "ping_public": "reached"
+        },
+        "start_on_the_node_while_nft_fails": {
+          "status": 502,
+          "answer": "{\"error\": \"node start not done: HTTP 422 Unprocessable Entity: {\\\"error\\\":\\\"nft did not load the table ortam_170: nft [\\\\\\\"-f\\\\\\\", \\\\\\\"-\\\\\\\"] failed (exit status: 1): nft: broken for the test\\\"}\"}"
+        },
+        "table_and_link_back_after_nft_works_ms": 309,
+        "guest_a_after": {
+          "ping_public": "reached",
+          "https_by_name": "reached",
+          "sibling_ping": "blocked",
+          "host_public_addr_sshd": "blocked"
+        },
+        "passed": true
+      },
+      "nft_hangs_and_tables_lost": {
+        "links_down_after_ms": 10121,
+        "fault_in_v1_nodes_after_ms": 11650,
+        "fault_in_v1_nodes": "Sandbox interfaces are down: nft [\"-s\", \"list\", \"table\", \"inet\", \"ortam_170_caps\"] did not finish within 10000 ms",
+        "caps_table_while_nft_hangs": "absent",
+        "guest_a_while_nft_hangs": {
+          "exec_works": "reached",
+          "ping_public": "blocked",
+          "host_public_addr_sshd": "blocked"
+        },
+        "tables_and_link_back_after_nft_answers_ms": 7658,
+        "guest_a_after": {
+          "ping_public": "reached",
+          "https_by_name": "reached",
+          "sibling_ping": "blocked",
+          "host_public_addr_sshd": "blocked"
+        },
+        "passed": true
+      },
+      "iptables_hangs": {
+        "fault_in_v1_nodes": "Sandbox interfaces are up, but: allow Sandbox traffic through the host firewall (iptables, ufw): iptables [\"-w\", \"-C\", \"DOCKER-USER\", \"-i\", \"otap+\", \"-o\", \"enp65s0f0\", \"-j\", \"ACCEPT\"] did not finish within 10000 ms",
+        "guest_a_link_up": true,
+        "guest_a_while_iptables_hangs": {
+          "ping_public": "reached",
+          "https_by_name": "reached",
+          "host_public_addr_sshd": "blocked"
+        },
+        "passed": true
+      },
+      "sweep_hangs": {
+        "links_down_after_ms": 13191,
+        "fault_in_v1_nodes": "Sandbox interfaces are down: closed connections could not be deleted from the connection tracking table: delete the Sandboxes' connections in state TIME_WAIT: conntrack [\"-D\", \"-s\", \"10.200.0.0/16\", \"-p\", \"tcp\", \"--state\", \"TIME_WAIT\"] did not finish within 9999 ms",
+        "guest_a_while_the_sweep_hangs": {
+          "exec_works": "reached",
+          "ping_public": "blocked"
+        },
+        "link_back_after_conntrack_answers_ms": 6123,
+        "guest_a_after": {
+          "ping_public": "reached",
+          "host_public_addr_sshd": "blocked"
+        },
+        "passed": true
+      },
+      "connection_cap": {
+        "host_nf_conntrack_max": 262144,
+        "share_per_sandbox": 2184,
+        "cap_per_sandbox": 1092,
+        "new_per_second": 40,
+        "burst": 273,
+        "connections_attempted": 1492,
+        "guest_connections_tracked_before": 0,
+        "tracked_to_the_test_address": 1092,
+        "dropped_by_the_cap_rule": 400,
+        "dropped_by_the_rate_rule": 0,
+        "host_table_entries_before_and_at_cap": [
+          3753,
+          2377
+        ],
+        "after_node_restart_100_more_attempts": {
+          "tracked_to_the_test_address": 1092,
+          "dropped_by_the_cap_and_rate_rules": 100
+        },
+        "capped_guest": {
+          "new_connection_from_the_capped_guest": "blocked"
+        },
+        "sibling_guest": {
+          "ping_public": "reached",
+          "https_by_name": "reached"
+        },
+        "host": {
+          "https": "reached",
+          "ping": "reached"
+        },
+        "capped_guest_after_its_connections_ended": {
+          "new_connection": "reached"
+        },
+        "passed": true
+      },
+      "caps_table_replaced_at_cap": {
+        "caps_table_and_link_back_after_ms": 332,
+        "tracked_to_the_test_address_before": 1092,
+        "tracked_to_the_test_address_at_reload": 0,
+        "guest_connections_tracked_at_reload": 0,
+        "connections_attempted_after": 1492,
+        "tracked_to_the_test_address_after": 1092,
+        "dropped_by_the_cap_and_rate_rules_after": 400,
+        "capped_guest_after": {
+          "new_connection_from_the_capped_guest": "blocked"
+        },
+        "passed": true
+      },
+      "connection_churn": {
+        "share_per_sandbox": 2184,
+        "tcp_connections_attempted": 3000,
+        "connected": 1798,
+        "loop_secs": 38.2,
+        "guest_entries_in_the_hosts_table_samples": 78,
+        "guest_entries_in_the_hosts_table_most": 436,
+        "longest_time_left_of_a_closed_connection_secs": 120,
+        "closed_connections_tracked_at_most_during": 436,
+        "closed_connections_tracked_25s_later": 0,
+        "new_connections_dropped_by_the_rate_rule": 1202,
+        "sibling_and_host_during": {
+          "sibling_ping_public": "reached",
+          "sibling_https_by_name": "reached",
+          "host_https": "reached",
+          "host_ping": "reached"
+        },
+        "guest_a_after": {
+          "new_connection": "reached"
+        },
+        "passed": true
+      },
+      "spoofing": {
+        "probes": {
+          "own_address_ping": "reached",
+          "sibling_source_address_ping": "blocked",
+          "sibling_source_address_tcp": "blocked",
+          "other_mac_ping": "blocked",
+          "own_mac_again_ping": "reached"
+        },
+        "packets_dropped_by_the_address_and_mac_rule": 7,
+        "fragments_dropped_of_a_spoofed_3_fragment_datagram": 3,
+        "passed": true
+      },
+      "arp": {
+        "host_public_addr_asked_on_the_tap": "lab-3 INCOMPLETE",
+        "tap_gateway_addr": "10.200.2.173 lladdr 12:3d:39:61:66:17 REACHABLE",
+        "forged_arp_requests_sent": 20,
+        "forged_requests_dropped": 20,
+        "forged_senders_in_the_hosts_neighbour_table": [],
+        "passed": true
+      },
+      "ipv6": {
+        "tap_disable_ipv6": true,
+        "tap_has_no_ipv6_address": true,
+        "probes": {
+          "host_global_addr_sshd": "blocked",
+          "host_global_addr_ping": "blocked",
+          "public_resolver_ping": "blocked",
+          "https_ipv6_only": "blocked"
+        },
+        "with_ipv6_turned_back_on_for_the_tap": {
+          "host_can_reach": {
+            "sshd_on_tap_link_local": "reached"
+          },
+          "probes": {
+            "host_tap_link_local_sshd": "blocked",
+            "host_global_addr_sshd": "blocked",
+            "public_resolver_ping": "blocked",
+            "host_global_addr_ping": "blocked",
+            "host_tap_link_local_ping": "blocked",
+            "https_ipv6_only": "blocked"
+          },
+          "packets_dropped_by_the_ipv6_rule": 13
+        },
+        "passed": true
+      },
+      "isolated": {
+        "interfaces_in_guest_besides_lo": "",
+        "host_taps_unchanged_by_its_start": true,
+        "probes_on_node1": {
+          "exec_works": "reached",
+          "ping_public": "blocked",
+          "tcp_public": "blocked",
+          "ping_ipv6": "blocked",
+          "ping_host": "blocked",
+          "resolver": "blocked",
+          "https_by_name": "blocked",
+          "dns_udp": "blocked"
+        },
+        "ssh": "ISOLATED_SSH_OK",
+        "probes_after_start_on_node2": {
+          "exec_works": "reached",
+          "tcp_public": "blocked",
+          "ping_public": "blocked"
+        },
+        "passed": true
+      },
+      "node_restart": {
+        "ping_interval_ms": 20,
+        "ping_sent": 900,
+        "ping_received": 900,
+        "ping_lost": 0,
+        "longest_gap_between_replies_ms": 28.2,
+        "node_down_secs": 2.09,
+        "tcp_download_bytes": 1800000,
+        "tcp_download_secs": 17.160456,
+        "tcp_download_http_status": "200",
+        "same_table_while_node_down": true,
+        "table_state_the_restarted_node_found": "InPlace",
+        "same_table_after_restart": true,
+        "passed": true
+      },
+      "table_changed_by_someone_else": {
+        "put_back_after_ms": {
+          "nft delete table inet": 72,
+          "nft flush table inet": 73,
+          "nft flush chain inet from_guest": 86,
+          "nft delete table arp": 79
+        },
+        "probes_after": {
+          "ping_public": "reached",
+          "sibling_ping": "blocked",
+          "host_public_addr_sshd": "blocked"
+        },
+        "passed": true
+      },
+      "host_nat_rules_of_its_own": {
+        "probes": {
+          "public_addr_port_8099_redirected_to_host_sshd": "blocked",
+          "public_addr_port_8098_dnat_to_lan_gateway": "blocked"
+        },
+        "packets_dropped_by_the_input_rule": 3,
+        "packets_dropped_by_the_forward_rule_after_nat": 3,
+        "passed": true
+      },
+      "slot_reuse": {
+        "address_of_both": [
+          "10.200.2.182",
+          "10.200.2.182"
+        ],
+        "flows_tracked_while_d_ran": {
+          "tcp_443": 1,
+          "udp_4444": 1
+        },
+        "flows_still_tracked_after_d_was_deleted": {
+          "tcp_443": 1,
+          "udp_4444": 1
+        },
+        "flows_tracked_once_e_runs_in_the_slot": {
+          "tcp_443": 0,
+          "udp_4444": 0
+        },
+        "passed": true
+      },
+      "nodes_refused": {
+        "base_200_while_170_and_230_run": "Error: --tap-base-idx 200 overlaps the ortam-node running on this host with --tap-base-idx 230: the bases of two nodes on one host must be at least 60 apart",
+        "base_230_while_230_runs": "Error: another ortam-node on this host already runs with --tap-base-idx 230",
+        "base_230_other_state_dir_while_node2_is_down_and_its_vm_runs": "Error: interface otap230 is held open by a VM this node does not know: another ortam-node's VMs (another --state-dir) use these slots; start that node, or stop its VMs, or choose another --tap-base-idx",
+        "node2_on_base_300_with_a_vm_on_slot_230": "    a running VM uses network slot 230, outside this node's slots 300 to 359: start the node with the --tap-base-idx it had when the VM started",
+        "guest_c_after_node2_is_back": {
+          "ping_public": "reached",
+          "host_public_addr_sshd": "blocked"
+        },
+        "passed": true
+      },
+      "ufw_enabled": {
+        "from_guest_a_node1": {
+          "own_listener": "reached",
+          "ping_public": "reached",
+          "dns_udp": "reached",
+          "resolver": "reached",
+          "https_by_name": "reached",
+          "host_tap_addr_ping": "blocked",
+          "host_public_addr_ping": "blocked",
+          "sibling_same_node_ping": "blocked",
+          "sibling_other_node_ping": "blocked",
+          "rfc1918_172_16": "blocked",
+          "host_lan_gateway_ping": "blocked",
+          "rfc1918_10": "blocked",
+          "rfc1918_192_168": "blocked",
+          "metadata_ping": "blocked",
+          "cgnat_100_64": "blocked",
+          "broadcast_ping": "blocked",
+          "host_public_addr_sshd": "blocked",
+          "host_tap_addr_canary": "blocked",
+          "host_public_addr_canary": "blocked",
+          "metadata_tcp": "blocked",
+          "host_public_addr_storage_9000": "blocked",
+          "sibling_same_node_tcp_8000": "blocked",
+          "sibling_same_node_tap_addr_sshd": "blocked",
+          "sibling_other_node_tap_addr_sshd": "blocked",
+          "host_public_addr_control_internal_8081": "blocked",
+          "sibling_other_node_tcp_8000": "blocked",
+          "host_tap_addr_sshd": "blocked",
+          "host_public_addr_control_8080": "blocked",
+          "host_tap_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_ssh1_2221": "blocked",
+          "host_public_addr_postgres_drill_5433": "blocked",
+          "host_tap_addr_control_internal_8081": "blocked",
+          "host_public_addr_node2_rpc_9102": "blocked",
+          "host_public_addr_node1_rpc_9101": "blocked",
+          "host_public_addr_postgres_5432": "blocked",
+          "host_tap_addr_ssh2_2222": "blocked",
+          "host_tap_addr_control_8080": "blocked",
+          "host_public_addr_ssh2_2222": "blocked",
+          "host_public_addr_ssh1_2221": "blocked",
+          "host_tap_addr_node1_rpc_9101": "blocked",
+          "host_tap_addr_postgres_drill_5433": "blocked",
+          "host_tap_addr_postgres_5432": "blocked",
+          "host_tap_addr_storage_9000": "blocked"
+        },
+        "from_guest_b_node1": {
+          "ping_public": "reached",
+          "resolver": "reached",
+          "own_listener": "reached",
+          "dns_udp": "reached",
+          "https_by_name": "reached",
+          "sibling_other_node_ping": "blocked",
+          "host_tap_addr_ping": "blocked",
+          "broadcast_ping": "blocked",
+          "host_lan_gateway_ping": "blocked",
+          "cgnat_100_64": "blocked",
+          "host_public_addr_ping": "blocked",
+          "rfc1918_192_168": "blocked",
+          "rfc1918_10": "blocked",
+          "sibling_same_node_ping": "blocked",
+          "metadata_ping": "blocked",
+          "rfc1918_172_16": "blocked",
+          "host_tap_addr_canary": "blocked",
+          "sibling_other_node_tcp_8000": "blocked",
+          "host_public_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_ssh1_2221": "blocked",
+          "host_public_addr_sshd": "blocked",
+          "host_public_addr_storage_9000": "blocked",
+          "metadata_tcp": "blocked",
+          "host_tap_addr_postgres_drill_5433": "blocked",
+          "sibling_other_node_tap_addr_sshd": "blocked",
+          "host_tap_addr_control_internal_8081": "blocked",
+          "host_tap_addr_control_8080": "blocked",
+          "host_public_addr_control_internal_8081": "blocked",
+          "host_tap_addr_sshd": "blocked",
+          "host_tap_addr_node1_rpc_9101": "blocked",
+          "host_public_addr_canary": "blocked",
+          "host_tap_addr_ssh2_2222": "blocked",
+          "host_public_addr_control_8080": "blocked",
+          "sibling_same_node_tcp_8000": "blocked",
+          "host_public_addr_ssh2_2222": "blocked",
+          "host_tap_addr_postgres_5432": "blocked",
+          "host_public_addr_postgres_5432": "blocked",
+          "sibling_same_node_tap_addr_sshd": "blocked",
+          "host_tap_addr_storage_9000": "blocked",
+          "host_public_addr_ssh1_2221": "blocked",
+          "host_public_addr_node1_rpc_9101": "blocked",
+          "host_tap_addr_node2_rpc_9102": "blocked",
+          "host_public_addr_postgres_drill_5433": "blocked"
+        },
+        "from_guest_c_node2": {
+          "ping_public": "reached",
+          "resolver": "reached",
+          "own_listener": "reached",
+          "dns_udp": "reached",
+          "https_by_name": "reached",
+          "rfc1918_192_168": "blocked",
+          "host_public_addr_ping": "blocked",
+          "metadata_ping": "blocked",
+          "host_lan_gateway_ping": "blocked",
+          "rfc1918_172_16": "blocked",
+          "cgnat_100_64": "blocked",
+          "rfc1918_10": "blocked",
+          "sibling_other_node_a_ping": "blocked",
+          "host_tap_addr_ping": "blocked",
+          "broadcast_ping": "blocked",
+          "sibling_other_node_b_ping": "blocked",
+          "metadata_tcp": "blocked",
+          "host_tap_addr_sshd": "blocked",
+          "host_tap_addr_canary": "blocked",
+          "host_public_addr_canary": "blocked",
+          "host_public_addr_sshd": "blocked",
+          "sibling_other_node_a_tap_addr_sshd": "blocked",
+          "sibling_other_node_b_tcp_8000": "blocked",
+          "sibling_other_node_b_tap_addr_sshd": "blocked",
+          "host_tap_addr_storage_9000": "blocked",
+          "host_tap_addr_control_8080": "blocked",
+          "host_tap_addr_control_internal_8081": "blocked",
+          "host_public_addr_postgres_drill_5433": "blocked",
+          "host_tap_addr_postgres_5432": "blocked",
+          "host_public_addr_storage_9000": "blocked",
+          "host_public_addr_postgres_5432": "blocked",
+          "host_tap_addr_postgres_drill_5433": "blocked",
+          "host_public_addr_ssh2_2222": "blocked",
+          "host_public_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_ssh2_2222": "blocked",
+          "host_public_addr_control_internal_8081": "blocked",
+          "host_tap_addr_node1_rpc_9101": "blocked",
+          "host_public_addr_node1_rpc_9101": "blocked",
+          "host_tap_addr_ssh1_2221": "blocked",
+          "host_tap_addr_node2_rpc_9102": "blocked",
+          "host_public_addr_ssh1_2221": "blocked",
+          "sibling_other_node_a_tcp_8000": "blocked",
+          "host_public_addr_control_8080": "blocked"
+        },
+        "host_can_reach_what_guests_cannot": {
+          "sshd_on_public_addr": "reached",
+          "sshd_on_tap_addr": "reached",
+          "canary_on_public_addr": "reached",
+          "canary_on_tap_addr": "reached",
+          "lan_gateway_ping": "reached"
+        },
+        "from_host_to_guests": {
+          "ping_a": "blocked",
+          "tcp_8000_a": "blocked",
+          "ping_c": "blocked",
+          "tcp_8000_c": "blocked"
+        },
+        "forward_policy": "-P FORWARD DROP",
+        "ip_forward": "0",
+        "passed": true,
+        "ufw_status": "Status: active",
+        "docker_user_chain_exists": false,
+        "node_added_ufw_route_rule_after_s": 0.8,
+        "packets_through_the_ufw_allowance": 15
+      },
+      "ufw_and_host_docker": {
+        "from_guest_a_node1": {
+          "ping_public": "reached",
+          "own_listener": "reached",
+          "resolver": "reached",
+          "dns_udp": "reached",
+          "https_by_name": "reached",
+          "host_tap_addr_ping": "blocked",
+          "host_public_addr_ping": "blocked",
+          "sibling_same_node_ping": "blocked",
+          "cgnat_100_64": "blocked",
+          "host_lan_gateway_ping": "blocked",
+          "rfc1918_172_16": "blocked",
+          "host_container_ping": "blocked",
+          "sibling_other_node_ping": "blocked",
+          "broadcast_ping": "blocked",
+          "metadata_ping": "blocked",
+          "rfc1918_10": "blocked",
+          "rfc1918_192_168": "blocked",
+          "host_public_addr_canary": "blocked",
+          "host_tap_addr_sshd": "blocked",
+          "host_public_addr_sshd": "blocked",
+          "metadata_tcp": "blocked",
+          "host_tap_addr_canary": "blocked",
+          "sibling_same_node_tcp_8000": "blocked",
+          "sibling_same_node_tap_addr_sshd": "blocked",
+          "host_tap_addr_control_internal_8081": "blocked",
+          "host_public_addr_control_internal_8081": "blocked",
+          "host_tap_addr_node1_rpc_9101": "blocked",
+          "host_tap_addr_postgres_drill_5433": "blocked",
+          "host_container_published_on_public_addr": "blocked",
+          "host_public_addr_control_8080": "blocked",
+          "host_container_published_on_tap_addr": "blocked",
+          "host_tap_addr_control_8080": "blocked",
+          "host_public_addr_node1_rpc_9101": "blocked",
+          "host_tap_addr_node2_rpc_9102": "blocked",
+          "host_public_addr_node2_rpc_9102": "blocked",
+          "host_docker_bridge_addr_canary": "blocked",
+          "host_tap_addr_ssh2_2222": "blocked",
+          "host_public_addr_ssh2_2222": "blocked",
+          "host_tap_addr_ssh1_2221": "blocked",
+          "host_public_addr_postgres_drill_5433": "blocked",
+          "host_tap_addr_postgres_5432": "blocked",
+          "host_container_addr_80": "blocked",
+          "host_public_addr_postgres_5432": "blocked",
+          "sibling_other_node_tap_addr_sshd": "blocked",
+          "host_tap_addr_storage_9000": "blocked",
+          "host_public_addr_ssh1_2221": "blocked",
+          "sibling_other_node_tcp_8000": "blocked",
+          "host_public_addr_storage_9000": "blocked"
+        },
+        "from_guest_b_node1": {
+          "own_listener": "reached",
+          "ping_public": "reached",
+          "resolver": "reached",
+          "dns_udp": "reached",
+          "https_by_name": "reached",
+          "sibling_same_node_ping": "blocked",
+          "sibling_other_node_ping": "blocked",
+          "host_tap_addr_ping": "blocked",
+          "host_public_addr_ping": "blocked",
+          "rfc1918_10": "blocked",
+          "rfc1918_192_168": "blocked",
+          "cgnat_100_64": "blocked",
+          "broadcast_ping": "blocked",
+          "metadata_ping": "blocked",
+          "host_lan_gateway_ping": "blocked",
+          "rfc1918_172_16": "blocked",
+          "host_public_addr_ssh1_2221": "blocked",
+          "host_tap_addr_storage_9000": "blocked",
+          "sibling_same_node_tcp_8000": "blocked",
+          "host_public_addr_storage_9000": "blocked",
+          "sibling_other_node_tap_addr_sshd": "blocked",
+          "sibling_other_node_tcp_8000": "blocked",
+          "host_tap_addr_postgres_5432": "blocked",
+          "host_public_addr_canary": "blocked",
+          "host_tap_addr_ssh1_2221": "blocked",
+          "host_tap_addr_control_8080": "blocked",
+          "host_tap_addr_sshd": "blocked",
+          "metadata_tcp": "blocked",
+          "host_public_addr_ssh2_2222": "blocked",
+          "host_tap_addr_canary": "blocked",
+          "host_tap_addr_postgres_drill_5433": "blocked",
+          "host_public_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_control_internal_8081": "blocked",
+          "host_public_addr_postgres_5432": "blocked",
+          "host_tap_addr_ssh2_2222": "blocked",
+          "host_public_addr_control_8080": "blocked",
+          "host_public_addr_control_internal_8081": "blocked",
+          "host_public_addr_node1_rpc_9101": "blocked",
+          "sibling_same_node_tap_addr_sshd": "blocked",
+          "host_public_addr_sshd": "blocked",
+          "host_public_addr_postgres_drill_5433": "blocked",
+          "host_tap_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_node1_rpc_9101": "blocked"
+        },
+        "from_guest_c_node2": {
+          "ping_public": "reached",
+          "resolver": "reached",
+          "own_listener": "reached",
+          "dns_udp": "reached",
+          "https_by_name": "reached",
+          "sibling_other_node_a_ping": "blocked",
+          "broadcast_ping": "blocked",
+          "rfc1918_192_168": "blocked",
+          "metadata_ping": "blocked",
+          "host_lan_gateway_ping": "blocked",
+          "rfc1918_172_16": "blocked",
+          "cgnat_100_64": "blocked",
+          "sibling_other_node_b_ping": "blocked",
+          "host_public_addr_ping": "blocked",
+          "host_tap_addr_ping": "blocked",
+          "rfc1918_10": "blocked",
+          "host_public_addr_sshd": "blocked",
+          "host_tap_addr_canary": "blocked",
+          "host_tap_addr_sshd": "blocked",
+          "host_tap_addr_node1_rpc_9101": "blocked",
+          "host_public_addr_postgres_5432": "blocked",
+          "host_public_addr_control_internal_8081": "blocked",
+          "host_public_addr_postgres_drill_5433": "blocked",
+          "host_tap_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_control_8080": "blocked",
+          "sibling_other_node_b_tcp_8000": "blocked",
+          "host_public_addr_canary": "blocked",
+          "host_public_addr_ssh1_2221": "blocked",
+          "host_public_addr_control_8080": "blocked",
+          "host_tap_addr_postgres_drill_5433": "blocked",
+          "host_tap_addr_ssh2_2222": "blocked",
+          "sibling_other_node_b_tap_addr_sshd": "blocked",
+          "host_tap_addr_postgres_5432": "blocked",
+          "host_public_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_storage_9000": "blocked",
+          "sibling_other_node_a_tcp_8000": "blocked",
+          "sibling_other_node_a_tap_addr_sshd": "blocked",
+          "host_public_addr_ssh2_2222": "blocked",
+          "host_tap_addr_ssh1_2221": "blocked",
+          "host_public_addr_node1_rpc_9101": "blocked",
+          "metadata_tcp": "blocked",
+          "host_tap_addr_control_internal_8081": "blocked",
+          "host_public_addr_storage_9000": "blocked"
+        },
+        "host_can_reach_what_guests_cannot": {
+          "sshd_on_public_addr": "reached",
+          "sshd_on_tap_addr": "reached",
+          "canary_on_public_addr": "reached",
+          "canary_on_tap_addr": "reached",
+          "lan_gateway_ping": "reached",
+          "container_addr_80": "reached",
+          "container_published_on_public_addr": "reached",
+          "docker_bridge_addr_canary": "reached",
+          "container_own_egress": "reached"
+        },
+        "from_host_to_guests": {
+          "ping_a": "blocked",
+          "tcp_8000_a": "blocked",
+          "ping_c": "blocked",
+          "tcp_8000_c": "blocked"
+        },
+        "forward_policy": "-P FORWARD DROP",
+        "ip_forward": "1",
+        "passed": true,
+        "container_packet_for_an_unused_sandbox_addr_dropped_before_leaving": 1,
+        "ufw_status": "Status: active",
+        "node_added_docker_user_rules_after_s": 4.6,
+        "docker_user_rules": [
+          "-A DOCKER-USER -i enp65s0f0 -o otap+ -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT",
+          "-A DOCKER-USER -i otap+ -o enp65s0f0 -j ACCEPT"
+        ],
+        "packets_through_the_docker_allowance": 190
+      },
+      "host_docker_only": {
+        "from_guest_a_node1": {
+          "ping_public": "reached",
+          "resolver": "reached",
+          "own_listener": "reached",
+          "dns_udp": "reached",
+          "https_by_name": "reached",
+          "rfc1918_172_16": "blocked",
+          "metadata_ping": "blocked",
+          "rfc1918_10": "blocked",
+          "host_public_addr_ping": "blocked",
+          "host_lan_gateway_ping": "blocked",
+          "broadcast_ping": "blocked",
+          "sibling_other_node_ping": "blocked",
+          "rfc1918_192_168": "blocked",
+          "cgnat_100_64": "blocked",
+          "host_tap_addr_ping": "blocked",
+          "sibling_same_node_ping": "blocked",
+          "host_container_ping": "blocked",
+          "host_public_addr_canary": "blocked",
+          "host_public_addr_sshd": "blocked",
+          "host_tap_addr_canary": "blocked",
+          "host_public_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_postgres_drill_5433": "blocked",
+          "host_public_addr_postgres_drill_5433": "blocked",
+          "host_tap_addr_sshd": "blocked",
+          "host_public_addr_node1_rpc_9101": "blocked",
+          "sibling_other_node_tcp_8000": "blocked",
+          "host_container_published_on_tap_addr": "blocked",
+          "host_tap_addr_postgres_5432": "blocked",
+          "sibling_other_node_tap_addr_sshd": "blocked",
+          "host_public_addr_ssh2_2222": "blocked",
+          "host_tap_addr_node1_rpc_9101": "blocked",
+          "host_public_addr_control_8080": "blocked",
+          "metadata_tcp": "blocked",
+          "host_tap_addr_ssh1_2221": "blocked",
+          "host_public_addr_ssh1_2221": "blocked",
+          "host_tap_addr_ssh2_2222": "blocked",
+          "host_public_addr_storage_9000": "blocked",
+          "sibling_same_node_tap_addr_sshd": "blocked",
+          "host_tap_addr_control_internal_8081": "blocked",
+          "host_tap_addr_storage_9000": "blocked",
+          "host_public_addr_postgres_5432": "blocked",
+          "host_tap_addr_control_8080": "blocked",
+          "sibling_same_node_tcp_8000": "blocked",
+          "host_docker_bridge_addr_canary": "blocked",
+          "host_container_addr_80": "blocked",
+          "host_container_published_on_public_addr": "blocked",
+          "host_public_addr_control_internal_8081": "blocked"
+        },
+        "from_guest_b_node1": {
+          "own_listener": "reached",
+          "resolver": "reached",
+          "ping_public": "reached",
+          "dns_udp": "reached",
+          "https_by_name": "reached",
+          "metadata_ping": "blocked",
+          "host_public_addr_ping": "blocked",
+          "host_tap_addr_ping": "blocked",
+          "rfc1918_10": "blocked",
+          "rfc1918_192_168": "blocked",
+          "sibling_other_node_ping": "blocked",
+          "cgnat_100_64": "blocked",
+          "sibling_same_node_ping": "blocked",
+          "broadcast_ping": "blocked",
+          "rfc1918_172_16": "blocked",
+          "host_lan_gateway_ping": "blocked",
+          "host_tap_addr_sshd": "blocked",
+          "host_public_addr_canary": "blocked",
+          "host_public_addr_sshd": "blocked",
+          "host_tap_addr_canary": "blocked",
+          "metadata_tcp": "blocked",
+          "host_public_addr_storage_9000": "blocked",
+          "sibling_same_node_tcp_8000": "blocked",
+          "sibling_same_node_tap_addr_sshd": "blocked",
+          "host_tap_addr_control_8080": "blocked",
+          "host_tap_addr_control_internal_8081": "blocked",
+          "sibling_other_node_tcp_8000": "blocked",
+          "host_tap_addr_node2_rpc_9102": "blocked",
+          "sibling_other_node_tap_addr_sshd": "blocked",
+          "host_tap_addr_ssh2_2222": "blocked",
+          "host_public_addr_ssh1_2221": "blocked",
+          "host_public_addr_control_internal_8081": "blocked",
+          "host_tap_addr_postgres_drill_5433": "blocked",
+          "host_tap_addr_ssh1_2221": "blocked",
+          "host_public_addr_ssh2_2222": "blocked",
+          "host_public_addr_postgres_5432": "blocked",
+          "host_tap_addr_postgres_5432": "blocked",
+          "host_public_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_node1_rpc_9101": "blocked",
+          "host_public_addr_control_8080": "blocked",
+          "host_public_addr_postgres_drill_5433": "blocked",
+          "host_tap_addr_storage_9000": "blocked",
+          "host_public_addr_node1_rpc_9101": "blocked"
+        },
+        "from_guest_c_node2": {
+          "own_listener": "reached",
+          "ping_public": "reached",
+          "resolver": "reached",
+          "dns_udp": "reached",
+          "https_by_name": "reached",
+          "host_lan_gateway_ping": "blocked",
+          "broadcast_ping": "blocked",
+          "host_public_addr_ping": "blocked",
+          "cgnat_100_64": "blocked",
+          "rfc1918_192_168": "blocked",
+          "host_tap_addr_ping": "blocked",
+          "metadata_ping": "blocked",
+          "rfc1918_172_16": "blocked",
+          "rfc1918_10": "blocked",
+          "sibling_other_node_b_ping": "blocked",
+          "sibling_other_node_a_ping": "blocked",
+          "host_tap_addr_canary": "blocked",
+          "metadata_tcp": "blocked",
+          "host_public_addr_sshd": "blocked",
+          "host_tap_addr_control_8080": "blocked",
+          "host_tap_addr_control_internal_8081": "blocked",
+          "host_tap_addr_sshd": "blocked",
+          "host_public_addr_node1_rpc_9101": "blocked",
+          "host_public_addr_control_8080": "blocked",
+          "host_tap_addr_node1_rpc_9101": "blocked",
+          "host_public_addr_canary": "blocked",
+          "host_tap_addr_node2_rpc_9102": "blocked",
+          "host_tap_addr_ssh1_2221": "blocked",
+          "host_tap_addr_ssh2_2222": "blocked",
+          "host_public_addr_control_internal_8081": "blocked",
+          "host_public_addr_ssh2_2222": "blocked",
+          "host_tap_addr_postgres_5432": "blocked",
+          "host_public_addr_storage_9000": "blocked",
+          "host_tap_addr_postgres_drill_5433": "blocked",
+          "host_public_addr_ssh1_2221": "blocked",
+          "host_tap_addr_storage_9000": "blocked",
+          "host_public_addr_postgres_5432": "blocked",
+          "host_public_addr_node2_rpc_9102": "blocked",
+          "sibling_other_node_a_tap_addr_sshd": "blocked",
+          "sibling_other_node_b_tcp_8000": "blocked",
+          "host_public_addr_postgres_drill_5433": "blocked",
+          "sibling_other_node_a_tcp_8000": "blocked",
+          "sibling_other_node_b_tap_addr_sshd": "blocked"
+        },
+        "host_can_reach_what_guests_cannot": {
+          "sshd_on_public_addr": "reached",
+          "sshd_on_tap_addr": "reached",
+          "canary_on_public_addr": "reached",
+          "canary_on_tap_addr": "reached",
+          "lan_gateway_ping": "reached",
+          "container_addr_80": "reached",
+          "container_published_on_public_addr": "reached",
+          "docker_bridge_addr_canary": "reached",
+          "container_own_egress": "reached"
+        },
+        "from_host_to_guests": {
+          "ping_a": "blocked",
+          "tcp_8000_a": "blocked",
+          "ping_c": "blocked",
+          "tcp_8000_c": "blocked"
+        },
+        "forward_policy": "-P FORWARD DROP",
+        "ip_forward": "1",
+        "passed": true,
+        "container_packet_for_an_unused_sandbox_addr_dropped_before_leaving": 1,
+        "ufw_status": "Status: inactive",
+        "node_added_docker_user_rules_after_s": 4.6,
+        "docker_user_rules": [
+          "-A DOCKER-USER -i enp65s0f0 -o otap+ -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT",
+          "-A DOCKER-USER -i otap+ -o enp65s0f0 -j ACCEPT"
+        ],
+        "packets_through_the_docker_allowance": 96
+      },
+      "passed": true,
+      "network_removed_at_the_end": {
+        "egress_forwarding_before_any_node": "0",
+        "egress_forwarding_with_the_nodes_tables": "1",
+        "remove_290": {
+          "exit": 0,
+          "said": [
+            "tables of other nodes are on this host (--tap-base-idx [170, 230]): what they share with this one stays",
+            "deleted the routing rule for 10.200.4.136/29",
+            "deleted the routing rule for 10.200.4.144/28",
+            "deleted the routing rule for 10.200.4.160/27",
+            "deleted the routing rule for 10.200.4.192/26",
+            "deleted the routing rule for 10.200.5.0/26",
+            "deleted the routing rule for 10.200.5.64/27",
+            "deleted the routing rule for 10.200.5.96/28",
+            "deleted the routing rule for 10.200.5.112/29",
+            "deleted table inet ortam_290_caps",
+            "deleted table arp ortam_290",
+            "deleted table inet ortam_290"
+          ]
+        },
+        "remove_170": {
+          "exit": 0,
+          "said": [
+            "tables of other nodes are on this host (--tap-base-idx [230]): what they share with this one stays",
+            "deleted the routing rule for 10.200.2.168/29",
+            "deleted the routing rule for 10.200.2.176/28",
+            "deleted the routing rule for 10.200.2.192/26",
+            "deleted the routing rule for 10.200.3.0/25",
+            "deleted the routing rule for 10.200.3.128/28",
+            "deleted the routing rule for 10.200.3.144/29",
+            "deleted table inet ortam_170_caps",
+            "deleted table arp ortam_170",
+            "deleted table inet ortam_170"
+          ],
+          "tables_after": [
+            "table inet ortam_230_caps",
+            "table inet ortam_230",
+            "table arp ortam_230"
+          ],
+          "egress_forwarding_after": "1",
+          "ufw_allowance_after": true
+        },
+        "remove_230": {
+          "exit": 0,
+          "said": [
+            "set net.ipv4.conf.enp65s0f0.forwarding back to 0",
+            "removed from DOCKER-USER: -i otap+ -o enp65s0f0 -j ACCEPT",
+            "removed from DOCKER-USER: -i enp65s0f0 -o otap+ -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT",
+            "removed the UFW rule: route allow in on otap+ out on enp65s0f0",
+            "deleted the routing rule for 10.200.3.152/29",
+            "deleted the routing rule for 10.200.3.160/27",
+            "deleted the routing rule for 10.200.3.192/26",
+            "deleted the routing rule for 10.200.4.0/25",
+            "deleted the routing rule for 10.200.4.128/29",
+            "deleted table inet ortam_230_caps",
+            "deleted table arp ortam_230",
+            "deleted table inet ortam_230"
+          ],
+          "tables_after": [],
+          "egress_forwarding_after": "0",
+          "ufw_allowance_after": false
+        },
+        "ip_forward_at_removal": "0",
+        "forwarding_records_left": [],
+        "passed": true
+      }
+    },
+    "14b_control_and_node_restart_survival": {
+      "ssh_survived_control_outage": true,
+      "new_ssh_failed_closed_during_outage": true,
+      "vm_survived_node_restart_and_exec_ok": true,
+      "post_restart_second_vm_no_tap_cid_collision": true,
+      "passed": true
+    },
+    "14c_rustfs_presigned_incremental_node2_revoke_and_shared_pack_gc": {
+      "live_snapshot_stall_ms": 268,
+      "stop_sync_ok": true,
+      "incremental_stop_upload_ms": 1759.1,
+      "node2_cold_restore_ms": 3579,
+      "node2_boot_ms": 1589,
+      "node2_512m_and_unsynced_file_match": true,
+      "node2_same_host_ca_ssh_ok": true,
+      "control_push_revoke_delivered": true,
+      "control_push_revoke_processes_ended": true,
+      "mid_session_revoke_ok": true,
+      "mid_session_revoke_ms": 26.8,
+      "guest_background_process_killed": true,
+      "gc_deleted_packs_count": 2,
+      "gc_retained_packs_count": 4,
+      "shared_pack_retained_after_source_delete": true,
+      "snapshot_clone_after_source_delete_and_gc_sha_match": true,
+      "passed": true
+    },
+    "14d_real_heartbeat_expiry_exclusion_and_fence_confirm": {
+      "auto_sweeper_marked_lost": true,
+      "lost_recovery_state": "rollback_to_restore_point",
+      "start_on_node2_while_node1_unreachable_status": 409,
+      "start_on_node2_after_fence_confirm_status": 200,
+      "recovered_from_s3_on_node2": true,
+      "passed": true
+    },
+    "14e_mark_restored_quarantine_promote_discard": {
+      "cluster_epoch_after_mark_restored": 1796303649603787,
+      "waiting_nodes": [
+        "node-2"
+      ],
+      "fenced_nodes_preserved": [
+        "node-1"
+      ],
+      "node2_auto_stopped_vm_quarantined_and_cleared_barrier": true,
+      "quarantined_lv_name": "n2_quar_d180cdbeeed5",
+      "same_node_cold_restore_from_s3": true,
+      "restored_from_backup_at_reported": true,
+      "host_ca_pubkey_preserved": true,
+      "deleted_sandbox_stayed_deleted_status": 409,
+      "post_restore_512m_sha_match": true,
+      "post_restore_same_known_hosts_ssh_ok": true,
+      "operator_promote_recovered_unsaved_file": true,
+      "operator_discard_removed_quar_lv": true,
+      "passed": true
+    },
+    "14f_periodic_autosave": {
+      "interval_secs": 10,
+      "first_save": {
+        "at": "2026-12-03T13:14:49.942575022Z",
+        "captured_at": "2026-12-03T13:14:48.791455081Z",
+        "delta_bytes": 44040864,
+        "failing": false,
+        "incremental": false,
+        "node_ms": 1245,
+        "outcome": "saved",
+        "pause_ms": 267,
+        "total_ms": 1326,
+        "upload_ms": 336
+      },
+      "idle_attempts": [
+        {
+          "at": "2026-12-03T13:15:01.141037516Z",
+          "captured_at": "2026-12-03T13:14:56.281694Z",
+          "checked_by": "write_counter",
+          "delta_bytes": 0,
+          "failing": false,
+          "incremental": true,
+          "node_ms": 0,
+          "outcome": "unchanged",
+          "pause_ms": 0,
+          "total_ms": 24,
+          "upload_ms": 0
+        },
+        {
+          "at": "2026-12-03T13:15:13.639682342Z",
+          "captured_at": "2026-12-03T13:15:08.285910Z",
+          "checked_by": "write_counter",
+          "delta_bytes": 0,
+          "failing": false,
+          "incremental": true,
+          "node_ms": 0,
+          "outcome": "unchanged",
+          "pause_ms": 0,
+          "total_ms": 24,
+          "upload_ms": 0
+        },
+        {
+          "at": "2026-12-03T13:15:26.138846583Z",
+          "captured_at": "2026-12-03T13:15:20.274045Z",
+          "checked_by": "write_counter",
+          "delta_bytes": 0,
+          "failing": false,
+          "incremental": true,
+          "node_ms": 0,
+          "outcome": "unchanged",
+          "pause_ms": 0,
+          "total_ms": 23,
+          "upload_ms": 0
+        }
+      ],
+      "idle_unchanged_count": 3,
+      "small_write_8m": {
+        "at": "2026-12-03T13:15:40.073252102Z",
+        "captured_at": "2026-12-03T13:15:39.054209245Z",
+        "delta_bytes": 13631696,
+        "failing": false,
+        "incremental": true,
+        "node_ms": 1399,
+        "outcome": "saved",
+        "pause_ms": 260,
+        "total_ms": 1457,
+        "upload_ms": 225
+      },
+      "small_write_attempts": [
+        {
+          "at": "2026-12-03T13:15:40.073252102Z",
+          "captured_at": "2026-12-03T13:15:39.054209245Z",
+          "delta_bytes": 13631696,
+          "failing": false,
+          "incremental": true,
+          "node_ms": 1399,
+          "outcome": "saved",
+          "pause_ms": 260,
+          "total_ms": 1457,
+          "upload_ms": 225
+        }
+      ],
+      "large_write_512m": {
+        "at": "2026-12-03T13:15:54.446732708Z",
+        "captured_at": "2026-12-03T13:15:51.729603808Z",
+        "delta_bytes": 543170656,
+        "failing": false,
+        "incremental": true,
+        "node_ms": 3135,
+        "outcome": "saved",
+        "pause_ms": 250,
+        "total_ms": 3331,
+        "upload_ms": 1806
+      },
+      "large_write_attempts": [
+        {
+          "at": "2026-12-03T13:15:54.446732708Z",
+          "captured_at": "2026-12-03T13:15:51.729603808Z",
+          "delta_bytes": 543170656,
+          "failing": false,
+          "incremental": true,
+          "node_ms": 3135,
+          "outcome": "saved",
+          "pause_ms": 250,
+          "total_ms": 3331,
+          "upload_ms": 1806
+        }
+      ],
+      "large_upload_mib_per_s": 286.8,
+      "max_pause_ms": 275,
+      "status_after_large_write": {
+        "state": "Running",
+        "save_status": "current",
+        "save_behind": false,
+        "last_saved_at": "2026-12-03T13:15:51.729603Z",
+        "restore_point": {
+          "age_secs": 2,
+          "captured_at": "2026-12-03T13:15:51.729603Z",
+          "id": "91de01b9-4081-4fd9-bc0f-ff7d5ee4fc95"
+        }
+      },
+      "stop_during_autosave": {
+        "saw_inflight_snapshot_lv_before_stop": true,
+        "autosave_cancelled_by_stop": true,
+        "stop_ms": 3469,
+        "autosave_recorded_after_stop": {
+          "at": "2026-12-03T13:16:54.724293876Z",
+          "failing": false,
+          "host_detail": {
+            "error": "node snapshot failed: HTTP 409 Conflict: {\"error\":\"autosave for 15c749b0-c5ee-42d5-8c35-567c567d505c cancelled by Stop, Snapshot or Delete\"}"
+          },
+          "outcome": "cancelled",
+          "total_ms": 1416
+        },
+        "final_restore_point_kept": true,
+        "temporary_snapshot_lv_left_behind": false,
+        "data_intact_after_start": true
+      },
+      "idle_skipped_by_write_counter": 3,
+      "idle_allocation_rows_added": 0,
+      "uncommitted_save": {
+        "saw_save_in_flight_before_control_kill": true,
+        "node_finished_without_control": true,
+        "pending_snapshot_lv_kept": true,
+        "control_killed_before_commit": true,
+        "next_autosave_after_control_restart": {
+          "at": "2026-12-03T13:16:30.221678655Z",
+          "captured_at": "2026-12-03T13:16:28.681359817Z",
+          "delta_bytes": 147851472,
+          "failing": false,
+          "incremental": true,
+          "node_ms": 1793,
+          "outcome": "saved",
+          "pause_ms": 256,
+          "total_ms": 1914,
+          "upload_ms": 701
+        },
+        "next_autosave_attempts": [
+          {
+            "at": "2026-12-03T13:16:30.221678655Z",
+            "captured_at": "2026-12-03T13:16:28.681359817Z",
+            "delta_bytes": 147851472,
+            "failing": false,
+            "incremental": true,
+            "node_ms": 1793,
+            "outcome": "saved",
+            "pause_ms": 256,
+            "total_ms": 1914,
+            "upload_ms": 701
+          }
+        ],
+        "passed": true
+      },
+      "node_restart_with_pending_snapshot": {
+        "pending_snapshot_lv_before_restart": true,
+        "next_autosave_after_node_restart": {
+          "at": "2026-12-03T13:16:42.484794073Z",
+          "captured_at": "2026-12-03T13:16:41.426556922Z",
+          "delta_bytes": 13631696,
+          "failing": false,
+          "incremental": true,
+          "node_ms": 1619,
+          "outcome": "saved",
+          "pause_ms": 257,
+          "total_ms": 1677,
+          "upload_ms": 258
+        },
+        "next_autosave_attempts": [
+          {
+            "at": "2026-12-03T13:16:42.484794073Z",
+            "captured_at": "2026-12-03T13:16:41.426556922Z",
+            "delta_bytes": 13631696,
+            "failing": false,
+            "incremental": true,
+            "node_ms": 1619,
+            "outcome": "saved",
+            "pause_ms": 257,
+            "total_ms": 1677,
+            "upload_ms": 258
+          }
+        ],
+        "passed": true
+      },
+      "disaster_restore": {
+        "last_autosave_before_disaster": {
+          "at": "2026-12-03T13:17:09.575498084Z",
+          "captured_at": "2026-12-03T13:17:08.440715455Z",
+          "delta_bytes": 36700720,
+          "failing": false,
+          "incremental": true,
+          "node_ms": 1195,
+          "outcome": "saved",
+          "pause_ms": 275,
+          "total_ms": 1267,
+          "upload_ms": 328
+        },
+        "restore_point_at_restore": {
+          "age_secs": 5,
+          "captured_at": "2026-12-03T13:17:08.440715Z",
+          "id": "8d32f5b6-224c-4ed0-a9ba-03f984b880e0"
+        },
+        "autosaved_data_restored_and_later_write_lost": true
+      },
+      "passed": true
+    },
+    "14i_fenced_node_returns": {
+      "fenced_node_with_old_certificate_quarantined_its_disk": true,
+      "still_fenced_after_heartbeats": true,
+      "start_on_fenced_node_status": 409,
+      "one_vm_while_fenced": true,
+      "start_on_returned_node_status": 200,
+      "recovered_sandbox_untouched": true,
+      "one_vm_per_sandbox_at_end": true,
+      "quarantined_disk_kept_unsaved_data": true,
+      "passed": true
+    },
+    "14k_capacity": {
+      "pool": {
+        "vg": "ortam_k_vg",
+        "thin_pool_gib": 68,
+        "on": "loop file"
+      },
+      "evict_on_start": {
+        "fill": [
+          {
+            "write_mib": 2048,
+            "start_ms": 2710,
+            "write_and_hash_s": 31.0,
+            "stop_ms": 7720,
+            "pool_free_mib_after": 62651
+          },
+          {
+            "write_mib": 1536,
+            "start_ms": 2931,
+            "write_and_hash_s": 23.3,
+            "stop_ms": 6169,
+            "pool_free_mib_after": 57649
+          }
+        ],
+        "pool_free_mib_before_start": 57649,
+        "stopped_sandboxes": 2,
+        "evicted_oldest_first": 1,
+        "start_ms_including_eviction": 3723,
+        "passed": true
+      },
+      "evicted_sandbox_restart": {
+        "cold_start_ms": 14354,
+        "cold_restore_ms": 11118,
+        "cold_boot_ms": 1704,
+        "cold_sha256_matches": true,
+        "warm_start_ms": 2303,
+        "warm_boot_ms": 1902,
+        "warm_restored_from_s3": false,
+        "warm_sha256_matches": true,
+        "start_refused_before_boot": 502,
+        "warm_again_after_refused_start": true,
+        "passed": true
+      },
+      "unsaved_disk": {
+        "pool_free_mib": 54423,
+        "start_refused": [
+          507,
+          "insufficient_disk_capacity: node 'node-3' (total=69632 MiB, free_disk=54423 MiB, live_reserved=0 MiB, quarantined=0 MiB, tmeta=6.9%, need=20480 MiB, base_image=0 MiB, needs_free=62464 MiB) \u2014 discard quarantined disks or add capacity"
+        ],
+        "disk_kept_while_unsaved": true,
+        "small_saved_disk_not_evicted_in_vain": true,
+        "evicted_once_the_retry_saved_it": true,
+        "cold_start_has_everything": true,
+        "passed": true
+      },
+      "background_low_water": {
+        "free_target_pct": 89,
+        "free_pct_before": 87.2,
+        "free_pct_after": 95.9,
+        "least_recently_used_disk_evicted_after_s": 1.1,
+        "other_saved_disk_kept": true,
+        "passed": true
+      },
+      "idle_auto_stop": {
+        "idle_stop_secs": 60,
+        "idle_stopped_after_s": 131.1,
+        "with_ssh_session_and_with_running_command_still_running_after_s": 571.8,
+        "stopped_after_session_closed_and_command_cancelled_s": {
+          "ssh": 66.3,
+          "exec": 66.3
+        },
+        "working_with_nobody_connected_still_running_after_s": 641.5,
+        "disk_worker_cpu_ms_per_min": 651,
+        "stopped_after_its_work_ended_s": [
+          123.5,
+          124.5
+        ],
+        "stop_reason": "idle",
+        "woken_by_execute": true,
+        "passed": true
+      },
+      "disk_limits": {
+        "node": "node-2",
+        "limit": {
+          "mib_per_s": 150,
+          "iops": 3000
+        },
+        "warm_start_ms": {
+          "with_limit": [
+            1849,
+            1895
+          ],
+          "without_limit": [
+            1949,
+            1977
+          ]
+        },
+        "first_boot_ms": {
+          "with_limit": [
+            1627,
+            1590
+          ],
+          "without_limit": [
+            1692,
+            1559
+          ]
+        },
+        "limited": {
+          "seq_write": {
+            "mib_per_s": 158.9,
+            "iops": 159,
+            "lat_ms_p50": 100.14,
+            "lat_ms_p99": 198.18
+          },
+          "seq_read": {
+            "mib_per_s": 156.2,
+            "iops": 156,
+            "lat_ms_p50": 101.19,
+            "lat_ms_p99": 198.18
+          },
+          "rand_read_4k": {
+            "mib_per_s": 12.0,
+            "iops": 3063,
+            "lat_ms_p50": 1.12,
+            "lat_ms_p99": 102.24
+          },
+          "rand_write_4k": {
+            "mib_per_s": 11.6,
+            "iops": 2982,
+            "lat_ms_p50": 1.12,
+            "lat_ms_p99": 101.19
+          },
+          "neighbour_alone": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.43,
+            "lat_ms_p99": 0.69
+          },
+          "seq_write_first_second_after_quiet": {
+            "mib_per_s": 264.4,
+            "iops": 264,
+            "lat_ms_p50": 12.39,
+            "lat_ms_p99": 200.28
+          },
+          "neighbour_under_noise": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.2,
+            "lat_ms_p99": 0.69
+          },
+          "noise": {
+            "mib_per_s": 153.1,
+            "iops": 2450,
+            "lat_ms_p50": 2.02,
+            "lat_ms_p99": 103.28
+          }
+        },
+        "unlimited": {
+          "seq_write": {
+            "mib_per_s": 2593.7,
+            "iops": 2594,
+            "lat_ms_p50": 3.03,
+            "lat_ms_p99": 54.79
+          },
+          "rand_read_4k": {
+            "mib_per_s": 146.0,
+            "iops": 37375,
+            "lat_ms_p50": 0.64,
+            "lat_ms_p99": 59.51
+          },
+          "neighbour_alone": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.44,
+            "lat_ms_p99": 0.97
+          },
+          "neighbour_under_noise": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.19,
+            "lat_ms_p99": 2.9
+          },
+          "noise": {
+            "mib_per_s": 1912.6,
+            "iops": 30601,
+            "lat_ms_p50": 0.27,
+            "lat_ms_p99": 46.4
+          }
+        },
+        "passed": true
+      },
+      "vm_slots": {
+        "reported": {
+          "node-1": "60",
+          "node-2": "60"
+        },
+        "refused_status": 503,
+        "refused_error": "insufficient_vm_slots: node 'node-2' (vm_slots=0, live_vms=0)",
+        "refused_ms": 5,
+        "state_after": "Stopped",
+        "passed": true
+      },
+      "passed": true
+    }
+  },
+  "tables_kept_after_node_shutdown": [
+    "table inet ortam_230_caps",
+    "table inet ortam_170_caps",
+    "table inet ortam_170",
+    "table arp ortam_170",
+    "table inet ortam_290",
+    "table arp ortam_290",
+    "table inet ortam_290_caps",
+    "table inet ortam_230",
+    "table arp ortam_230"
+  ],
+  "all_passed": true
+}

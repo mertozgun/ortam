@@ -1,0 +1,4425 @@
+{
+  "experiment": "exp40-g1",
+  "git_commit": "e3f2591",
+  "label": "fresh-2",
+  "host_kernel": "6.8.0-146-generic",
+  "disks": 48,
+  "iops_per_disk": 3000,
+  "writer_region_mib": 1024,
+  "minutes": 15,
+  "stalled_upload": null,
+  "pool_device": "/dev/nvme1n1p3",
+  "vcpus_per_thread": 3.0,
+  "notes": [
+    "lab-only build: crates/control/src/state.rs small size disk 20 -> 10 GiB (patch: -        \"small\" => Ok((2, 2048, 20)), / +        \"small\" => Ok((2, 2048, 10)),), not committed; 48 x 20 GiB + 2 lanes does not fit the host drive (801 GiB). G1 measures convergence and pauses, decided by the write rate and the changed set, not the disk size: a random 4 KiB writer at 3,000 IOPS dirties well under 10 GiB per interval; per-save changed_bytes are recorded under saves."
+  ],
+  "autosave_interval_secs": 60,
+  "autosave_max_per_node": 6,
+  "saves_seen": 318,
+  "outcomes": {
+    "saved": 189,
+    "not_converged": 129
+  },
+  "converged_share": 0.5943396226415094,
+  "threshold": 0.8,
+  "pause_ms": {
+    "p50": 89,
+    "p99": 253,
+    "max": 255
+  },
+  "rounds": {
+    "p50": 9,
+    "p99": 12,
+    "max": 12
+  },
+  "queued_ms": {
+    "p50": 3245,
+    "p99": 121501,
+    "max": 152009
+  },
+  "node_ms": {
+    "p50": 8886,
+    "p99": 128367,
+    "max": 158231
+  },
+  "staged_bytes": {
+    "p50": 1478164480,
+    "p99": 1577779200,
+    "max": 1595604992
+  },
+  "changed_bytes": {
+    "p50": 1150287872,
+    "p99": 1177550848,
+    "max": 1178599424
+  },
+  "compared": 0,
+  "node_saves_last": {
+    "node-1": {
+      "audit": 0,
+      "compares": 0,
+      "in_flight": 2,
+      "longest_wait_ms": 207323,
+      "not_converged": 128,
+      "pending": 17,
+      "untrusted": 0,
+      "waiting": 4
+    }
+  },
+  "writer_writes": {
+    "2353cc73-bed4-4369-9d6b-67640f84939f": {
+      "secs": 900,
+      "writes": 1380081,
+      "longest_gap_ms": 259,
+      "unsure_secs": 0.1
+    },
+    "49e88159-6436-47e5-b2c8-b659927de7dd": {
+      "secs": 900,
+      "writes": 1377905,
+      "longest_gap_ms": 109,
+      "unsure_secs": 0.1
+    },
+    "e306dad0-035d-45ae-836f-ea5e8acc7225": {
+      "secs": 900,
+      "writes": 1374712,
+      "longest_gap_ms": 261,
+      "unsure_secs": 0.2
+    },
+    "3d616b8c-1eb6-423a-8cc9-05d9fc860a2d": {
+      "secs": 900,
+      "writes": 1379507,
+      "longest_gap_ms": 259,
+      "unsure_secs": 0.1
+    },
+    "cdcb2e93-174c-479d-914d-9319f7254b24": {
+      "secs": 900,
+      "writes": 1376033,
+      "longest_gap_ms": 257,
+      "unsure_secs": 0.1
+    },
+    "e36b1671-a37f-41b5-b391-5cf995f4c22f": {
+      "secs": 900,
+      "writes": 1375277,
+      "longest_gap_ms": 257,
+      "unsure_secs": 0.1
+    },
+    "bfb1d7d9-8359-4de5-bdba-854c78703698": {
+      "secs": 900,
+      "writes": 1374795,
+      "longest_gap_ms": 110,
+      "unsure_secs": 0.1
+    },
+    "ea17651d-67e6-4b25-aa77-08f250ed0948": {
+      "secs": 900,
+      "writes": 1376802,
+      "longest_gap_ms": 218,
+      "unsure_secs": 0.1
+    },
+    "8a7ee0d9-f472-47c6-a4ff-55fedd9b43c5": {
+      "secs": 900,
+      "writes": 1376777,
+      "longest_gap_ms": 161,
+      "unsure_secs": 0.1
+    },
+    "2574688c-77e7-4ae8-903a-07f06e0fea63": {
+      "secs": 900,
+      "writes": 1378661,
+      "longest_gap_ms": 246,
+      "unsure_secs": 0.1
+    },
+    "1832411f-dbf2-49e1-b903-88f471b3ef8b": {
+      "secs": 900,
+      "writes": 1379169,
+      "longest_gap_ms": 153,
+      "unsure_secs": 0.1
+    },
+    "836f5525-41b6-4498-837b-195bd65a7f9b": {
+      "secs": 900,
+      "writes": 1376645,
+      "longest_gap_ms": 258,
+      "unsure_secs": 0.1
+    },
+    "5ef54d3e-c6ec-4f7b-b69f-508336faa71b": {
+      "secs": 900,
+      "writes": 1380139,
+      "longest_gap_ms": 258,
+      "unsure_secs": 0.2
+    },
+    "49d72c59-26ff-4a6f-b414-08e8973ca443": {
+      "secs": 900,
+      "writes": 1376849,
+      "longest_gap_ms": 257,
+      "unsure_secs": 0.1
+    },
+    "781be7d7-e630-4905-bbce-f48e52f12148": {
+      "secs": 900,
+      "writes": 1383535,
+      "longest_gap_ms": 258,
+      "unsure_secs": 0.1
+    },
+    "84f8d02d-902f-4d45-acad-67130a2e8a56": {
+      "secs": 900,
+      "writes": 1379056,
+      "longest_gap_ms": 258,
+      "unsure_secs": 0.1
+    },
+    "c5758e06-0446-4456-af6a-230f6c3d8c26": {
+      "secs": 901,
+      "writes": 1384805,
+      "longest_gap_ms": 244,
+      "unsure_secs": 0.1
+    },
+    "36f81585-1d62-4d08-9801-88ef02f5d41c": {
+      "secs": 900,
+      "writes": 1374000,
+      "longest_gap_ms": 144,
+      "unsure_secs": 0.1
+    },
+    "1d747b10-deb1-48f7-b23c-40357f1d4d13": {
+      "secs": 900,
+      "writes": 1375408,
+      "longest_gap_ms": 108,
+      "unsure_secs": 0.1
+    },
+    "3a9c09a1-3439-475e-8b34-fb62b02b1220": {
+      "secs": 900,
+      "writes": 1378894,
+      "longest_gap_ms": 139,
+      "unsure_secs": 0.1
+    },
+    "2152bf3f-5938-4b6e-83a6-a9a163691d27": {
+      "secs": 900,
+      "writes": 1377827,
+      "longest_gap_ms": 258,
+      "unsure_secs": 0.2
+    },
+    "f5204a0f-8b50-4e3b-b203-97e728315051": {
+      "secs": 900,
+      "writes": 1378231,
+      "longest_gap_ms": 222,
+      "unsure_secs": 0.2
+    },
+    "7e1895ce-fcb0-4a82-b0df-8bd6ed3f41ed": {
+      "secs": 900,
+      "writes": 1374243,
+      "longest_gap_ms": 258,
+      "unsure_secs": 0.2
+    },
+    "2715f324-2fb7-4495-9e71-779e2800efa0": {
+      "secs": 900,
+      "writes": 1375769,
+      "longest_gap_ms": 253,
+      "unsure_secs": 0.2
+    },
+    "9cf5da31-62fd-4182-bfc3-4e3551089024": {
+      "secs": 900,
+      "writes": 1378272,
+      "longest_gap_ms": 217,
+      "unsure_secs": 0.1
+    },
+    "b2e47a2e-0ec5-4eb1-af7b-7890ded0deb2": {
+      "secs": 900,
+      "writes": 1375726,
+      "longest_gap_ms": 181,
+      "unsure_secs": 0.1
+    },
+    "a20282f0-189a-4d22-ac09-104e4797a509": {
+      "secs": 900,
+      "writes": 1382095,
+      "longest_gap_ms": 246,
+      "unsure_secs": 0.1
+    },
+    "00afb966-25a0-4fa6-88b1-3f33f114d869": {
+      "secs": 900,
+      "writes": 1375725,
+      "longest_gap_ms": 248,
+      "unsure_secs": 0.1
+    },
+    "4f7fc0cb-2a09-49fc-b5c7-66288881ce4f": {
+      "secs": 900,
+      "writes": 1379512,
+      "longest_gap_ms": 257,
+      "unsure_secs": 0.1
+    },
+    "ca72a98f-e3b2-4514-86bd-528e077aad7f": {
+      "secs": 900,
+      "writes": 1381717,
+      "longest_gap_ms": 187,
+      "unsure_secs": 0.1
+    },
+    "f2bd0faa-55d7-42a3-a6ad-bff77ab668e9": {
+      "secs": 900,
+      "writes": 1380642,
+      "longest_gap_ms": 258,
+      "unsure_secs": 0.1
+    },
+    "923dee3a-ae58-4899-ad20-1f98a27a149f": {
+      "secs": 900,
+      "writes": 1378076,
+      "longest_gap_ms": 222,
+      "unsure_secs": 0.1
+    },
+    "5e203e7a-60ce-4e0c-a93e-aa332ae35c8c": {
+      "secs": 900,
+      "writes": 1378864,
+      "longest_gap_ms": 258,
+      "unsure_secs": 0.1
+    },
+    "f1182660-047e-46e9-82d5-babb68cb5c39": {
+      "secs": 900,
+      "writes": 1375833,
+      "longest_gap_ms": 258,
+      "unsure_secs": 0.1
+    },
+    "29ce121f-6fad-477c-a380-75e74920399c": {
+      "secs": 900,
+      "writes": 1384624,
+      "longest_gap_ms": 262,
+      "unsure_secs": 0.1
+    },
+    "9d56b6c7-1b17-41a1-9f80-8817f46d4fa3": {
+      "secs": 900,
+      "writes": 1379183,
+      "longest_gap_ms": 138,
+      "unsure_secs": 0.1
+    },
+    "8e58e3fd-5d14-468f-b8c8-e0c62ad5a2b7": {
+      "secs": 900,
+      "writes": 1374067,
+      "longest_gap_ms": 259,
+      "unsure_secs": 0.1
+    },
+    "d53230c4-6c5e-483a-8cf8-343a457a92be": {
+      "secs": 900,
+      "writes": 1382447,
+      "longest_gap_ms": 239,
+      "unsure_secs": 0.1
+    },
+    "7737782b-b092-483f-8dac-1eee0cce6d2a": {
+      "secs": 900,
+      "writes": 1375436,
+      "longest_gap_ms": 258,
+      "unsure_secs": 0.1
+    },
+    "4c867591-46d4-4b75-9fb4-6f3127e21671": {
+      "secs": 900,
+      "writes": 1373592,
+      "longest_gap_ms": 107,
+      "unsure_secs": 0.1
+    },
+    "d00965b6-d7f9-4088-8b98-cd6cfdb4f654": {
+      "secs": 900,
+      "writes": 1381200,
+      "longest_gap_ms": 256,
+      "unsure_secs": 0.1
+    },
+    "8f73ae6f-4734-4983-8a74-2a6f0fa22b26": {
+      "secs": 900,
+      "writes": 1376602,
+      "longest_gap_ms": 258,
+      "unsure_secs": 0.1
+    },
+    "d45c2611-3524-4f45-985e-6e0901e843ae": {
+      "secs": 900,
+      "writes": 1383838,
+      "longest_gap_ms": 202,
+      "unsure_secs": 0.1
+    },
+    "5801fc96-9994-4e9e-bc3f-fb2b3ece729b": {
+      "secs": 900,
+      "writes": 1378943,
+      "longest_gap_ms": 107,
+      "unsure_secs": 0.1
+    },
+    "f3ed7e71-9f24-4bd4-a2fa-25a851bd1aac": {
+      "secs": 900,
+      "writes": 1381254,
+      "longest_gap_ms": 246,
+      "unsure_secs": 0.1
+    },
+    "7f4f7d6b-f289-4f6b-8dcd-4ffb4bd92788": {
+      "secs": 900,
+      "writes": 1380233,
+      "longest_gap_ms": 258,
+      "unsure_secs": 0.1
+    },
+    "72edc6b8-c94f-458b-8b19-b4836f47430f": {
+      "secs": 900,
+      "writes": 1386609,
+      "longest_gap_ms": 261,
+      "unsure_secs": 0.1
+    },
+    "158aa910-3ded-45c5-9009-713cff23ffd6": {
+      "secs": 900,
+      "writes": 1381168,
+      "longest_gap_ms": 257,
+      "unsure_secs": 0.1
+    }
+  },
+  "saves": [
+    {
+      "at": "2026-12-04T12:02:22.941353412Z",
+      "captured_at": "2026-12-04T12:02:17.401900801Z",
+      "changed_bytes": 1121976320,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 16733,
+      "outcome": "saved",
+      "pause_ms": 49,
+      "queued_ms": 11224,
+      "rounds": 9,
+      "staged_bytes": 1352531968,
+      "total_ms": 16775,
+      "upload_ms": 1839,
+      "uploaded_bytes": 5302202
+    },
+    {
+      "at": "2026-12-04T12:04:26.178702195Z",
+      "captured_at": "2026-12-04T12:04:19.933854697Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7033,
+      "outcome": "saved",
+      "pause_ms": 230,
+      "queued_ms": 808,
+      "rounds": 9,
+      "staged_bytes": 1467678720,
+      "total_ms": 7060,
+      "upload_ms": 2318,
+      "uploaded_bytes": 25724293
+    },
+    {
+      "at": "2026-12-04T12:06:31.102696520Z",
+      "captured_at": "2026-12-04T12:06:25.806892899Z",
+      "changed_bytes": 1150287872,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8534,
+      "outcome": "saved",
+      "pause_ms": 84,
+      "queued_ms": 3259,
+      "rounds": 9,
+      "staged_bytes": 1466695680,
+      "total_ms": 8563,
+      "upload_ms": 2285,
+      "uploaded_bytes": 22472829
+    },
+    {
+      "at": "2026-12-04T12:08:34.733874932Z",
+      "captured_at": "2026-12-04T12:08:29.229506434Z",
+      "changed_bytes": 1135607808,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8590,
+      "outcome": "saved",
+      "pause_ms": 86,
+      "queued_ms": 3108,
+      "rounds": 9,
+      "staged_bytes": 1498021888,
+      "total_ms": 8621,
+      "upload_ms": 2321,
+      "uploaded_bytes": 18114435
+    },
+    {
+      "at": "2026-12-04T12:10:47.827855512Z",
+      "captured_at": "2026-12-04T12:10:41.420801663Z",
+      "changed_bytes": 1117782016,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7126,
+      "outcome": "saved",
+      "pause_ms": 83,
+      "queued_ms": 740,
+      "rounds": 9,
+      "staged_bytes": 1477312512,
+      "total_ms": 7154,
+      "upload_ms": 2311,
+      "uploaded_bytes": 14886311
+    },
+    {
+      "at": "2026-12-04T12:12:53.015097730Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 2353cc73-bed4-4369-9d6b-67640f84939f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7957
+    },
+    {
+      "at": "2026-12-04T12:15:07.010414233Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 2353cc73-bed4-4369-9d6b-67640f84939f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8836
+    },
+    {
+      "at": "2026-12-04T12:02:12.036091825Z",
+      "captured_at": "2026-12-04T12:02:06.176727583Z",
+      "changed_bytes": 1116733440,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 5814,
+      "outcome": "saved",
+      "pause_ms": 63,
+      "queued_ms": 0,
+      "rounds": 9,
+      "staged_bytes": 1329135616,
+      "total_ms": 5870,
+      "upload_ms": 1841,
+      "uploaded_bytes": 3553174
+    },
+    {
+      "at": "2026-12-04T12:04:14.875054950Z",
+      "captured_at": "2026-12-04T12:04:09.656090445Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7834,
+      "outcome": "saved",
+      "pause_ms": 68,
+      "queued_ms": 2636,
+      "rounds": 9,
+      "staged_bytes": 1466564608,
+      "total_ms": 7867,
+      "upload_ms": 2338,
+      "uploaded_bytes": 25707031
+    },
+    {
+      "at": "2026-12-04T12:06:21.108304933Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 49e88159-6436-47e5-b2c8-b659927de7dd was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9015
+    },
+    {
+      "at": "2026-12-04T12:08:29.230900130Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 49e88159-6436-47e5-b2c8-b659927de7dd was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7892
+    },
+    {
+      "at": "2026-12-04T12:10:52.393873219Z",
+      "captured_at": "2026-12-04T12:10:45.558021786Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 10912,
+      "outcome": "saved",
+      "pause_ms": 88,
+      "queued_ms": 4102,
+      "rounds": 9,
+      "staged_bytes": 1473118208,
+      "total_ms": 10948,
+      "upload_ms": 2190,
+      "uploaded_bytes": 14781985
+    },
+    {
+      "at": "2026-12-04T12:12:56.089892270Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 49e88159-6436-47e5-b2c8-b659927de7dd was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7884
+    },
+    {
+      "at": "2026-12-04T12:15:12.723793602Z",
+      "captured_at": "2026-12-04T12:15:07.008764810Z",
+      "changed_bytes": 1117782016,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8749,
+      "outcome": "saved",
+      "pause_ms": 80,
+      "queued_ms": 3056,
+      "rounds": 10,
+      "staged_bytes": 1540161536,
+      "total_ms": 8778,
+      "upload_ms": 2308,
+      "uploaded_bytes": 12036150
+    },
+    {
+      "at": "2026-12-04T12:02:17.436517422Z",
+      "captured_at": "2026-12-04T12:02:11.991777452Z",
+      "changed_bytes": 1119879168,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 11224,
+      "outcome": "saved",
+      "pause_ms": 67,
+      "queued_ms": 5814,
+      "rounds": 9,
+      "staged_bytes": 1329070080,
+      "total_ms": 11270,
+      "upload_ms": 1824,
+      "uploaded_bytes": 4467804
+    },
+    {
+      "at": "2026-12-04T12:04:33.476550525Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of e306dad0-035d-45ae-836f-ea5e8acc7225 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 23813
+    },
+    {
+      "at": "2026-12-04T12:06:45.877782323Z",
+      "captured_at": "2026-12-04T12:06:39.504598575Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8280,
+      "outcome": "saved",
+      "pause_ms": 169,
+      "queued_ms": 1929,
+      "rounds": 9,
+      "staged_bytes": 1492189184,
+      "total_ms": 8312,
+      "upload_ms": 2300,
+      "uploaded_bytes": 22057043
+    },
+    {
+      "at": "2026-12-04T12:08:54.357993075Z",
+      "captured_at": "2026-12-04T12:08:48.915620656Z",
+      "changed_bytes": 1135607808,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 9051,
+      "outcome": "saved",
+      "pause_ms": 105,
+      "queued_ms": 3627,
+      "rounds": 9,
+      "staged_bytes": 1515192320,
+      "total_ms": 9079,
+      "upload_ms": 2284,
+      "uploaded_bytes": 17707343
+    },
+    {
+      "at": "2026-12-04T12:11:02.336900094Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of e306dad0-035d-45ae-836f-ea5e8acc7225 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9112
+    },
+    {
+      "at": "2026-12-04T12:13:14.537616010Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of e306dad0-035d-45ae-836f-ea5e8acc7225 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7952
+    },
+    {
+      "at": "2026-12-04T12:15:29.726158222Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of e306dad0-035d-45ae-836f-ea5e8acc7225 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9957
+    },
+    {
+      "at": "2026-12-04T12:02:17.494829825Z",
+      "captured_at": "2026-12-04T12:02:12.110598906Z",
+      "changed_bytes": 1119879168,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 11299,
+      "outcome": "saved",
+      "pause_ms": 56,
+      "queued_ms": 5932,
+      "rounds": 9,
+      "staged_bytes": 1336541184,
+      "total_ms": 11328,
+      "upload_ms": 1826,
+      "uploaded_bytes": 4375512
+    },
+    {
+      "at": "2026-12-04T12:04:28.957901498Z",
+      "captured_at": "2026-12-04T12:04:23.544746308Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 23780,
+      "outcome": "saved",
+      "pause_ms": 173,
+      "queued_ms": 18387,
+      "rounds": 9,
+      "staged_bytes": 1428684800,
+      "total_ms": 23812,
+      "upload_ms": 2302,
+      "uploaded_bytes": 25920395
+    },
+    {
+      "at": "2026-12-04T12:06:42.434297877Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 3d616b8c-1eb6-423a-8cc9-05d9fc860a2d was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 35821
+    },
+    {
+      "at": "2026-12-04T12:09:00.927007130Z",
+      "captured_at": "2026-12-04T12:08:54.338619641Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8110,
+      "outcome": "saved",
+      "pause_ms": 236,
+      "queued_ms": 1545,
+      "rounds": 9,
+      "staged_bytes": 1499791360,
+      "total_ms": 8141,
+      "upload_ms": 2303,
+      "uploaded_bytes": 17493984
+    },
+    {
+      "at": "2026-12-04T12:11:07.990362820Z",
+      "captured_at": "2026-12-04T12:11:02.333094402Z",
+      "changed_bytes": 1113587712,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8377,
+      "outcome": "saved",
+      "pause_ms": 90,
+      "queued_ms": 2738,
+      "rounds": 11,
+      "staged_bytes": 1573191680,
+      "total_ms": 8403,
+      "upload_ms": 2262,
+      "uploaded_bytes": 14564181
+    },
+    {
+      "at": "2026-12-04T12:13:11.591137140Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 3d616b8c-1eb6-423a-8cc9-05d9fc860a2d was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 6772
+    },
+    {
+      "at": "2026-12-04T12:15:24.303639824Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 3d616b8c-1eb6-423a-8cc9-05d9fc860a2d was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8874
+    },
+    {
+      "at": "2026-12-04T12:02:28.528091738Z",
+      "captured_at": "2026-12-04T12:02:22.948563065Z",
+      "changed_bytes": 1125122048,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 16364,
+      "outcome": "saved",
+      "pause_ms": 52,
+      "queued_ms": 10803,
+      "rounds": 9,
+      "staged_bytes": 1373437952,
+      "total_ms": 16393,
+      "upload_ms": 1803,
+      "uploaded_bytes": 6368487
+    },
+    {
+      "at": "2026-12-04T12:04:31.834097882Z",
+      "captured_at": "2026-12-04T12:04:26.158804121Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8252,
+      "outcome": "saved",
+      "pause_ms": 241,
+      "queued_ms": 2597,
+      "rounds": 9,
+      "staged_bytes": 1460273152,
+      "total_ms": 8283,
+      "upload_ms": 2323,
+      "uploaded_bytes": 25580060
+    },
+    {
+      "at": "2026-12-04T12:06:39.526829380Z",
+      "captured_at": "2026-12-04T12:06:34.119607616Z",
+      "changed_bytes": 1151336448,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8391,
+      "outcome": "saved",
+      "pause_ms": 77,
+      "queued_ms": 3006,
+      "rounds": 9,
+      "staged_bytes": 1499987968,
+      "total_ms": 8421,
+      "upload_ms": 2318,
+      "uploaded_bytes": 22057820
+    },
+    {
+      "at": "2026-12-04T12:08:45.274267159Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of cdcb2e93-174c-479d-914d-9319f7254b24 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 5961
+    },
+    {
+      "at": "2026-12-04T12:10:59.583681055Z",
+      "captured_at": "2026-12-04T12:10:53.202842103Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7153,
+      "outcome": "saved",
+      "pause_ms": 65,
+      "queued_ms": 795,
+      "rounds": 9,
+      "staged_bytes": 1482948608,
+      "total_ms": 7186,
+      "upload_ms": 2307,
+      "uploaded_bytes": 14720477
+    },
+    {
+      "at": "2026-12-04T12:13:04.814126182Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of cdcb2e93-174c-479d-914d-9319f7254b24 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8721
+    },
+    {
+      "at": "2026-12-04T12:15:15.427676368Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of cdcb2e93-174c-479d-914d-9319f7254b24 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8414
+    },
+    {
+      "at": "2026-12-04T12:02:22.969573699Z",
+      "captured_at": "2026-12-04T12:02:17.476681705Z",
+      "changed_bytes": 1123024896,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 16770,
+      "outcome": "saved",
+      "pause_ms": 57,
+      "queued_ms": 11298,
+      "rounds": 9,
+      "staged_bytes": 1359937536,
+      "total_ms": 16803,
+      "upload_ms": 1807,
+      "uploaded_bytes": 5367974
+    },
+    {
+      "at": "2026-12-04T12:04:39.751592508Z",
+      "captured_at": "2026-12-04T12:04:33.472972519Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 24841,
+      "outcome": "saved",
+      "pause_ms": 192,
+      "queued_ms": 18584,
+      "rounds": 9,
+      "staged_bytes": 1506344960,
+      "total_ms": 24873,
+      "upload_ms": 2289,
+      "uploaded_bytes": 25134521
+    },
+    {
+      "at": "2026-12-04T12:06:50.773711408Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of e36b1671-a37f-41b5-b391-5cf995f4c22f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 29661
+    },
+    {
+      "at": "2026-12-04T12:09:11.141363048Z",
+      "captured_at": "2026-12-04T12:09:05.805295072Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8047,
+      "outcome": "saved",
+      "pause_ms": 89,
+      "queued_ms": 2731,
+      "rounds": 9,
+      "staged_bytes": 1494417408,
+      "total_ms": 8076,
+      "upload_ms": 2193,
+      "uploaded_bytes": 16965618
+    },
+    {
+      "at": "2026-12-04T12:11:19.446281334Z",
+      "captured_at": "2026-12-04T12:11:13.999613354Z",
+      "changed_bytes": 1114636288,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7797,
+      "outcome": "saved",
+      "pause_ms": 80,
+      "queued_ms": 2368,
+      "rounds": 9,
+      "staged_bytes": 1509556224,
+      "total_ms": 7822,
+      "upload_ms": 2185,
+      "uploaded_bytes": 14303844
+    },
+    {
+      "at": "2026-12-04T12:13:23.376837378Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of e36b1671-a37f-41b5-b391-5cf995f4c22f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8836
+    },
+    {
+      "at": "2026-12-04T12:15:36.632368859Z",
+      "captured_at": "2026-12-04T12:15:29.722869522Z",
+      "changed_bytes": 1111490560,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 10219,
+      "outcome": "saved",
+      "pause_ms": 253,
+      "queued_ms": 3332,
+      "rounds": 11,
+      "staged_bytes": 1476395008,
+      "total_ms": 10249,
+      "upload_ms": 2265,
+      "uploaded_bytes": 4691164
+    },
+    {
+      "at": "2026-12-04T12:02:12.131157477Z",
+      "captured_at": "2026-12-04T12:02:06.176738720Z",
+      "changed_bytes": 1117782016,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 5933,
+      "outcome": "saved",
+      "pause_ms": 62,
+      "queued_ms": 0,
+      "rounds": 9,
+      "staged_bytes": 1357709312,
+      "total_ms": 5965,
+      "upload_ms": 1835,
+      "uploaded_bytes": 3676180
+    },
+    {
+      "at": "2026-12-04T12:04:19.950393957Z",
+      "captured_at": "2026-12-04T12:04:14.854364309Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7159,
+      "outcome": "saved",
+      "pause_ms": 58,
+      "queued_ms": 2079,
+      "rounds": 9,
+      "staged_bytes": 1476460544,
+      "total_ms": 7186,
+      "upload_ms": 2186,
+      "uploaded_bytes": 25931303
+    },
+    {
+      "at": "2026-12-04T12:06:25.809334870Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of bfb1d7d9-8359-4de5-bdba-854c78703698 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8487
+    },
+    {
+      "at": "2026-12-04T12:08:39.310125212Z",
+      "captured_at": "2026-12-04T12:08:32.431951769Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 10046,
+      "outcome": "saved",
+      "pause_ms": 95,
+      "queued_ms": 3189,
+      "rounds": 9,
+      "staged_bytes": 1486225408,
+      "total_ms": 10076,
+      "upload_ms": 2173,
+      "uploaded_bytes": 18483877
+    },
+    {
+      "at": "2026-12-04T12:10:53.221044804Z",
+      "captured_at": "2026-12-04T12:10:47.807481248Z",
+      "changed_bytes": 1120927744,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7631,
+      "outcome": "saved",
+      "pause_ms": 77,
+      "queued_ms": 2235,
+      "rounds": 9,
+      "staged_bytes": 1517223936,
+      "total_ms": 7658,
+      "upload_ms": 2207,
+      "uploaded_bytes": 15169174
+    },
+    {
+      "at": "2026-12-04T12:13:01.080599210Z",
+      "captured_at": "2026-12-04T12:12:56.087340694Z",
+      "changed_bytes": 1097859072,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8027,
+      "outcome": "saved",
+      "pause_ms": 85,
+      "queued_ms": 3059,
+      "rounds": 9,
+      "staged_bytes": 1399193600,
+      "total_ms": 8062,
+      "upload_ms": 1982,
+      "uploaded_bytes": 3967580
+    },
+    {
+      "at": "2026-12-04T12:15:10.568181280Z",
+      "captured_at": "2026-12-04T12:15:03.939078062Z",
+      "changed_bytes": 1011875840,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8518,
+      "outcome": "saved",
+      "pause_ms": 87,
+      "queued_ms": 1911,
+      "rounds": 12,
+      "staged_bytes": 1331888128,
+      "total_ms": 8548,
+      "upload_ms": 1805,
+      "uploaded_bytes": 2678425
+    },
+    {
+      "at": "2026-12-04T12:02:28.440877979Z",
+      "captured_at": "2026-12-04T12:02:22.911097068Z",
+      "changed_bytes": 1125122048,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 16363,
+      "outcome": "saved",
+      "pause_ms": 56,
+      "queued_ms": 10863,
+      "rounds": 9,
+      "staged_bytes": 1336279040,
+      "total_ms": 16401,
+      "upload_ms": 1835,
+      "uploaded_bytes": 6297714
+    },
+    {
+      "at": "2026-12-04T12:04:41.647506021Z",
+      "captured_at": "2026-12-04T12:04:36.353640420Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 21662,
+      "outcome": "saved",
+      "pause_ms": 66,
+      "queued_ms": 16391,
+      "rounds": 9,
+      "staged_bytes": 1475543040,
+      "total_ms": 21694,
+      "upload_ms": 2358,
+      "uploaded_bytes": 25540021
+    },
+    {
+      "at": "2026-12-04T12:06:54.062342889Z",
+      "captured_at": "2026-12-04T12:06:47.772537040Z",
+      "changed_bytes": 1152385024,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 28218,
+      "outcome": "saved",
+      "pause_ms": 214,
+      "queued_ms": 21950,
+      "rounds": 9,
+      "staged_bytes": 1496121344,
+      "total_ms": 28249,
+      "upload_ms": 2275,
+      "uploaded_bytes": 21805436
+    },
+    {
+      "at": "2026-12-04T12:09:05.807623111Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of ea17651d-67e6-4b25-aa77-08f250ed0948 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 33351
+    },
+    {
+      "at": "2026-12-04T12:11:23.368486951Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of ea17651d-67e6-4b25-aa77-08f250ed0948 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9345
+    },
+    {
+      "at": "2026-12-04T12:13:28.980810326Z",
+      "captured_at": "2026-12-04T12:13:23.375471744Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 9019,
+      "outcome": "saved",
+      "pause_ms": 80,
+      "queued_ms": 3436,
+      "rounds": 10,
+      "staged_bytes": 1539375104,
+      "total_ms": 9048,
+      "upload_ms": 2288,
+      "uploaded_bytes": 12983457
+    },
+    {
+      "at": "2026-12-04T12:15:32.652246250Z",
+      "captured_at": "2026-12-04T12:15:26.361670151Z",
+      "changed_bytes": 946864128,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8315,
+      "outcome": "saved",
+      "pause_ms": 87,
+      "queued_ms": 2045,
+      "rounds": 12,
+      "staged_bytes": 1262288896,
+      "total_ms": 8345,
+      "upload_ms": 1740,
+      "uploaded_bytes": 2375628
+    },
+    {
+      "at": "2026-12-04T12:02:34.171656144Z",
+      "captured_at": "2026-12-04T12:02:28.410837602Z",
+      "changed_bytes": 1127219200,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 16675,
+      "outcome": "saved",
+      "pause_ms": 65,
+      "queued_ms": 10959,
+      "rounds": 9,
+      "staged_bytes": 1357643776,
+      "total_ms": 16729,
+      "upload_ms": 1937,
+      "uploaded_bytes": 7061266
+    },
+    {
+      "at": "2026-12-04T12:04:44.324471223Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 8a7ee0d9-f472-47c6-a4ff-55fedd9b43c5 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 18142
+    },
+    {
+      "at": "2026-12-04T12:06:56.278142462Z",
+      "captured_at": "2026-12-04T12:06:50.770305259Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8457,
+      "outcome": "saved",
+      "pause_ms": 63,
+      "queued_ms": 2968,
+      "rounds": 9,
+      "staged_bytes": 1499856896,
+      "total_ms": 8484,
+      "upload_ms": 2325,
+      "uploaded_bytes": 21356371
+    },
+    {
+      "at": "2026-12-04T12:09:09.742566712Z",
+      "captured_at": "2026-12-04T12:09:03.040348219Z",
+      "changed_bytes": 1135607808,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8783,
+      "outcome": "saved",
+      "pause_ms": 156,
+      "queued_ms": 2101,
+      "rounds": 9,
+      "staged_bytes": 1478164480,
+      "total_ms": 8812,
+      "upload_ms": 2223,
+      "uploaded_bytes": 17078099
+    },
+    {
+      "at": "2026-12-04T12:11:18.395101978Z",
+      "captured_at": "2026-12-04T12:11:11.617241929Z",
+      "changed_bytes": 1115684864,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 10380,
+      "outcome": "saved",
+      "pause_ms": 93,
+      "queued_ms": 3615,
+      "rounds": 9,
+      "staged_bytes": 1476722688,
+      "total_ms": 10400,
+      "upload_ms": 2109,
+      "uploaded_bytes": 14243692
+    },
+    {
+      "at": "2026-12-04T12:15:47.866898492Z",
+      "captured_at": "2026-12-04T12:15:41.625820146Z",
+      "changed_bytes": 1112539136,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 158231,
+      "outcome": "saved",
+      "pause_ms": 68,
+      "queued_ms": 152009,
+      "rounds": 9,
+      "staged_bytes": 1366294528,
+      "total_ms": 158259,
+      "upload_ms": 1947,
+      "uploaded_bytes": 4613368
+    },
+    {
+      "at": "2026-12-04T12:02:34.172323102Z",
+      "captured_at": "2026-12-04T12:02:28.508838589Z",
+      "changed_bytes": 1129316352,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 16622,
+      "outcome": "saved",
+      "pause_ms": 58,
+      "queued_ms": 11002,
+      "rounds": 9,
+      "staged_bytes": 1368784896,
+      "total_ms": 16674,
+      "upload_ms": 1895,
+      "uploaded_bytes": 7145209
+    },
+    {
+      "at": "2026-12-04T12:04:36.357295583Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 2574688c-77e7-4ae8-903a-07f06e0fea63 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7395
+    },
+    {
+      "at": "2026-12-04T12:06:47.791160061Z",
+      "captured_at": "2026-12-04T12:06:42.433624348Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8235,
+      "outcome": "saved",
+      "pause_ms": 69,
+      "queued_ms": 2897,
+      "rounds": 9,
+      "staged_bytes": 1487142912,
+      "total_ms": 8262,
+      "upload_ms": 2291,
+      "uploaded_bytes": 22090873
+    },
+    {
+      "at": "2026-12-04T12:08:57.647540170Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 2574688c-77e7-4ae8-903a-07f06e0fea63 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8728
+    },
+    {
+      "at": "2026-12-04T12:11:11.621003084Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 2574688c-77e7-4ae8-903a-07f06e0fea63 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9280
+    },
+    {
+      "at": "2026-12-04T12:13:19.929505628Z",
+      "captured_at": "2026-12-04T12:13:14.535413592Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8307,
+      "outcome": "saved",
+      "pause_ms": 98,
+      "queued_ms": 2932,
+      "rounds": 9,
+      "staged_bytes": 1522532352,
+      "total_ms": 8335,
+      "upload_ms": 2187,
+      "uploaded_bytes": 12967833
+    },
+    {
+      "at": "2026-12-04T12:15:26.379767561Z",
+      "captured_at": "2026-12-04T12:15:19.748098802Z",
+      "changed_bytes": 996147200,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7573,
+      "outcome": "saved",
+      "pause_ms": 240,
+      "queued_ms": 960,
+      "rounds": 12,
+      "staged_bytes": 1353383936,
+      "total_ms": 7601,
+      "upload_ms": 1886,
+      "uploaded_bytes": 2738062
+    },
+    {
+      "at": "2026-12-04T12:02:39.893975013Z",
+      "captured_at": "2026-12-04T12:02:34.127499830Z",
+      "changed_bytes": 1130364928,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 16920,
+      "outcome": "saved",
+      "pause_ms": 76,
+      "queued_ms": 11172,
+      "rounds": 9,
+      "staged_bytes": 1371406336,
+      "total_ms": 16949,
+      "upload_ms": 1883,
+      "uploaded_bytes": 8490579
+    },
+    {
+      "at": "2026-12-04T12:04:47.294833824Z",
+      "captured_at": "2026-12-04T12:04:41.624729048Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 15424,
+      "outcome": "saved",
+      "pause_ms": 145,
+      "queued_ms": 9777,
+      "rounds": 9,
+      "staged_bytes": 1441857536,
+      "total_ms": 15457,
+      "upload_ms": 2281,
+      "uploaded_bytes": 25911455
+    },
+    {
+      "at": "2026-12-04T12:07:00.789944048Z",
+      "captured_at": "2026-12-04T12:06:54.039661803Z",
+      "changed_bytes": 1151336448,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 26634,
+      "outcome": "saved",
+      "pause_ms": 82,
+      "queued_ms": 19904,
+      "rounds": 9,
+      "staged_bytes": 1468268544,
+      "total_ms": 26664,
+      "upload_ms": 2226,
+      "uploaded_bytes": 21874336
+    },
+    {
+      "at": "2026-12-04T12:09:14.935592402Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 1832411f-dbf2-49e1-b903-88f471b3ef8b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 30787
+    },
+    {
+      "at": "2026-12-04T12:11:33.296158283Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 1832411f-dbf2-49e1-b903-88f471b3ef8b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8431
+    },
+    {
+      "at": "2026-12-04T12:13:42.526836815Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 1832411f-dbf2-49e1-b903-88f471b3ef8b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8780
+    },
+    {
+      "at": "2026-12-04T12:15:58.571553177Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 1832411f-dbf2-49e1-b903-88f471b3ef8b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8969
+    },
+    {
+      "at": "2026-12-04T12:02:39.871272712Z",
+      "captured_at": "2026-12-04T12:02:34.128882479Z",
+      "changed_bytes": 1131413504,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 16869,
+      "outcome": "saved",
+      "pause_ms": 65,
+      "queued_ms": 11149,
+      "rounds": 9,
+      "staged_bytes": 1376124928,
+      "total_ms": 16899,
+      "upload_ms": 1875,
+      "uploaded_bytes": 8362474
+    },
+    {
+      "at": "2026-12-04T12:04:49.012267105Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 836f5525-41b6-4498-837b-195bd65a7f9b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 15531
+    },
+    {
+      "at": "2026-12-04T12:07:05.591698072Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 836f5525-41b6-4498-837b-195bd65a7f9b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9311
+    },
+    {
+      "at": "2026-12-04T12:09:20.799947349Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 836f5525-41b6-4498-837b-195bd65a7f9b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 5861
+    },
+    {
+      "at": "2026-12-04T12:11:35.057422435Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 836f5525-41b6-4498-837b-195bd65a7f9b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 6641
+    },
+    {
+      "at": "2026-12-04T12:13:47.913082032Z",
+      "captured_at": "2026-12-04T12:13:42.523776270Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8839,
+      "outcome": "saved",
+      "pause_ms": 82,
+      "queued_ms": 3469,
+      "rounds": 9,
+      "staged_bytes": 1463746560,
+      "total_ms": 8868,
+      "upload_ms": 2323,
+      "uploaded_bytes": 12444627
+    },
+    {
+      "at": "2026-12-04T12:15:53.296144925Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 836f5525-41b6-4498-837b-195bd65a7f9b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9279
+    },
+    {
+      "at": "2026-12-04T12:02:45.516250088Z",
+      "captured_at": "2026-12-04T12:02:39.848122295Z",
+      "changed_bytes": 1133510656,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17032,
+      "outcome": "saved",
+      "pause_ms": 80,
+      "queued_ms": 11389,
+      "rounds": 9,
+      "staged_bytes": 1349124096,
+      "total_ms": 17071,
+      "upload_ms": 1910,
+      "uploaded_bytes": 9243485
+    },
+    {
+      "at": "2026-12-04T12:04:51.844110501Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 5ef54d3e-c6ec-4f7b-b69f-508336faa71b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 15482
+    },
+    {
+      "at": "2026-12-04T12:07:11.950633541Z",
+      "captured_at": "2026-12-04T12:07:05.589157291Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 10266,
+      "outcome": "saved",
+      "pause_ms": 83,
+      "queued_ms": 3923,
+      "rounds": 9,
+      "staged_bytes": 1409482752,
+      "total_ms": 10291,
+      "upload_ms": 2204,
+      "uploaded_bytes": 20658528
+    },
+    {
+      "at": "2026-12-04T12:09:21.839178872Z",
+      "captured_at": "2026-12-04T12:09:14.932182558Z",
+      "changed_bytes": 1129316352,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 10668,
+      "outcome": "saved",
+      "pause_ms": 83,
+      "queued_ms": 3780,
+      "rounds": 9,
+      "staged_bytes": 1456930816,
+      "total_ms": 10695,
+      "upload_ms": 2267,
+      "uploaded_bytes": 16515061
+    },
+    {
+      "at": "2026-12-04T12:11:29.896513177Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 5ef54d3e-c6ec-4f7b-b69f-508336faa71b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 6524
+    },
+    {
+      "at": "2026-12-04T12:13:39.041356366Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 5ef54d3e-c6ec-4f7b-b69f-508336faa71b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 6493
+    },
+    {
+      "at": "2026-12-04T12:15:49.599398538Z",
+      "captured_at": "2026-12-04T12:15:43.993374590Z",
+      "changed_bytes": 1138753536,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7940,
+      "outcome": "saved",
+      "pause_ms": 93,
+      "queued_ms": 2352,
+      "rounds": 9,
+      "staged_bytes": 1536229376,
+      "total_ms": 7969,
+      "upload_ms": 2313,
+      "uploaded_bytes": 11688806
+    },
+    {
+      "at": "2026-12-04T12:02:45.576811538Z",
+      "captured_at": "2026-12-04T12:02:39.875460580Z",
+      "changed_bytes": 1133510656,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17021,
+      "outcome": "saved",
+      "pause_ms": 56,
+      "queued_ms": 11334,
+      "rounds": 9,
+      "staged_bytes": 1374027776,
+      "total_ms": 17044,
+      "upload_ms": 1914,
+      "uploaded_bytes": 9429877
+    },
+    {
+      "at": "2026-12-04T12:04:54.752820614Z",
+      "captured_at": "2026-12-04T12:04:49.008919067Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 14965,
+      "outcome": "saved",
+      "pause_ms": 230,
+      "queued_ms": 9244,
+      "rounds": 9,
+      "staged_bytes": 1451753472,
+      "total_ms": 14997,
+      "upload_ms": 2328,
+      "uploaded_bytes": 25519161
+    },
+    {
+      "at": "2026-12-04T12:07:01.656288294Z",
+      "captured_at": "2026-12-04T12:06:56.259146267Z",
+      "changed_bytes": 1150287872,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 19193,
+      "outcome": "saved",
+      "pause_ms": 84,
+      "queued_ms": 13813,
+      "rounds": 9,
+      "staged_bytes": 1516109824,
+      "total_ms": 19219,
+      "upload_ms": 2188,
+      "uploaded_bytes": 21455709
+    },
+    {
+      "at": "2026-12-04T12:09:32.006116861Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 49d72c59-26ff-4a6f-b414-08e8973ca443 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 37645
+    },
+    {
+      "at": "2026-12-04T12:11:50.657765534Z",
+      "captured_at": "2026-12-04T12:11:43.658352491Z",
+      "changed_bytes": 1151336448,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 9061,
+      "outcome": "saved",
+      "pause_ms": 98,
+      "queued_ms": 2085,
+      "rounds": 9,
+      "staged_bytes": 1529610240,
+      "total_ms": 9090,
+      "upload_ms": 2183,
+      "uploaded_bytes": 14015370
+    },
+    {
+      "at": "2026-12-04T12:13:56.837566094Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 49d72c59-26ff-4a6f-b414-08e8973ca443 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8922
+    },
+    {
+      "at": "2026-12-04T12:16:12.714449400Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 49d72c59-26ff-4a6f-b414-08e8973ca443 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8594
+    },
+    {
+      "at": "2026-12-04T12:02:51.333797398Z",
+      "captured_at": "2026-12-04T12:02:45.562669031Z",
+      "changed_bytes": 1136656384,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17132,
+      "outcome": "saved",
+      "pause_ms": 75,
+      "queued_ms": 11379,
+      "rounds": 9,
+      "staged_bytes": 1385299968,
+      "total_ms": 17157,
+      "upload_ms": 1945,
+      "uploaded_bytes": 10505724
+    },
+    {
+      "at": "2026-12-04T12:04:57.328369319Z",
+      "captured_at": "2026-12-04T12:04:51.842977970Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 15651,
+      "outcome": "saved",
+      "pause_ms": 245,
+      "queued_ms": 10184,
+      "rounds": 9,
+      "staged_bytes": 1482752000,
+      "total_ms": 15678,
+      "upload_ms": 2375,
+      "uploaded_bytes": 25208160
+    },
+    {
+      "at": "2026-12-04T12:07:22.480048493Z",
+      "captured_at": "2026-12-04T12:07:16.757032896Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 36570,
+      "outcome": "saved",
+      "pause_ms": 86,
+      "queued_ms": 30867,
+      "rounds": 12,
+      "staged_bytes": 1592066048,
+      "total_ms": 36599,
+      "upload_ms": 2269,
+      "uploaded_bytes": 20676066
+    },
+    {
+      "at": "2026-12-04T12:09:48.182705847Z",
+      "captured_at": "2026-12-04T12:09:40.890221571Z",
+      "changed_bytes": 1132462080,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 50504,
+      "outcome": "saved",
+      "pause_ms": 254,
+      "queued_ms": 43230,
+      "rounds": 11,
+      "staged_bytes": 1577779200,
+      "total_ms": 50531,
+      "upload_ms": 2218,
+      "uploaded_bytes": 16577217
+    },
+    {
+      "at": "2026-12-04T12:13:18.600200239Z",
+      "captured_at": "2026-12-04T12:13:11.589207143Z",
+      "changed_bytes": 1123024896,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 132220,
+      "outcome": "saved",
+      "pause_ms": 165,
+      "queued_ms": 125230,
+      "rounds": 9,
+      "staged_bytes": 1519910912,
+      "total_ms": 132248,
+      "upload_ms": 2194,
+      "uploaded_bytes": 13330362
+    },
+    {
+      "at": "2026-12-04T12:15:55.410720732Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 781be7d7-e630-4905-bbce-f48e52f12148 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 156807
+    },
+    {
+      "at": "2026-12-04T12:02:51.264006943Z",
+      "captured_at": "2026-12-04T12:02:45.491829181Z",
+      "changed_bytes": 1135607808,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17055,
+      "outcome": "saved",
+      "pause_ms": 76,
+      "queued_ms": 11308,
+      "rounds": 9,
+      "staged_bytes": 1364852736,
+      "total_ms": 17088,
+      "upload_ms": 1969,
+      "uploaded_bytes": 10379090
+    },
+    {
+      "at": "2026-12-04T12:05:00.240125746Z",
+      "captured_at": "2026-12-04T12:04:54.730593211Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 15876,
+      "outcome": "saved",
+      "pause_ms": 107,
+      "queued_ms": 10393,
+      "rounds": 9,
+      "staged_bytes": 1423704064,
+      "total_ms": 15912,
+      "upload_ms": 2317,
+      "uploaded_bytes": 25215278
+    },
+    {
+      "at": "2026-12-04T12:07:25.674821830Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 84f8d02d-902f-4d45-acad-67130a2e8a56 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 34897
+    },
+    {
+      "at": "2026-12-04T12:09:38.957275755Z",
+      "captured_at": "2026-12-04T12:09:32.003639877Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8356,
+      "outcome": "saved",
+      "pause_ms": 253,
+      "queued_ms": 1426,
+      "rounds": 11,
+      "staged_bytes": 1533083648,
+      "total_ms": 8389,
+      "upload_ms": 2244,
+      "uploaded_bytes": 16700887
+    },
+    {
+      "at": "2026-12-04T12:11:46.496818267Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 84f8d02d-902f-4d45-acad-67130a2e8a56 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8324
+    },
+    {
+      "at": "2026-12-04T12:14:02.500958045Z",
+      "captured_at": "2026-12-04T12:13:56.835232727Z",
+      "changed_bytes": 1129316352,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 9069,
+      "outcome": "saved",
+      "pause_ms": 89,
+      "queued_ms": 3423,
+      "rounds": 9,
+      "staged_bytes": 1566113792,
+      "total_ms": 9097,
+      "upload_ms": 2304,
+      "uploaded_bytes": 12598292
+    },
+    {
+      "at": "2026-12-04T12:16:09.831368624Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 84f8d02d-902f-4d45-acad-67130a2e8a56 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7708
+    },
+    {
+      "at": "2026-12-04T12:02:56.957870925Z",
+      "captured_at": "2026-12-04T12:02:51.238634679Z",
+      "changed_bytes": 1138753536,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17043,
+      "outcome": "saved",
+      "pause_ms": 54,
+      "queued_ms": 11351,
+      "rounds": 9,
+      "staged_bytes": 1349386240,
+      "total_ms": 17082,
+      "upload_ms": 1936,
+      "uploaded_bytes": 11250533
+    },
+    {
+      "at": "2026-12-04T12:05:02.725226866Z",
+      "captured_at": "2026-12-04T12:04:57.310434071Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 15393,
+      "outcome": "saved",
+      "pause_ms": 175,
+      "queued_ms": 10003,
+      "rounds": 9,
+      "staged_bytes": 1477836800,
+      "total_ms": 15427,
+      "upload_ms": 2329,
+      "uploaded_bytes": 24593921
+    },
+    {
+      "at": "2026-12-04T12:07:31.205301394Z",
+      "captured_at": "2026-12-04T12:07:25.673744141Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 37111,
+      "outcome": "saved",
+      "pause_ms": 113,
+      "queued_ms": 31599,
+      "rounds": 10,
+      "staged_bytes": 1535180800,
+      "total_ms": 37140,
+      "upload_ms": 2279,
+      "uploaded_bytes": 19749130
+    },
+    {
+      "at": "2026-12-04T12:09:58.444530030Z",
+      "captured_at": "2026-12-04T12:09:53.064798111Z",
+      "changed_bytes": 1130364928,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 52607,
+      "outcome": "saved",
+      "pause_ms": 83,
+      "queued_ms": 47243,
+      "rounds": 9,
+      "staged_bytes": 1493762048,
+      "total_ms": 52632,
+      "upload_ms": 2239,
+      "uploaded_bytes": 15634200
+    },
+    {
+      "at": "2026-12-04T12:13:26.802250364Z",
+      "captured_at": "2026-12-04T12:13:19.910618153Z",
+      "changed_bytes": 1118830592,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 128367,
+      "outcome": "saved",
+      "pause_ms": 239,
+      "queued_ms": 121501,
+      "rounds": 9,
+      "staged_bytes": 1508704256,
+      "total_ms": 128405,
+      "upload_ms": 2238,
+      "uploaded_bytes": 12531409
+    },
+    {
+      "at": "2026-12-04T12:02:57.099547821Z",
+      "captured_at": "2026-12-04T12:02:51.315528906Z",
+      "changed_bytes": 1138753536,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17171,
+      "outcome": "saved",
+      "pause_ms": 69,
+      "queued_ms": 11409,
+      "rounds": 9,
+      "staged_bytes": 1409155072,
+      "total_ms": 17201,
+      "upload_ms": 1913,
+      "uploaded_bytes": 11371499
+    },
+    {
+      "at": "2026-12-04T12:05:05.980552814Z",
+      "captured_at": "2026-12-04T12:05:00.214323301Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 16931,
+      "outcome": "saved",
+      "pause_ms": 138,
+      "queued_ms": 11189,
+      "rounds": 9,
+      "staged_bytes": 1416822784,
+      "total_ms": 16964,
+      "upload_ms": 2283,
+      "uploaded_bytes": 25044921
+    },
+    {
+      "at": "2026-12-04T12:07:08.029549225Z",
+      "captured_at": "2026-12-04T12:07:01.638642340Z",
+      "changed_bytes": 1145044992,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7213,
+      "outcome": "saved",
+      "pause_ms": 125,
+      "queued_ms": 839,
+      "rounds": 9,
+      "staged_bytes": 1497169920,
+      "total_ms": 7238,
+      "upload_ms": 2349,
+      "uploaded_bytes": 21140097
+    },
+    {
+      "at": "2026-12-04T12:09:17.225430980Z",
+      "captured_at": "2026-12-04T12:09:11.120948101Z",
+      "changed_bytes": 1130364928,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7454,
+      "outcome": "saved",
+      "pause_ms": 79,
+      "queued_ms": 1369,
+      "rounds": 9,
+      "staged_bytes": 1507393536,
+      "total_ms": 7480,
+      "upload_ms": 2314,
+      "uploaded_bytes": 16957026
+    },
+    {
+      "at": "2026-12-04T12:11:28.413248557Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 36f81585-1d62-4d08-9801-88ef02f5d41c was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8964
+    },
+    {
+      "at": "2026-12-04T12:13:37.591343794Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 36f81585-1d62-4d08-9801-88ef02f5d41c was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8607
+    },
+    {
+      "at": "2026-12-04T12:15:44.014046421Z",
+      "captured_at": "2026-12-04T12:15:37.416445726Z",
+      "changed_bytes": 1140850688,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7350,
+      "outcome": "saved",
+      "pause_ms": 132,
+      "queued_ms": 774,
+      "rounds": 9,
+      "staged_bytes": 1497432064,
+      "total_ms": 7379,
+      "upload_ms": 2276,
+      "uploaded_bytes": 11858876
+    },
+    {
+      "at": "2026-12-04T12:03:02.784818001Z",
+      "captured_at": "2026-12-04T12:02:56.930842548Z",
+      "changed_bytes": 1143996416,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17238,
+      "outcome": "saved",
+      "pause_ms": 61,
+      "queued_ms": 11400,
+      "rounds": 9,
+      "staged_bytes": 1378222080,
+      "total_ms": 17264,
+      "upload_ms": 1937,
+      "uploaded_bytes": 12668961
+    },
+    {
+      "at": "2026-12-04T12:05:08.194890875Z",
+      "captured_at": "2026-12-04T12:05:02.700401224Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 16318,
+      "outcome": "saved",
+      "pause_ms": 58,
+      "queued_ms": 10842,
+      "rounds": 9,
+      "staged_bytes": 1514405888,
+      "total_ms": 16346,
+      "upload_ms": 2361,
+      "uploaded_bytes": 25000162
+    },
+    {
+      "at": "2026-12-04T12:07:13.406272766Z",
+      "captured_at": "2026-12-04T12:07:08.011933297Z",
+      "changed_bytes": 1150287872,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7780,
+      "outcome": "saved",
+      "pause_ms": 82,
+      "queued_ms": 2407,
+      "rounds": 9,
+      "staged_bytes": 1514864640,
+      "total_ms": 7811,
+      "upload_ms": 2242,
+      "uploaded_bytes": 20933717
+    },
+    {
+      "at": "2026-12-04T12:09:25.707571196Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 1d747b10-deb1-48f7-b23c-40357f1d4d13 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8479
+    },
+    {
+      "at": "2026-12-04T12:11:38.169419170Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 1d747b10-deb1-48f7-b23c-40357f1d4d13 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8269
+    },
+    {
+      "at": "2026-12-04T12:13:53.400086423Z",
+      "captured_at": "2026-12-04T12:13:47.893384373Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7764,
+      "outcome": "saved",
+      "pause_ms": 64,
+      "queued_ms": 2276,
+      "rounds": 9,
+      "staged_bytes": 1519386624,
+      "total_ms": 7789,
+      "upload_ms": 2241,
+      "uploaded_bytes": 12712050
+    },
+    {
+      "at": "2026-12-04T12:16:04.116741405Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 1d747b10-deb1-48f7-b23c-40357f1d4d13 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8701
+    },
+    {
+      "at": "2026-12-04T12:03:02.832713766Z",
+      "captured_at": "2026-12-04T12:02:57.077343163Z",
+      "changed_bytes": 1142947840,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17225,
+      "outcome": "saved",
+      "pause_ms": 67,
+      "queued_ms": 11490,
+      "rounds": 9,
+      "staged_bytes": 1383858176,
+      "total_ms": 17252,
+      "upload_ms": 1942,
+      "uploaded_bytes": 12670597
+    },
+    {
+      "at": "2026-12-04T12:05:12.546811470Z",
+      "captured_at": "2026-12-04T12:05:05.955751660Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 17765,
+      "outcome": "saved",
+      "pause_ms": 82,
+      "queued_ms": 11190,
+      "rounds": 9,
+      "staged_bytes": 1463287808,
+      "total_ms": 17790,
+      "upload_ms": 2231,
+      "uploaded_bytes": 25379117
+    },
+    {
+      "at": "2026-12-04T12:07:16.759101794Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 3a9c09a1-3439-475e-8b34-fb62b02b1220 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8726
+    },
+    {
+      "at": "2026-12-04T12:09:30.564804759Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 3a9c09a1-3439-475e-8b34-fb62b02b1220 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8723
+    },
+    {
+      "at": "2026-12-04T12:11:43.680154532Z",
+      "captured_at": "2026-12-04T12:11:38.167200687Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8587,
+      "outcome": "saved",
+      "pause_ms": 87,
+      "queued_ms": 3096,
+      "rounds": 9,
+      "staged_bytes": 1520041984,
+      "total_ms": 8618,
+      "upload_ms": 2272,
+      "uploaded_bytes": 14287361
+    },
+    {
+      "at": "2026-12-04T12:13:51.937695935Z",
+      "captured_at": "2026-12-04T12:13:45.587441106Z",
+      "changed_bytes": 1086324736,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 9382,
+      "outcome": "saved",
+      "pause_ms": 106,
+      "queued_ms": 3047,
+      "rounds": 9,
+      "staged_bytes": 1354563584,
+      "total_ms": 9407,
+      "upload_ms": 1897,
+      "uploaded_bytes": 3638529
+    },
+    {
+      "at": "2026-12-04T12:16:02.120860764Z",
+      "captured_at": "2026-12-04T12:15:55.407832657Z",
+      "changed_bytes": 936378368,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8789,
+      "outcome": "saved",
+      "pause_ms": 133,
+      "queued_ms": 2099,
+      "rounds": 11,
+      "staged_bytes": 1238302720,
+      "total_ms": 8821,
+      "upload_ms": 1922,
+      "uploaded_bytes": 2439603
+    },
+    {
+      "at": "2026-12-04T12:03:08.619334997Z",
+      "captured_at": "2026-12-04T12:03:02.768921033Z",
+      "changed_bytes": 1148190720,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17324,
+      "outcome": "saved",
+      "pause_ms": 75,
+      "queued_ms": 11495,
+      "rounds": 9,
+      "staged_bytes": 1387397120,
+      "total_ms": 17352,
+      "upload_ms": 1912,
+      "uploaded_bytes": 14003734
+    },
+    {
+      "at": "2026-12-04T12:05:13.482466295Z",
+      "captured_at": "2026-12-04T12:05:08.175476434Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 16126,
+      "outcome": "saved",
+      "pause_ms": 79,
+      "queued_ms": 10835,
+      "rounds": 10,
+      "staged_bytes": 1506541568,
+      "total_ms": 16150,
+      "upload_ms": 2200,
+      "uploaded_bytes": 25133443
+    },
+    {
+      "at": "2026-12-04T12:07:20.863325928Z",
+      "captured_at": "2026-12-04T12:07:13.384889813Z",
+      "changed_bytes": 1148190720,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8886,
+      "outcome": "saved",
+      "pause_ms": 255,
+      "queued_ms": 1424,
+      "rounds": 12,
+      "staged_bytes": 1570111488,
+      "total_ms": 8909,
+      "upload_ms": 2219,
+      "uploaded_bytes": 20943643
+    },
+    {
+      "at": "2026-12-04T12:09:27.136377583Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 2152bf3f-5938-4b6e-83a6-a9a163691d27 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 6333
+    },
+    {
+      "at": "2026-12-04T12:11:41.564390102Z",
+      "captured_at": "2026-12-04T12:11:35.054842526Z",
+      "changed_bytes": 1152385024,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8227,
+      "outcome": "saved",
+      "pause_ms": 187,
+      "queued_ms": 1744,
+      "rounds": 9,
+      "staged_bytes": 1497759744,
+      "total_ms": 8263,
+      "upload_ms": 2195,
+      "uploaded_bytes": 14199754
+    },
+    {
+      "at": "2026-12-04T12:13:45.609125158Z",
+      "captured_at": "2026-12-04T12:13:39.039433260Z",
+      "changed_bytes": 1086324736,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7984,
+      "outcome": "saved",
+      "pause_ms": 250,
+      "queued_ms": 1437,
+      "rounds": 10,
+      "staged_bytes": 1433141248,
+      "total_ms": 8014,
+      "upload_ms": 2018,
+      "uploaded_bytes": 3455137
+    },
+    {
+      "at": "2026-12-04T12:03:08.691440049Z",
+      "captured_at": "2026-12-04T12:03:02.812575099Z",
+      "changed_bytes": 1146093568,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17328,
+      "outcome": "saved",
+      "pause_ms": 64,
+      "queued_ms": 11465,
+      "rounds": 9,
+      "staged_bytes": 1388707840,
+      "total_ms": 17354,
+      "upload_ms": 1951,
+      "uploaded_bytes": 13973810
+    },
+    {
+      "at": "2026-12-04T12:05:17.124240033Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of f5204a0f-8b50-4e3b-b203-97e728315051 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 16880
+    },
+    {
+      "at": "2026-12-04T12:07:37.826318375Z",
+      "captured_at": "2026-12-04T12:07:31.185285448Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8775,
+      "outcome": "saved",
+      "pause_ms": 129,
+      "queued_ms": 2153,
+      "rounds": 9,
+      "staged_bytes": 1478033408,
+      "total_ms": 8803,
+      "upload_ms": 2268,
+      "uploaded_bytes": 20148336
+    },
+    {
+      "at": "2026-12-04T12:09:40.907767511Z",
+      "captured_at": "2026-12-04T12:09:35.490456093Z",
+      "changed_bytes": 1123024896,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8872,
+      "outcome": "saved",
+      "pause_ms": 83,
+      "queued_ms": 3472,
+      "rounds": 9,
+      "staged_bytes": 1494679552,
+      "total_ms": 8897,
+      "upload_ms": 2276,
+      "uploaded_bytes": 16507103
+    },
+    {
+      "at": "2026-12-04T12:11:51.664991046Z",
+      "captured_at": "2026-12-04T12:11:46.495207322Z",
+      "changed_bytes": 1110441984,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7954,
+      "outcome": "saved",
+      "pause_ms": 86,
+      "queued_ms": 2805,
+      "rounds": 10,
+      "staged_bytes": 1459945472,
+      "total_ms": 7982,
+      "upload_ms": 1982,
+      "uploaded_bytes": 5589512
+    },
+    {
+      "at": "2026-12-04T12:14:00.446837467Z",
+      "captured_at": "2026-12-04T12:13:53.380924403Z",
+      "changed_bytes": 1076887552,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8478,
+      "outcome": "saved",
+      "pause_ms": 218,
+      "queued_ms": 1434,
+      "rounds": 10,
+      "staged_bytes": 1469054976,
+      "total_ms": 8507,
+      "upload_ms": 2127,
+      "uploaded_bytes": 8594465
+    },
+    {
+      "at": "2026-12-04T12:16:07.573583024Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of f5204a0f-8b50-4e3b-b203-97e728315051 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8998
+    },
+    {
+      "at": "2026-12-04T12:03:14.567698795Z",
+      "captured_at": "2026-12-04T12:03:08.597634741Z",
+      "changed_bytes": 1149239296,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17577,
+      "outcome": "saved",
+      "pause_ms": 79,
+      "queued_ms": 11626,
+      "rounds": 9,
+      "staged_bytes": 1381171200,
+      "total_ms": 17606,
+      "upload_ms": 2002,
+      "uploaded_bytes": 14993383
+    },
+    {
+      "at": "2026-12-04T12:05:19.544758545Z",
+      "captured_at": "2026-12-04T12:05:13.465834933Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 16788,
+      "outcome": "saved",
+      "pause_ms": 121,
+      "queued_ms": 10729,
+      "rounds": 9,
+      "staged_bytes": 1458241536,
+      "total_ms": 16816,
+      "upload_ms": 2346,
+      "uploaded_bytes": 24825678
+    },
+    {
+      "at": "2026-12-04T12:07:33.962192879Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 7e1895ce-fcb0-4a82-b0df-8bd6ed3f41ed was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 20553
+    },
+    {
+      "at": "2026-12-04T12:09:44.167034406Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 7e1895ce-fcb0-4a82-b0df-8bd6ed3f41ed was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8669
+    },
+    {
+      "at": "2026-12-04T12:12:04.257086105Z",
+      "captured_at": "2026-12-04T12:11:57.397382045Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8600,
+      "outcome": "saved",
+      "pause_ms": 220,
+      "queued_ms": 1765,
+      "rounds": 9,
+      "staged_bytes": 1518993408,
+      "total_ms": 8634,
+      "upload_ms": 2216,
+      "uploaded_bytes": 13978630
+    },
+    {
+      "at": "2026-12-04T12:14:07.619899400Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 7e1895ce-fcb0-4a82-b0df-8bd6ed3f41ed was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7170
+    },
+    {
+      "at": "2026-12-04T12:16:24.579164737Z",
+      "captured_at": "2026-12-04T12:16:17.126858307Z",
+      "changed_bytes": 1098907648,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 11832,
+      "outcome": "saved",
+      "pause_ms": 204,
+      "queued_ms": 4401,
+      "rounds": 9,
+      "staged_bytes": 1460535296,
+      "total_ms": 11861,
+      "upload_ms": 2161,
+      "uploaded_bytes": 3920684
+    },
+    {
+      "at": "2026-12-04T12:03:14.841635720Z",
+      "captured_at": "2026-12-04T12:03:08.676167134Z",
+      "changed_bytes": 1150287872,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17705,
+      "outcome": "saved",
+      "pause_ms": 79,
+      "queued_ms": 11563,
+      "rounds": 11,
+      "staged_bytes": 1467940864,
+      "total_ms": 17738,
+      "upload_ms": 1960,
+      "uploaded_bytes": 15059807
+    },
+    {
+      "at": "2026-12-04T12:05:23.430954599Z",
+      "captured_at": "2026-12-04T12:05:17.122091144Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 17421,
+      "outcome": "saved",
+      "pause_ms": 82,
+      "queued_ms": 11127,
+      "rounds": 9,
+      "staged_bytes": 1420951552,
+      "total_ms": 17445,
+      "upload_ms": 2217,
+      "uploaded_bytes": 24357079
+    },
+    {
+      "at": "2026-12-04T12:07:39.361616801Z",
+      "captured_at": "2026-12-04T12:07:33.959504986Z",
+      "changed_bytes": 1152385024,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 22567,
+      "outcome": "saved",
+      "pause_ms": 88,
+      "queued_ms": 17189,
+      "rounds": 9,
+      "staged_bytes": 1508442112,
+      "total_ms": 22599,
+      "upload_ms": 2301,
+      "uploaded_bytes": 19834857
+    },
+    {
+      "at": "2026-12-04T12:10:01.801634926Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 2715f324-2fb7-4495-9e71-779e2800efa0 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 36089
+    },
+    {
+      "at": "2026-12-04T12:12:17.973487871Z",
+      "captured_at": "2026-12-04T12:12:10.605810735Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8817,
+      "outcome": "saved",
+      "pause_ms": 253,
+      "queued_ms": 1475,
+      "rounds": 11,
+      "staged_bytes": 1569718272,
+      "total_ms": 8852,
+      "upload_ms": 2148,
+      "uploaded_bytes": 13696257
+    },
+    {
+      "at": "2026-12-04T12:14:22.407481002Z",
+      "captured_at": "2026-12-04T12:14:16.098601712Z",
+      "changed_bytes": 1065353216,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8397,
+      "outcome": "saved",
+      "pause_ms": 177,
+      "queued_ms": 2105,
+      "rounds": 9,
+      "staged_bytes": 1356005376,
+      "total_ms": 8421,
+      "upload_ms": 1930,
+      "uploaded_bytes": 3219468
+    },
+    {
+      "at": "2026-12-04T12:16:29.220861874Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 2715f324-2fb7-4495-9e71-779e2800efa0 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 6237
+    },
+    {
+      "at": "2026-12-04T12:03:20.659030441Z",
+      "captured_at": "2026-12-04T12:03:14.549241518Z",
+      "changed_bytes": 1152385024,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17842,
+      "outcome": "saved",
+      "pause_ms": 80,
+      "queued_ms": 11753,
+      "rounds": 9,
+      "staged_bytes": 1383333888,
+      "total_ms": 17871,
+      "upload_ms": 2145,
+      "uploaded_bytes": 16164144
+    },
+    {
+      "at": "2026-12-04T12:05:24.808114759Z",
+      "captured_at": "2026-12-04T12:05:19.524960165Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 16582,
+      "outcome": "saved",
+      "pause_ms": 98,
+      "queued_ms": 11319,
+      "rounds": 9,
+      "staged_bytes": 1494745088,
+      "total_ms": 16611,
+      "upload_ms": 2271,
+      "uploaded_bytes": 24901507
+    },
+    {
+      "at": "2026-12-04T12:07:29.020394074Z",
+      "captured_at": "2026-12-04T12:07:22.460820848Z",
+      "changed_bytes": 1143996416,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8126,
+      "outcome": "saved",
+      "pause_ms": 211,
+      "queued_ms": 1584,
+      "rounds": 9,
+      "staged_bytes": 1498611712,
+      "total_ms": 8154,
+      "upload_ms": 2293,
+      "uploaded_bytes": 20654866
+    },
+    {
+      "at": "2026-12-04T12:09:35.492865685Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 9cf5da31-62fd-4182-bfc3-4e3551089024 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8352
+    },
+    {
+      "at": "2026-12-04T12:11:55.618163232Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 9cf5da31-62fd-4182-bfc3-4e3551089024 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9117
+    },
+    {
+      "at": "2026-12-04T12:14:05.497871218Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 9cf5da31-62fd-4182-bfc3-4e3551089024 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8657
+    },
+    {
+      "at": "2026-12-04T12:16:17.150709371Z",
+      "captured_at": "2026-12-04T12:16:09.828331204Z",
+      "changed_bytes": 1152385024,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 9542,
+      "outcome": "saved",
+      "pause_ms": 110,
+      "queued_ms": 2244,
+      "rounds": 9,
+      "staged_bytes": 1520500736,
+      "total_ms": 9573,
+      "upload_ms": 2601,
+      "uploaded_bytes": 11968482
+    },
+    {
+      "at": "2026-12-04T12:03:18.995815887Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of b2e47a2e-0ec5-4eb1-af7b-7890ded0deb2 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 16158
+    },
+    {
+      "at": "2026-12-04T12:05:28.123907026Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of b2e47a2e-0ec5-4eb1-af7b-7890ded0deb2 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8576
+    },
+    {
+      "at": "2026-12-04T12:07:48.500793995Z",
+      "captured_at": "2026-12-04T12:07:42.667253018Z",
+      "changed_bytes": 1176502272,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 9107,
+      "outcome": "saved",
+      "pause_ms": 174,
+      "queued_ms": 3294,
+      "rounds": 9,
+      "staged_bytes": 1456734208,
+      "total_ms": 9135,
+      "upload_ms": 2281,
+      "uploaded_bytes": 19703310
+    },
+    {
+      "at": "2026-12-04T12:09:53.068602601Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of b2e47a2e-0ec5-4eb1-af7b-7890ded0deb2 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8898
+    },
+    {
+      "at": "2026-12-04T12:12:09.117493317Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of b2e47a2e-0ec5-4eb1-af7b-7890ded0deb2 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8655
+    },
+    {
+      "at": "2026-12-04T12:14:18.853181587Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of b2e47a2e-0ec5-4eb1-af7b-7890ded0deb2 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8289
+    },
+    {
+      "at": "2026-12-04T12:16:36.844380834Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of b2e47a2e-0ec5-4eb1-af7b-7890ded0deb2 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7620
+    },
+    {
+      "at": "2026-12-04T12:03:23.381490656Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of a20282f0-189a-4d22-ac09-104e4797a509 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 14759
+    },
+    {
+      "at": "2026-12-04T12:05:33.885207843Z",
+      "captured_at": "2026-12-04T12:05:28.120797445Z",
+      "changed_bytes": 1176502272,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 9041,
+      "outcome": "saved",
+      "pause_ms": 146,
+      "queued_ms": 3303,
+      "rounds": 9,
+      "staged_bytes": 1449263104,
+      "total_ms": 9074,
+      "upload_ms": 2339,
+      "uploaded_bytes": 24235528
+    },
+    {
+      "at": "2026-12-04T12:07:45.515567745Z",
+      "captured_at": "2026-12-04T12:07:39.337360786Z",
+      "changed_bytes": 1147142144,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7657,
+      "outcome": "saved",
+      "pause_ms": 241,
+      "queued_ms": 1500,
+      "rounds": 9,
+      "staged_bytes": 1497759744,
+      "total_ms": 7687,
+      "upload_ms": 2348,
+      "uploaded_bytes": 19634351
+    },
+    {
+      "at": "2026-12-04T12:09:49.717792706Z",
+      "captured_at": "2026-12-04T12:09:44.164922765Z",
+      "changed_bytes": 1124073472,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8779,
+      "outcome": "saved",
+      "pause_ms": 65,
+      "queued_ms": 3245,
+      "rounds": 9,
+      "staged_bytes": 1532821504,
+      "total_ms": 8806,
+      "upload_ms": 2281,
+      "uploaded_bytes": 16043528
+    },
+    {
+      "at": "2026-12-04T12:12:00.456582139Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of a20282f0-189a-4d22-ac09-104e4797a509 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8787
+    },
+    {
+      "at": "2026-12-04T12:14:16.116953797Z",
+      "captured_at": "2026-12-04T12:14:10.558461830Z",
+      "changed_bytes": 1127219200,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8467,
+      "outcome": "saved",
+      "pause_ms": 87,
+      "queued_ms": 2927,
+      "rounds": 9,
+      "staged_bytes": 1510014976,
+      "total_ms": 8493,
+      "upload_ms": 2276,
+      "uploaded_bytes": 12253164
+    },
+    {
+      "at": "2026-12-04T12:16:22.980376817Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of a20282f0-189a-4d22-ac09-104e4797a509 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 5826
+    },
+    {
+      "at": "2026-12-04T12:03:25.918050699Z",
+      "captured_at": "2026-12-04T12:03:20.638212808Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 17190,
+      "outcome": "saved",
+      "pause_ms": 211,
+      "queued_ms": 11936,
+      "rounds": 9,
+      "staged_bytes": 1416429568,
+      "total_ms": 17223,
+      "upload_ms": 2217,
+      "uploaded_bytes": 17223119
+    },
+    {
+      "at": "2026-12-04T12:05:30.902342101Z",
+      "captured_at": "2026-12-04T12:05:24.787323007Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 18323,
+      "outcome": "saved",
+      "pause_ms": 178,
+      "queued_ms": 12230,
+      "rounds": 9,
+      "staged_bytes": 1489829888,
+      "total_ms": 18353,
+      "upload_ms": 2340,
+      "uploaded_bytes": 24394767
+    },
+    {
+      "at": "2026-12-04T12:07:42.670420617Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 00afb966-25a0-4fa6-88b1-3f33f114d869 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 20187
+    },
+    {
+      "at": "2026-12-04T12:09:56.868505366Z",
+      "captured_at": "2026-12-04T12:09:49.698436460Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8655,
+      "outcome": "saved",
+      "pause_ms": 245,
+      "queued_ms": 1505,
+      "rounds": 9,
+      "staged_bytes": 1538129920,
+      "total_ms": 8682,
+      "upload_ms": 2187,
+      "uploaded_bytes": 16085549
+    },
+    {
+      "at": "2026-12-04T12:12:05.476997926Z",
+      "captured_at": "2026-12-04T12:12:00.454390757Z",
+      "changed_bytes": 1115684864,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8043,
+      "outcome": "saved",
+      "pause_ms": 83,
+      "queued_ms": 3042,
+      "rounds": 9,
+      "staged_bytes": 1431830528,
+      "total_ms": 8073,
+      "upload_ms": 1988,
+      "uploaded_bytes": 5428459
+    },
+    {
+      "at": "2026-12-04T12:14:13.983728543Z",
+      "captured_at": "2026-12-04T12:14:07.618248935Z",
+      "changed_bytes": 1073741824,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8447,
+      "outcome": "saved",
+      "pause_ms": 204,
+      "queued_ms": 2107,
+      "rounds": 9,
+      "staged_bytes": 1419116544,
+      "total_ms": 8482,
+      "upload_ms": 2112,
+      "uploaded_bytes": 8764300
+    },
+    {
+      "at": "2026-12-04T12:16:17.541242875Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 00afb966-25a0-4fa6-88b1-3f33f114d869 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7706
+    },
+    {
+      "at": "2026-12-04T12:03:29.018829258Z",
+      "captured_at": "2026-12-04T12:03:23.379446217Z",
+      "changed_bytes": 1157627904,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 14416,
+      "outcome": "saved",
+      "pause_ms": 181,
+      "queued_ms": 8801,
+      "rounds": 9,
+      "staged_bytes": 1440284672,
+      "total_ms": 14448,
+      "upload_ms": 2159,
+      "uploaded_bytes": 17706303
+    },
+    {
+      "at": "2026-12-04T12:05:36.222788579Z",
+      "captured_at": "2026-12-04T12:05:30.880065635Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 22707,
+      "outcome": "saved",
+      "pause_ms": 77,
+      "queued_ms": 17386,
+      "rounds": 9,
+      "staged_bytes": 1493172224,
+      "total_ms": 22737,
+      "upload_ms": 2338,
+      "uploaded_bytes": 24348184
+    },
+    {
+      "at": "2026-12-04T12:07:50.291807548Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 4f7fc0cb-2a09-49fc-b5c7-66288881ce4f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 24614
+    },
+    {
+      "at": "2026-12-04T12:10:07.346286436Z",
+      "captured_at": "2026-12-04T12:10:01.798665147Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8873,
+      "outcome": "saved",
+      "pause_ms": 80,
+      "queued_ms": 3344,
+      "rounds": 9,
+      "staged_bytes": 1521549312,
+      "total_ms": 8899,
+      "upload_ms": 2290,
+      "uploaded_bytes": 15827579
+    },
+    {
+      "at": "2026-12-04T12:12:13.956009660Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 4f7fc0cb-2a09-49fc-b5c7-66288881ce4f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8475
+    },
+    {
+      "at": "2026-12-04T12:14:31.725313776Z",
+      "captured_at": "2026-12-04T12:14:24.805427200Z",
+      "changed_bytes": 1124073472,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 9289,
+      "outcome": "saved",
+      "pause_ms": 85,
+      "queued_ms": 2388,
+      "rounds": 9,
+      "staged_bytes": 1495269376,
+      "total_ms": 9315,
+      "upload_ms": 2173,
+      "uploaded_bytes": 12408099
+    },
+    {
+      "at": "2026-12-04T12:16:40.835789178Z",
+      "captured_at": "2026-12-04T12:16:34.132605178Z",
+      "changed_bytes": 872415232,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 11010,
+      "outcome": "saved",
+      "pause_ms": 169,
+      "queued_ms": 4331,
+      "rounds": 10,
+      "staged_bytes": 1116209152,
+      "total_ms": 11044,
+      "upload_ms": 1895,
+      "uploaded_bytes": 1917263
+    },
+    {
+      "at": "2026-12-04T12:03:30.813146574Z",
+      "captured_at": "2026-12-04T12:03:25.892504542Z",
+      "changed_bytes": 1158676480,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 15936,
+      "outcome": "saved",
+      "pause_ms": 78,
+      "queued_ms": 11039,
+      "rounds": 9,
+      "staged_bytes": 1453129728,
+      "total_ms": 15968,
+      "upload_ms": 2162,
+      "uploaded_bytes": 18166892
+    },
+    {
+      "at": "2026-12-04T12:05:40.566835513Z",
+      "captured_at": "2026-12-04T12:05:33.859637307Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 23409,
+      "outcome": "saved",
+      "pause_ms": 98,
+      "queued_ms": 16721,
+      "rounds": 9,
+      "staged_bytes": 1472200704,
+      "total_ms": 23439,
+      "upload_ms": 2253,
+      "uploaded_bytes": 24388486
+    },
+    {
+      "at": "2026-12-04T12:07:53.456659932Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of ca72a98f-e3b2-4514-86bd-528e077aad7f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 22248
+    },
+    {
+      "at": "2026-12-04T12:10:13.840991602Z",
+      "captured_at": "2026-12-04T12:10:07.327138345Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8595,
+      "outcome": "saved",
+      "pause_ms": 182,
+      "queued_ms": 2102,
+      "rounds": 9,
+      "staged_bytes": 1482358784,
+      "total_ms": 8625,
+      "upload_ms": 2204,
+      "uploaded_bytes": 15727844
+    },
+    {
+      "at": "2026-12-04T12:12:18.978771461Z",
+      "captured_at": "2026-12-04T12:12:13.953234897Z",
+      "changed_bytes": 1110441984,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8336,
+      "outcome": "saved",
+      "pause_ms": 88,
+      "queued_ms": 3334,
+      "rounds": 9,
+      "staged_bytes": 1427308544,
+      "total_ms": 8368,
+      "upload_ms": 1964,
+      "uploaded_bytes": 4884971
+    },
+    {
+      "at": "2026-12-04T12:14:27.382847143Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of ca72a98f-e3b2-4514-86bd-528e077aad7f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8526
+    },
+    {
+      "at": "2026-12-04T12:16:46.877019061Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of ca72a98f-e3b2-4514-86bd-528e077aad7f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 10028
+    },
+    {
+      "at": "2026-12-04T12:03:33.513521863Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of f2bd0faa-55d7-42a3-a6ad-bff77ab668e9 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 14513
+    },
+    {
+      "at": "2026-12-04T12:05:46.653480644Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of f2bd0faa-55d7-42a3-a6ad-bff77ab668e9 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 6084
+    },
+    {
+      "at": "2026-12-04T12:08:01.644494313Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of f2bd0faa-55d7-42a3-a6ad-bff77ab668e9 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8185
+    },
+    {
+      "at": "2026-12-04T12:10:22.150048308Z",
+      "captured_at": "2026-12-04T12:10:15.665959190Z",
+      "changed_bytes": 1176502272,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 8279,
+      "outcome": "saved",
+      "pause_ms": 252,
+      "queued_ms": 1815,
+      "rounds": 9,
+      "staged_bytes": 1503133696,
+      "total_ms": 8306,
+      "upload_ms": 2237,
+      "uploaded_bytes": 15375988
+    },
+    {
+      "at": "2026-12-04T12:12:27.930041066Z",
+      "captured_at": "2026-12-04T12:12:22.748966755Z",
+      "changed_bytes": 1109393408,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8919,
+      "outcome": "saved",
+      "pause_ms": 93,
+      "queued_ms": 3759,
+      "rounds": 9,
+      "staged_bytes": 1468006400,
+      "total_ms": 8948,
+      "upload_ms": 1970,
+      "uploaded_bytes": 4666994
+    },
+    {
+      "at": "2026-12-04T12:14:38.508769402Z",
+      "captured_at": "2026-12-04T12:14:31.706041109Z",
+      "changed_bytes": 1054867456,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 11092,
+      "outcome": "saved",
+      "pause_ms": 88,
+      "queued_ms": 4310,
+      "rounds": 9,
+      "staged_bytes": 1385168896,
+      "total_ms": 11122,
+      "upload_ms": 2138,
+      "uploaded_bytes": 9375048
+    },
+    {
+      "at": "2026-12-04T12:16:48.086211047Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of f2bd0faa-55d7-42a3-a6ad-bff77ab668e9 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7247
+    },
+    {
+      "at": "2026-12-04T12:03:36.369624989Z",
+      "captured_at": "2026-12-04T12:03:30.788854301Z",
+      "changed_bytes": 1160773632,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 15673,
+      "outcome": "saved",
+      "pause_ms": 217,
+      "queued_ms": 10118,
+      "rounds": 9,
+      "staged_bytes": 1449656320,
+      "total_ms": 15707,
+      "upload_ms": 2237,
+      "uploaded_bytes": 19038345
+    },
+    {
+      "at": "2026-12-04T12:05:41.590148229Z",
+      "captured_at": "2026-12-04T12:05:36.201463161Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 18126,
+      "outcome": "saved",
+      "pause_ms": 73,
+      "queued_ms": 12760,
+      "rounds": 11,
+      "staged_bytes": 1543045120,
+      "total_ms": 18156,
+      "upload_ms": 2154,
+      "uploaded_bytes": 24332491
+    },
+    {
+      "at": "2026-12-04T12:08:40.105365614Z",
+      "captured_at": "2026-12-04T12:08:34.711470728Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 66109,
+      "outcome": "saved",
+      "pause_ms": 75,
+      "queued_ms": 60735,
+      "rounds": 9,
+      "staged_bytes": 1501233152,
+      "total_ms": 66140,
+      "upload_ms": 2162,
+      "uploaded_bytes": 18162686
+    },
+    {
+      "at": "2026-12-04T12:11:14.020836490Z",
+      "captured_at": "2026-12-04T12:11:07.972017993Z",
+      "changed_bytes": 1123024896,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 95030,
+      "outcome": "saved",
+      "pause_ms": 146,
+      "queued_ms": 89002,
+      "rounds": 9,
+      "staged_bytes": 1517092864,
+      "total_ms": 95060,
+      "upload_ms": 2286,
+      "uploaded_bytes": 14609911
+    },
+    {
+      "at": "2026-12-04T12:13:32.545004055Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 923dee3a-ae58-4899-ad20-1f98a27a149f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 101884
+    },
+    {
+      "at": "2026-12-04T12:15:41.626208263Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 923dee3a-ae58-4899-ad20-1f98a27a149f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8971
+    },
+    {
+      "at": "2026-12-04T12:03:38.642593309Z",
+      "captured_at": "2026-12-04T12:03:33.510420187Z",
+      "changed_bytes": 1161822208,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 15223,
+      "outcome": "saved",
+      "pause_ms": 62,
+      "queued_ms": 10117,
+      "rounds": 9,
+      "staged_bytes": 1483014144,
+      "total_ms": 15259,
+      "upload_ms": 2242,
+      "uploaded_bytes": 19606701
+    },
+    {
+      "at": "2026-12-04T12:05:45.185157531Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 5e203e7a-60ce-4e0c-a93e-aa332ae35c8c was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 17058
+    },
+    {
+      "at": "2026-12-04T12:07:56.594541147Z",
+      "captured_at": "2026-12-04T12:07:50.290567794Z",
+      "changed_bytes": 1154482176,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8059,
+      "outcome": "saved",
+      "pause_ms": 240,
+      "queued_ms": 1779,
+      "rounds": 9,
+      "staged_bytes": 1503395840,
+      "total_ms": 8091,
+      "upload_ms": 2278,
+      "uploaded_bytes": 19777903
+    },
+    {
+      "at": "2026-12-04T12:10:05.212103691Z",
+      "captured_at": "2026-12-04T12:09:58.428953356Z",
+      "changed_bytes": 1123024896,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8314,
+      "outcome": "saved",
+      "pause_ms": 212,
+      "queued_ms": 1551,
+      "rounds": 9,
+      "staged_bytes": 1513029632,
+      "total_ms": 8341,
+      "upload_ms": 2266,
+      "uploaded_bytes": 16069836
+    },
+    {
+      "at": "2026-12-04T12:12:10.608633722Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 5e203e7a-60ce-4e0c-a93e-aa332ae35c8c was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 6348
+    },
+    {
+      "at": "2026-12-04T12:14:24.823685334Z",
+      "captured_at": "2026-12-04T12:14:18.851441958Z",
+      "changed_bytes": 1123024896,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8677,
+      "outcome": "saved",
+      "pause_ms": 140,
+      "queued_ms": 2723,
+      "rounds": 12,
+      "staged_bytes": 1595604992,
+      "total_ms": 8704,
+      "upload_ms": 2325,
+      "uploaded_bytes": 12506229
+    },
+    {
+      "at": "2026-12-04T12:16:34.134818082Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 5e203e7a-60ce-4e0c-a93e-aa332ae35c8c was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9553
+    },
+    {
+      "at": "2026-12-04T12:03:41.546952434Z",
+      "captured_at": "2026-12-04T12:03:36.344443873Z",
+      "changed_bytes": 1163919360,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 15589,
+      "outcome": "saved",
+      "pause_ms": 87,
+      "queued_ms": 10412,
+      "rounds": 9,
+      "staged_bytes": 1361379328,
+      "total_ms": 15625,
+      "upload_ms": 2195,
+      "uploaded_bytes": 20241183
+    },
+    {
+      "at": "2026-12-04T12:06:16.384065053Z",
+      "captured_at": "2026-12-04T12:06:09.860934543Z",
+      "changed_bytes": 1152385024,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 45455,
+      "outcome": "saved",
+      "pause_ms": 75,
+      "queued_ms": 38948,
+      "rounds": 9,
+      "staged_bytes": 1420558336,
+      "total_ms": 45479,
+      "upload_ms": 2184,
+      "uploaded_bytes": 23060765
+    },
+    {
+      "at": "2026-12-04T12:08:52.782827352Z",
+      "captured_at": "2026-12-04T12:08:45.272610314Z",
+      "changed_bytes": 1150287872,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 70071,
+      "outcome": "saved",
+      "pause_ms": 253,
+      "queued_ms": 62586,
+      "rounds": 12,
+      "staged_bytes": 1543962624,
+      "total_ms": 70108,
+      "upload_ms": 2216,
+      "uploaded_bytes": 17779637
+    },
+    {
+      "at": "2026-12-04T12:11:24.861131434Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of f1182660-047e-46e9-82d5-babb68cb5c39 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 95140
+    },
+    {
+      "at": "2026-12-04T12:13:33.743661202Z",
+      "captured_at": "2026-12-04T12:13:26.775843154Z",
+      "changed_bytes": 1139802112,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 10336,
+      "outcome": "saved",
+      "pause_ms": 91,
+      "queued_ms": 3389,
+      "rounds": 9,
+      "staged_bytes": 1489567744,
+      "total_ms": 10364,
+      "upload_ms": 2284,
+      "uploaded_bytes": 12886470
+    },
+    {
+      "at": "2026-12-04T12:15:37.420187290Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of f1182660-047e-46e9-82d5-babb68cb5c39 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7690
+    },
+    {
+      "at": "2026-12-04T12:04:12.760409762Z",
+      "captured_at": "2026-12-04T12:04:07.000152008Z",
+      "changed_bytes": 1176502272,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 43706,
+      "outcome": "saved",
+      "pause_ms": 97,
+      "queued_ms": 37969,
+      "rounds": 9,
+      "staged_bytes": 1436876800,
+      "total_ms": 43738,
+      "upload_ms": 2301,
+      "uploaded_bytes": 25756724
+    },
+    {
+      "at": "2026-12-04T12:06:29.383785262Z",
+      "captured_at": "2026-12-04T12:06:22.535120192Z",
+      "changed_bytes": 1151336448,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 55458,
+      "outcome": "saved",
+      "pause_ms": 241,
+      "queued_ms": 48634,
+      "rounds": 9,
+      "staged_bytes": 1511522304,
+      "total_ms": 55495,
+      "upload_ms": 2272,
+      "uploaded_bytes": 22639157
+    },
+    {
+      "at": "2026-12-04T12:09:03.062201581Z",
+      "captured_at": "2026-12-04T12:08:57.645533728Z",
+      "changed_bytes": 1148190720,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 77514,
+      "outcome": "saved",
+      "pause_ms": 83,
+      "queued_ms": 72119,
+      "rounds": 9,
+      "staged_bytes": 1495400448,
+      "total_ms": 77543,
+      "upload_ms": 2286,
+      "uploaded_bytes": 17513807
+    },
+    {
+      "at": "2026-12-04T12:11:57.398788160Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 29ce121f-6fad-477c-a380-75e74920399c was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 124326
+    },
+    {
+      "at": "2026-12-04T12:14:10.560759612Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 29ce121f-6fad-477c-a380-75e74920399c was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8056
+    },
+    {
+      "at": "2026-12-04T12:16:29.788679084Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 29ce121f-6fad-477c-a380-75e74920399c was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 12244
+    },
+    {
+      "at": "2026-12-04T12:04:19.116954468Z",
+      "captured_at": "2026-12-04T12:04:12.737560400Z",
+      "changed_bytes": 1176502272,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 48272,
+      "outcome": "saved",
+      "pause_ms": 87,
+      "queued_ms": 41914,
+      "rounds": 9,
+      "staged_bytes": 1432158208,
+      "total_ms": 48301,
+      "upload_ms": 2166,
+      "uploaded_bytes": 25640160
+    },
+    {
+      "at": "2026-12-04T12:06:34.122347077Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 9d56b6c7-1b17-41a1-9f80-8817f46d4fa3 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 57896
+    },
+    {
+      "at": "2026-12-04T12:08:48.916010906Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 9d56b6c7-1b17-41a1-9f80-8817f46d4fa3 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8807
+    },
+    {
+      "at": "2026-12-04T12:11:06.349451928Z",
+      "captured_at": "2026-12-04T12:10:59.560880313Z",
+      "changed_bytes": 1152385024,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8868,
+      "outcome": "saved",
+      "pause_ms": 136,
+      "queued_ms": 2100,
+      "rounds": 9,
+      "staged_bytes": 1483800576,
+      "total_ms": 8896,
+      "upload_ms": 2177,
+      "uploaded_bytes": 14605201
+    },
+    {
+      "at": "2026-12-04T12:13:09.604332714Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 9d56b6c7-1b17-41a1-9f80-8817f46d4fa3 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8521
+    },
+    {
+      "at": "2026-12-04T12:15:18.775270785Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 9d56b6c7-1b17-41a1-9f80-8817f46d4fa3 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 6048
+    },
+    {
+      "at": "2026-12-04T12:04:23.547514290Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 8e58e3fd-5d14-468f-b8c8-e0c62ad5a2b7 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 50029
+    },
+    {
+      "at": "2026-12-04T12:06:37.562961989Z",
+      "captured_at": "2026-12-04T12:06:31.081925020Z",
+      "changed_bytes": 1177550848,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 8148,
+      "outcome": "saved",
+      "pause_ms": 147,
+      "queued_ms": 1689,
+      "rounds": 9,
+      "staged_bytes": 1488650240,
+      "total_ms": 8176,
+      "upload_ms": 2296,
+      "uploaded_bytes": 22837293
+    },
+    {
+      "at": "2026-12-04T12:08:44.144176135Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 8e58e3fd-5d14-468f-b8c8-e0c62ad5a2b7 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9405
+    },
+    {
+      "at": "2026-12-04T12:10:57.449506005Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 8e58e3fd-5d14-468f-b8c8-e0c62ad5a2b7 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9619
+    },
+    {
+      "at": "2026-12-04T12:13:06.581696216Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 8e58e3fd-5d14-468f-b8c8-e0c62ad5a2b7 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 6733
+    },
+    {
+      "at": "2026-12-04T12:15:19.765393849Z",
+      "captured_at": "2026-12-04T12:15:12.702313500Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 9169,
+      "outcome": "saved",
+      "pause_ms": 82,
+      "queued_ms": 2123,
+      "rounds": 9,
+      "staged_bytes": 1522597888,
+      "total_ms": 9195,
+      "upload_ms": 2264,
+      "uploaded_bytes": 12099296
+    },
+    {
+      "at": "2026-12-04T12:03:43.832663338Z",
+      "captured_at": "2026-12-04T12:03:38.618036086Z",
+      "changed_bytes": 1164967936,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 7417,
+      "outcome": "saved",
+      "pause_ms": 74,
+      "queued_ms": 2231,
+      "rounds": 9,
+      "staged_bytes": 1463681024,
+      "total_ms": 7458,
+      "upload_ms": 2285,
+      "uploaded_bytes": 20743951
+    },
+    {
+      "at": "2026-12-04T12:05:50.026210879Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of d53230c4-6c5e-483a-8cf8-343a457a92be was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8432
+    },
+    {
+      "at": "2026-12-04T12:08:07.054811416Z",
+      "captured_at": "2026-12-04T12:08:01.642065842Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8143,
+      "outcome": "saved",
+      "pause_ms": 75,
+      "queued_ms": 2750,
+      "rounds": 9,
+      "staged_bytes": 1510342656,
+      "total_ms": 8169,
+      "upload_ms": 2253,
+      "uploaded_bytes": 19348772
+    },
+    {
+      "at": "2026-12-04T12:10:18.853330507Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of d53230c4-6c5e-483a-8cf8-343a457a92be was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8622
+    },
+    {
+      "at": "2026-12-04T12:12:35.074546701Z",
+      "captured_at": "2026-12-04T12:12:27.908750668Z",
+      "changed_bytes": 1148190720,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8318,
+      "outcome": "saved",
+      "pause_ms": 233,
+      "queued_ms": 1172,
+      "rounds": 9,
+      "staged_bytes": 1526071296,
+      "total_ms": 8348,
+      "upload_ms": 2226,
+      "uploaded_bytes": 13603201
+    },
+    {
+      "at": "2026-12-04T12:14:43.657601241Z",
+      "captured_at": "2026-12-04T12:14:37.040836820Z",
+      "changed_bytes": 1053818880,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 11205,
+      "outcome": "saved",
+      "pause_ms": 109,
+      "queued_ms": 4608,
+      "rounds": 9,
+      "staged_bytes": 1322844160,
+      "total_ms": 11232,
+      "upload_ms": 1989,
+      "uploaded_bytes": 3109311
+    },
+    {
+      "at": "2026-12-04T12:16:52.092746375Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of d53230c4-6c5e-483a-8cf8-343a457a92be was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9274
+    },
+    {
+      "at": "2026-12-04T12:03:47.209663037Z",
+      "captured_at": "2026-12-04T12:03:41.521045382Z",
+      "changed_bytes": 1169162240,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 8533,
+      "outcome": "saved",
+      "pause_ms": 68,
+      "queued_ms": 2863,
+      "rounds": 9,
+      "staged_bytes": 1401880576,
+      "total_ms": 8562,
+      "upload_ms": 2222,
+      "uploaded_bytes": 21396632
+    },
+    {
+      "at": "2026-12-04T12:05:53.346043552Z",
+      "captured_at": "2026-12-04T12:05:46.651449864Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8097,
+      "outcome": "saved",
+      "pause_ms": 250,
+      "queued_ms": 1430,
+      "rounds": 11,
+      "staged_bytes": 1533542400,
+      "total_ms": 8156,
+      "upload_ms": 2289,
+      "uploaded_bytes": 24073775
+    },
+    {
+      "at": "2026-12-04T12:07:58.883759498Z",
+      "captured_at": "2026-12-04T12:07:53.452824154Z",
+      "changed_bytes": 1143996416,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8558,
+      "outcome": "saved",
+      "pause_ms": 78,
+      "queued_ms": 3145,
+      "rounds": 9,
+      "staged_bytes": 1497825280,
+      "total_ms": 8588,
+      "upload_ms": 2313,
+      "uploaded_bytes": 19598810
+    },
+    {
+      "at": "2026-12-04T12:10:10.226720984Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 7737782b-b092-483f-8dac-1eee0cce6d2a was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8420
+    },
+    {
+      "at": "2026-12-04T12:12:26.721064538Z",
+      "captured_at": "2026-12-04T12:12:18.955406418Z",
+      "changed_bytes": 1150287872,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8718,
+      "outcome": "saved",
+      "pause_ms": 252,
+      "queued_ms": 971,
+      "rounds": 12,
+      "staged_bytes": 1565261824,
+      "total_ms": 8744,
+      "upload_ms": 2173,
+      "uploaded_bytes": 13574473
+    },
+    {
+      "at": "2026-12-04T12:14:32.422566208Z",
+      "captured_at": "2026-12-04T12:14:27.381514429Z",
+      "changed_bytes": 1068498944,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7567,
+      "outcome": "saved",
+      "pause_ms": 83,
+      "queued_ms": 2548,
+      "rounds": 10,
+      "staged_bytes": 1381236736,
+      "total_ms": 7596,
+      "upload_ms": 1820,
+      "uploaded_bytes": 3024012
+    },
+    {
+      "at": "2026-12-04T12:16:42.814807556Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 7737782b-b092-483f-8dac-1eee0cce6d2a was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8674
+    },
+    {
+      "at": "2026-12-04T12:03:48.877020073Z",
+      "captured_at": "2026-12-04T12:03:43.804193684Z",
+      "changed_bytes": 1169162240,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 7289,
+      "outcome": "saved",
+      "pause_ms": 91,
+      "queued_ms": 2240,
+      "rounds": 9,
+      "staged_bytes": 1447755776,
+      "total_ms": 7325,
+      "upload_ms": 2182,
+      "uploaded_bytes": 21480308
+    },
+    {
+      "at": "2026-12-04T12:05:55.432274389Z",
+      "captured_at": "2026-12-04T12:05:50.024714126Z",
+      "changed_bytes": 1152385024,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8743,
+      "outcome": "saved",
+      "pause_ms": 85,
+      "queued_ms": 3358,
+      "rounds": 9,
+      "staged_bytes": 1505689600,
+      "total_ms": 8774,
+      "upload_ms": 2322,
+      "uploaded_bytes": 23721042
+    },
+    {
+      "at": "2026-12-04T12:08:05.670521754Z",
+      "captured_at": "2026-12-04T12:07:58.865856346Z",
+      "changed_bytes": 1143996416,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 9041,
+      "outcome": "saved",
+      "pause_ms": 102,
+      "queued_ms": 2257,
+      "rounds": 9,
+      "staged_bytes": 1488912384,
+      "total_ms": 9073,
+      "upload_ms": 2191,
+      "uploaded_bytes": 19069055
+    },
+    {
+      "at": "2026-12-04T12:10:15.695469373Z",
+      "captured_at": "2026-12-04T12:10:10.224539967Z",
+      "changed_bytes": 1123024896,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8308,
+      "outcome": "saved",
+      "pause_ms": 89,
+      "queued_ms": 2866,
+      "rounds": 9,
+      "staged_bytes": 1499922432,
+      "total_ms": 8346,
+      "upload_ms": 2308,
+      "uploaded_bytes": 15636495
+    },
+    {
+      "at": "2026-12-04T12:12:22.750994279Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 4c867591-46d4-4b75-9fb4-6f3127e21671 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8791
+    },
+    {
+      "at": "2026-12-04T12:14:37.043246061Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 4c867591-46d4-4b75-9fb4-6f3127e21671 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 5315
+    },
+    {
+      "at": "2026-12-04T12:16:54.606886149Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 4c867591-46d4-4b75-9fb4-6f3127e21671 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7725
+    },
+    {
+      "at": "2026-12-04T12:03:51.719168117Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of d00965b6-d7f9-4088-8b98-cd6cfdb4f654 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7883
+    },
+    {
+      "at": "2026-12-04T12:06:03.409698652Z",
+      "captured_at": "2026-12-04T12:05:58.131213759Z",
+      "changed_bytes": 1176502272,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 7946,
+      "outcome": "saved",
+      "pause_ms": 81,
+      "queued_ms": 2688,
+      "rounds": 9,
+      "staged_bytes": 1464139776,
+      "total_ms": 7974,
+      "upload_ms": 2245,
+      "uploaded_bytes": 23492626
+    },
+    {
+      "at": "2026-12-04T12:08:13.492276463Z",
+      "captured_at": "2026-12-04T12:08:07.035661740Z",
+      "changed_bytes": 1143996416,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7788,
+      "outcome": "saved",
+      "pause_ms": 249,
+      "queued_ms": 1354,
+      "rounds": 9,
+      "staged_bytes": 1504575488,
+      "total_ms": 7819,
+      "upload_ms": 2298,
+      "uploaded_bytes": 18880777
+    },
+    {
+      "at": "2026-12-04T12:10:24.352596245Z",
+      "captured_at": "2026-12-04T12:10:18.849538255Z",
+      "changed_bytes": 1123024896,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8622,
+      "outcome": "saved",
+      "pause_ms": 85,
+      "queued_ms": 3142,
+      "rounds": 9,
+      "staged_bytes": 1504182272,
+      "total_ms": 8653,
+      "upload_ms": 2298,
+      "uploaded_bytes": 15515625
+    },
+    {
+      "at": "2026-12-04T12:12:31.530507236Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of d00965b6-d7f9-4088-8b98-cd6cfdb4f654 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8775
+    },
+    {
+      "at": "2026-12-04T12:14:47.870048494Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of d00965b6-d7f9-4088-8b98-cd6cfdb4f654 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9359
+    },
+    {
+      "at": "2026-12-04T12:03:55.336906135Z",
+      "captured_at": "2026-12-04T12:03:48.853342559Z",
+      "changed_bytes": 1173356544,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 8093,
+      "outcome": "saved",
+      "pause_ms": 252,
+      "queued_ms": 1627,
+      "rounds": 12,
+      "staged_bytes": 1497694208,
+      "total_ms": 8124,
+      "upload_ms": 2225,
+      "uploaded_bytes": 22901732
+    },
+    {
+      "at": "2026-12-04T12:05:58.136147468Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 8f73ae6f-4734-4983-8a74-2a6f0fa22b26 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8105
+    },
+    {
+      "at": "2026-12-04T12:08:16.487433019Z",
+      "captured_at": "2026-12-04T12:08:10.573262493Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 9400,
+      "outcome": "saved",
+      "pause_ms": 244,
+      "queued_ms": 3505,
+      "rounds": 9,
+      "staged_bytes": 1486618624,
+      "total_ms": 9430,
+      "upload_ms": 2298,
+      "uploaded_bytes": 18945033
+    },
+    {
+      "at": "2026-12-04T12:10:28.789035072Z",
+      "captured_at": "2026-12-04T12:10:22.131454134Z",
+      "changed_bytes": 1124073472,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 9904,
+      "outcome": "saved",
+      "pause_ms": 75,
+      "queued_ms": 3265,
+      "rounds": 9,
+      "staged_bytes": 1436483584,
+      "total_ms": 9932,
+      "upload_ms": 2159,
+      "uploaded_bytes": 15468246
+    },
+    {
+      "at": "2026-12-04T12:12:36.770320836Z",
+      "captured_at": "2026-12-04T12:12:31.529476739Z",
+      "changed_bytes": 1109393408,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8811,
+      "outcome": "saved",
+      "pause_ms": 90,
+      "queued_ms": 3588,
+      "rounds": 10,
+      "staged_bytes": 1461321728,
+      "total_ms": 8837,
+      "upload_ms": 2081,
+      "uploaded_bytes": 4706434
+    },
+    {
+      "at": "2026-12-04T12:14:42.689197344Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 8f73ae6f-4734-4983-8a74-2a6f0fa22b26 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 5643
+    },
+    {
+      "at": "2026-12-04T12:03:56.681755542Z",
+      "captured_at": "2026-12-04T12:03:51.716441007Z",
+      "changed_bytes": 1174405120,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 7772,
+      "outcome": "saved",
+      "pause_ms": 81,
+      "queued_ms": 2829,
+      "rounds": 9,
+      "staged_bytes": 1456275456,
+      "total_ms": 7801,
+      "upload_ms": 2185,
+      "uploaded_bytes": 22878868
+    },
+    {
+      "at": "2026-12-04T12:06:01.951275507Z",
+      "captured_at": "2026-12-04T12:05:55.409667404Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8571,
+      "outcome": "saved",
+      "pause_ms": 196,
+      "queued_ms": 2050,
+      "rounds": 9,
+      "staged_bytes": 1485570048,
+      "total_ms": 8602,
+      "upload_ms": 2232,
+      "uploaded_bytes": 23021455
+    },
+    {
+      "at": "2026-12-04T12:08:10.575328946Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of d45c2611-3524-4f45-985e-6e0901e843ae was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8928
+    },
+    {
+      "at": "2026-12-04T12:10:29.741265270Z",
+      "captured_at": "2026-12-04T12:10:24.329351672Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7560,
+      "outcome": "saved",
+      "pause_ms": 82,
+      "queued_ms": 2166,
+      "rounds": 10,
+      "staged_bytes": 1534525440,
+      "total_ms": 7587,
+      "upload_ms": 2148,
+      "uploaded_bytes": 14925270
+    },
+    {
+      "at": "2026-12-04T12:12:39.995293487Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of d45c2611-3524-4f45-985e-6e0901e843ae was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8462
+    },
+    {
+      "at": "2026-12-04T12:14:56.916148483Z",
+      "captured_at": "2026-12-04T12:14:49.391076020Z",
+      "changed_bytes": 1120927744,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 9012,
+      "outcome": "saved",
+      "pause_ms": 153,
+      "queued_ms": 1510,
+      "rounds": 9,
+      "staged_bytes": 1539637248,
+      "total_ms": 9043,
+      "upload_ms": 2265,
+      "uploaded_bytes": 11911759
+    },
+    {
+      "at": "2026-12-04T12:03:59.794750194Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 5801fc96-9994-4e9e-bc3f-fb2b3ece729b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8071
+    },
+    {
+      "at": "2026-12-04T12:06:12.090062883Z",
+      "captured_at": "2026-12-04T12:06:06.607352501Z",
+      "changed_bytes": 1177550848,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 8642,
+      "outcome": "saved",
+      "pause_ms": 94,
+      "queued_ms": 3188,
+      "rounds": 10,
+      "staged_bytes": 1503330304,
+      "total_ms": 8677,
+      "upload_ms": 2318,
+      "uploaded_bytes": 22825650
+    },
+    {
+      "at": "2026-12-04T12:08:21.334970402Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 5801fc96-9994-4e9e-bc3f-fb2b3ece729b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7839
+    },
+    {
+      "at": "2026-12-04T12:10:40.670256196Z",
+      "captured_at": "2026-12-04T12:10:33.891451846Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 10904,
+      "outcome": "saved",
+      "pause_ms": 97,
+      "queued_ms": 4141,
+      "rounds": 9,
+      "staged_bytes": 1471545344,
+      "total_ms": 10926,
+      "upload_ms": 2129,
+      "uploaded_bytes": 14938565
+    },
+    {
+      "at": "2026-12-04T12:12:45.055221850Z",
+      "captured_at": "2026-12-04T12:12:39.992472733Z",
+      "changed_bytes": 1106247680,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8254,
+      "outcome": "saved",
+      "pause_ms": 74,
+      "queued_ms": 3212,
+      "rounds": 9,
+      "staged_bytes": 1414987776,
+      "total_ms": 8282,
+      "upload_ms": 2041,
+      "uploaded_bytes": 4191613
+    },
+    {
+      "at": "2026-12-04T12:14:52.846000691Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 5801fc96-9994-4e9e-bc3f-fb2b3ece729b was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9186
+    },
+    {
+      "at": "2026-12-04T12:04:02.429915454Z",
+      "captured_at": "2026-12-04T12:03:56.659741221Z",
+      "changed_bytes": 1175453696,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 7048,
+      "outcome": "saved",
+      "pause_ms": 229,
+      "queued_ms": 1304,
+      "rounds": 9,
+      "staged_bytes": 1458569216,
+      "total_ms": 7089,
+      "upload_ms": 2293,
+      "uploaded_bytes": 23616121
+    },
+    {
+      "at": "2026-12-04T12:06:06.610077440Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of f3ed7e71-9f24-4bd4-a2fa-25a851bd1aac was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8470
+    },
+    {
+      "at": "2026-12-04T12:08:24.395846713Z",
+      "captured_at": "2026-12-04T12:08:18.251264744Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7877,
+      "outcome": "saved",
+      "pause_ms": 242,
+      "queued_ms": 1753,
+      "rounds": 9,
+      "staged_bytes": 1492516864,
+      "total_ms": 7905,
+      "upload_ms": 2283,
+      "uploaded_bytes": 18381764
+    },
+    {
+      "at": "2026-12-04T12:10:33.893693194Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of f3ed7e71-9f24-4bd4-a2fa-25a851bd1aac was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9538
+    },
+    {
+      "at": "2026-12-04T12:12:48.190543582Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of f3ed7e71-9f24-4bd4-a2fa-25a851bd1aac was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 8191
+    },
+    {
+      "at": "2026-12-04T12:15:02.016344627Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of f3ed7e71-9f24-4bd4-a2fa-25a851bd1aac was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9166
+    },
+    {
+      "at": "2026-12-04T12:04:05.141809703Z",
+      "captured_at": "2026-12-04T12:03:59.793294896Z",
+      "changed_bytes": 1177550848,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 8420,
+      "outcome": "saved",
+      "pause_ms": 95,
+      "queued_ms": 3099,
+      "rounds": 9,
+      "staged_bytes": 1425473536,
+      "total_ms": 8456,
+      "upload_ms": 2313,
+      "uploaded_bytes": 24569373
+    },
+    {
+      "at": "2026-12-04T12:06:09.886230493Z",
+      "captured_at": "2026-12-04T12:06:03.388770815Z",
+      "changed_bytes": 1151336448,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7899,
+      "outcome": "saved",
+      "pause_ms": 208,
+      "queued_ms": 1427,
+      "rounds": 9,
+      "staged_bytes": 1497497600,
+      "total_ms": 7931,
+      "upload_ms": 2275,
+      "uploaded_bytes": 23641373
+    },
+    {
+      "at": "2026-12-04T12:08:18.252956931Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 7f4f7d6b-f289-4f6b-8dcd-4ffb4bd92788 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7674
+    },
+    {
+      "at": "2026-12-04T12:10:36.142844540Z",
+      "captured_at": "2026-12-04T12:10:29.722691787Z",
+      "changed_bytes": 1155530752,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7324,
+      "outcome": "saved",
+      "pause_ms": 94,
+      "queued_ms": 925,
+      "rounds": 9,
+      "staged_bytes": 1506672640,
+      "total_ms": 7351,
+      "upload_ms": 2310,
+      "uploaded_bytes": 15434189
+    },
+    {
+      "at": "2026-12-04T12:12:43.193533649Z",
+      "captured_at": "2026-12-04T12:12:36.750960616Z",
+      "changed_bytes": 1107296256,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8090,
+      "outcome": "saved",
+      "pause_ms": 223,
+      "queued_ms": 1667,
+      "rounds": 9,
+      "staged_bytes": 1446051840,
+      "total_ms": 8116,
+      "upload_ms": 2049,
+      "uploaded_bytes": 4509804
+    },
+    {
+      "at": "2026-12-04T12:14:49.393644572Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 7f4f7d6b-f289-4f6b-8dcd-4ffb4bd92788 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 6701
+    },
+    {
+      "at": "2026-12-04T12:04:07.002456720Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 72edc6b8-c94f-458b-8b19-b4836f47430f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7204
+    },
+    {
+      "at": "2026-12-04T12:06:17.318302198Z",
+      "captured_at": "2026-12-04T12:06:12.062463551Z",
+      "changed_bytes": 1178599424,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 7400,
+      "outcome": "saved",
+      "pause_ms": 65,
+      "queued_ms": 2165,
+      "rounds": 9,
+      "staged_bytes": 1479081984,
+      "total_ms": 7428,
+      "upload_ms": 2199,
+      "uploaded_bytes": 23308895
+    },
+    {
+      "at": "2026-12-04T12:08:26.109876408Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 72edc6b8-c94f-458b-8b19-b4836f47430f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7853
+    },
+    {
+      "at": "2026-12-04T12:10:45.559890130Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 72edc6b8-c94f-458b-8b19-b4836f47430f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 9413
+    },
+    {
+      "at": "2026-12-04T12:12:59.845787439Z",
+      "captured_at": "2026-12-04T12:12:53.010010702Z",
+      "changed_bytes": 1153433600,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8588,
+      "outcome": "saved",
+      "pause_ms": 226,
+      "queued_ms": 1770,
+      "rounds": 9,
+      "staged_bytes": 1514274816,
+      "total_ms": 8613,
+      "upload_ms": 2204,
+      "uploaded_bytes": 13412776
+    },
+    {
+      "at": "2026-12-04T12:15:03.940993327Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 72edc6b8-c94f-458b-8b19-b4836f47430f was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7022
+    },
+    {
+      "at": "2026-12-04T12:04:09.659455389Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 158aa910-3ded-45c5-9009-713cff23ffd6 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 7224
+    },
+    {
+      "at": "2026-12-04T12:06:22.537838251Z",
+      "host_detail": {
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"not_converged: the disk of 158aa910-3ded-45c5-9009-713cff23ffd6 was written faster than it could be copied\"}"
+      },
+      "outcome": "failed",
+      "total_ms": 6150
+    },
+    {
+      "at": "2026-12-04T12:08:32.453974567Z",
+      "captured_at": "2026-12-04T12:08:26.108441128Z",
+      "changed_bytes": 1177550848,
+      "compared": false,
+      "incremental": false,
+      "node_ms": 8027,
+      "outcome": "saved",
+      "pause_ms": 198,
+      "queued_ms": 1704,
+      "rounds": 9,
+      "staged_bytes": 1488912384,
+      "total_ms": 8055,
+      "upload_ms": 2249,
+      "uploaded_bytes": 18680517
+    },
+    {
+      "at": "2026-12-04T12:10:41.442441591Z",
+      "captured_at": "2026-12-04T12:10:36.122295121Z",
+      "changed_bytes": 1119879168,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 7511,
+      "outcome": "saved",
+      "pause_ms": 82,
+      "queued_ms": 2212,
+      "rounds": 9,
+      "staged_bytes": 1497759744,
+      "total_ms": 7544,
+      "upload_ms": 2139,
+      "uploaded_bytes": 15375383
+    },
+    {
+      "at": "2026-12-04T12:12:51.228769643Z",
+      "captured_at": "2026-12-04T12:12:45.034615186Z",
+      "changed_bytes": 1106247680,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8004,
+      "outcome": "saved",
+      "pause_ms": 237,
+      "queued_ms": 1831,
+      "rounds": 9,
+      "staged_bytes": 1439498240,
+      "total_ms": 8032,
+      "upload_ms": 2071,
+      "uploaded_bytes": 4542675
+    },
+    {
+      "at": "2026-12-04T12:14:58.171528134Z",
+      "captured_at": "2026-12-04T12:14:52.844433393Z",
+      "changed_bytes": 1042284544,
+      "compared": false,
+      "incremental": true,
+      "node_ms": 8748,
+      "outcome": "saved",
+      "pause_ms": 117,
+      "queued_ms": 3438,
+      "rounds": 9,
+      "staged_bytes": 1418133504,
+      "total_ms": 8774,
+      "upload_ms": 2039,
+      "uploaded_bytes": 9593675
+    }
+  ],
+  "measured_secs": 901,
+  "writers_kept_rate": false,
+  "stalled_upload_held_lane_secs": null,
+  "stalled_share_of_measured_time": null,
+  "stall_met": null,
+  "g1_size": true,
+  "conditions_met": false,
+  "passed": false,
+  "g1_gate": false
+}

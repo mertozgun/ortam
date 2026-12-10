@@ -1,0 +1,104 @@
+{
+  "experiment": "exp26-output-bound",
+  "git_commit": "42b0541",
+  "host": "fresh-2",
+  "host_kernel": "6.8.0-146-generic",
+  "1_full": {
+    "executions": 810,
+    "printed_mib": 207360,
+    "round_s": [
+      38.5,
+      39.8,
+      37.4
+    ],
+    "outcomes": [
+      [
+        "exited",
+        7
+      ]
+    ],
+    "truncated": 810,
+    "dropped_and_not_marked": 0,
+    "running_when_they_began_to_print": [
+      270,
+      270,
+      270
+    ],
+    "most_one_sandbox_held_after_a_round_mib": 492.5,
+    "output_still_kept": 269,
+    "most_used_mib": 4187.0,
+    "bound_mib": 4207.2,
+    "most_files": 3097,
+    "samples": 26477,
+    "quiet_within_floor_kept": [
+      200,
+      200
+    ],
+    "quiet_older_kept": 410,
+    "probe_alone_s": {
+      "n": 10,
+      "p50": 0.123,
+      "max": 0.141
+    },
+    "probe_s": {
+      "n": 76,
+      "p50": 0.12,
+      "p95": 1.925,
+      "max": 2.331
+    },
+    "probe_wrong": [],
+    "log_evicted": 542,
+    "log_cut": 1082
+  },
+  "2_restart": {
+    "restart_s": 4.97,
+    "after_restart": [
+      [
+        "unknown",
+        true
+      ]
+    ],
+    "outcomes_after": [
+      [
+        "exited",
+        7
+      ]
+    ],
+    "unknown_still_readable": [
+      200
+    ],
+    "after_stop": [
+      [
+        "unknown",
+        false,
+        "machine_lost"
+      ]
+    ],
+    "most_used_mib": 4187.0,
+    "counted_at_start": [
+      "\u001b[3msandboxes\u001b[0m\u001b[2m=\u001b[0m0 \u001b[3mexecutions\u001b[0m\u001b[2m=\u001b[0m0 \u001b[3mbytes\u001b[0m\u001b[2m=\u001b[0m0 \u001b[3mmax_bytes\u001b[0m\u001b[2m=\u001b[0m6442450944",
+      "\u001b[3msandboxes\u001b[0m\u001b[2m=\u001b[0m10 \u001b[3mexecutions\u001b[0m\u001b[2m=\u001b[0m223 \u001b[3mbytes\u001b[0m\u001b[2m=\u001b[0m4365693721 \u001b[3mmax_bytes\u001b[0m\u001b[2m=\u001b[0m6442450944"
+    ]
+  },
+  "3_disk_nearly_full": {
+    "on_full": [
+      "exited",
+      5,
+      0,
+      true
+    ],
+    "small_command_on_full": [
+      "exited",
+      0,
+      true
+    ],
+    "took_of_the_disk_kib": 16,
+    "after": [
+      "exited",
+      4,
+      3145728,
+      false
+    ]
+  },
+  "all_pass": true
+}

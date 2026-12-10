@@ -1,0 +1,51 @@
+# ortam-node: runs the Sandboxes of this server. It runs as root: it creates logical volumes
+# and network interfaces, loads firewall rules, and starts one systemd unit per Sandbox VM.
+# Each VM unit is confined on its own (ADR 0020) and is not part of this unit: stopping or
+# restarting ortam-node leaves the Sandboxes running, and the node takes them up again.
+#
+# deploy/setup.sh node writes what it reads, on a server deploy/host-prepare.sh prepared:
+#   /etc/ortam/node.env          ORTAM_NODE_ARGS="--node-id node-1 --listen 0.0.0.0:9101 --control-url https://control.example:8081"
+#   /var/lib/ortam/identity      what "ortam-node join" stored
+[Unit]
+Description=Ortam node
+# What this unit confines and why: docs/decisions/0020-host-privilege-model.md
+After=network-online.target lvm2-monitor.service
+Wants=network-online.target
+# A node does not start while ortam-resume has yet to end what an earlier node held (ADR 0025,
+# point 6): it is started again, however often, until then.
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+EnvironmentFile=/etc/ortam/node.env
+ExecStart=/usr/local/bin/ortam-node \
+    --identity-dir /var/lib/ortam/identity \
+    --state-dir /var/lib/ortam/node \
+    --ssh-host-pubkey-path /var/lib/ortam-ssh/ssh_host_ed25519.pub \
+    --ssh-host-cert-path /var/lib/ortam-ssh/ssh_host_ed25519-cert.pub \
+    $ORTAM_NODE_ARGS
+Restart=always
+RestartSec=2
+# The Sandboxes are the node's to count, not systemd's default.
+TasksMax=infinity
+# What a save holds a disk with is locked in memory (ADR 0025, point 6). No watchdog: a node that
+# waits for a slow drive is not killed for it; ortam-resume@<group> lets the disk's writes go on.
+LimitMEMLOCK=infinity
+
+# Root with every capability it has a use for: this list is what the node does not need.
+# It writes below /etc only where LVM keeps its metadata backups and UFW its rules.
+NoNewPrivileges=yes
+UMask=0077
+ProtectSystem=full
+ReadWritePaths=-/etc/lvm -/etc/ufw
+ProtectHome=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,63 @@
+{
+  "experiment": "exp32-interface-name",
+  "git_commit": "a8a14b1381f4a851a8854b6bebcae88bc1cc9165",
+  "host_kernel": "6.8.0-151-generic",
+  "base": "ubuntu-24.04-e6bc099fef6b",
+  "guest_kernel": "linux-6.8.0-151-generic-5b908c7e9c63",
+  "a_sandbox_from_before": {
+    "before": {
+      "set_up": [
+        "ens4",
+        "ufw"
+      ],
+      "names_route_renames": "ens4  ens4 1",
+      "egress": "reached",
+      "container": "true restarts=0 172.18.0.1",
+      "egress_from_the_docker_network": "reached",
+      "nftables_rule_loaded": "iifname \"ens4\" tcp dport 9999 drop",
+      "ufw": "Status: active;;To Action From;-- ------ ----;8888 on ens4 ALLOW Anywhere ;8888 (v6) on ens4 ALLOW Anywhere (v6) ;;",
+      "script": "2: ens4: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000",
+      "other_names_of_the_interface": "altname enp0s4",
+      "failed_units": ""
+    },
+    "before_restarted": {
+      "names_route_renames": "ens4  ens4 1",
+      "egress": "reached",
+      "container": "true restarts=0 172.18.0.1",
+      "egress_from_the_docker_network": "reached",
+      "nftables_rule_loaded": "iifname \"ens4\" tcp dport 9999 drop",
+      "ufw": "Status: active;;To Action From;-- ------ ----;8888 on ens4 ALLOW Anywhere ;8888 (v6) on ens4 ALLOW Anywhere (v6) ;;",
+      "script": "2: ens4: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000",
+      "other_names_of_the_interface": "altname enp0s4",
+      "failed_units": ""
+    },
+    "its_next_start_here": {
+      "names_route_renames": "eth0  eth0 0",
+      "egress": "reached",
+      "container": "true restarts=0 172.18.0.1",
+      "egress_from_the_docker_network": "reached",
+      "nftables_rule_loaded": "iifname \"ens4\" tcp dport 9999 drop",
+      "ufw": "Status: active;;To Action From;-- ------ ----;8888 on ens4 ALLOW Anywhere ;8888 (v6) on ens4 ALLOW Anywhere (v6) ;;",
+      "script": "2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000",
+      "other_names_of_the_interface": "altname enp0s4\\ altname ens4",
+      "failed_units": ""
+    }
+  },
+  "cmdline": "console=ttyS0 root=/dev/vda rw net.ifnames=0 ortam_ip=10.200.2.170/30 ortam_gw=10.200.2.169 systemd.machine_id=8742a978a6574596bcc2a9fb2b4143dd systemd.show_status=false quiet",
+  "link_files_and_managers": [
+    "ls: cannot access '/etc/netplan': No such file or directory /etc/systemd/network:  /usr/lib/systemd/network: 73-usb-net-by-mac.link 80-6rd-tunnel.network 80-auto-link-local.network.example 80-container-host0.network 80-container-vb.network 80-container-ve.network 80-container-vz.network 80-vm-vt.network 80-wifi-adhoc.network 80-wifi-ap.network.example 80-wifi-station.network.example 89-ethernet.network.example 99-default.link ",
+    "inactive inactive ifupdown:un  73-special-net-names.rules 75-net-description.rules 80-net-setup-link.rules 81-net-dhcp.rules "
+  ],
+  "sandboxes_at_once": 5,
+  "boots": 100,
+  "boot_ms_median": 1473.5,
+  "names_at_the_first_command": {
+    "eth0": 100
+  },
+  "names_after_30_s": {
+    "eth0": 100
+  },
+  "boots_whose_name_changed_after_the_first_command": 0,
+  "boots_with_a_rename": 0,
+  "boots_with_a_default_route_at_the_first_command": 100
+}

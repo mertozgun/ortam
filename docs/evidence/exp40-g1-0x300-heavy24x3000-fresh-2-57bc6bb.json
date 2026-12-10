@@ -1,0 +1,685 @@
+{
+  "experiment": "exp40-g1",
+  "git_commit": "57bc6bb",
+  "label": "fresh-2",
+  "host_kernel": "6.8.0-146-generic",
+  "disks": 0,
+  "iops_per_disk": 300,
+  "writer_region_mib": 1024,
+  "minutes": 15,
+  "stalled_upload": null,
+  "pool_device": "/dev/nvme1n1p3",
+  "vcpus_per_thread": 3.0,
+  "notes": [
+    "lab-only build: crates/control/src/state.rs small size disk 20 -> 10 GiB (patch: -        \"small\" => Ok((2, 2048, 20)), / +        \"small\" => Ok((2, 2048, 10)),), not committed; 48 x 20 GiB + 2 lanes does not fit the host drive (801 GiB). G1 measures convergence and pauses, decided by the write rate and the changed set, not the disk size: a random 4 KiB writer at 3,000 IOPS dirties well under 10 GiB per interval; per-save changed_bytes are recorded under saves."
+  ],
+  "autosave_interval_secs": 60,
+  "autosave_max_per_node": 6,
+  "saves_seen": 0,
+  "outcomes": {},
+  "converged_share": null,
+  "threshold": 0.95,
+  "pause_ms": null,
+  "rounds": null,
+  "queued_ms": null,
+  "node_ms": null,
+  "staged_bytes": null,
+  "changed_bytes": null,
+  "compared": 0,
+  "node_saves_last": {
+    "node-1": {
+      "audit": 0,
+      "compares": 1,
+      "in_flight": 2,
+      "longest_wait_ms": 414630,
+      "not_converged": 40,
+      "pending": 3,
+      "untrusted": 0,
+      "uploading": 0,
+      "waiting": 4
+    }
+  },
+  "writer_writes": {},
+  "heavy": {
+    "iops_per_disk": 3000,
+    "sandboxes": {
+      "a7b735a1-c080-489e-af45-f597a12474cb": {
+        "writes": {
+          "secs": 900,
+          "writes": 2499622,
+          "longest_gap_ms": 155,
+          "mean_latency_us": 2875,
+          "longest_latency_us": 155235,
+          "unsure_secs": 0.1
+        },
+        "saves": 3,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3
+        },
+        "pause_ms_max": 79,
+        "restore_point_age_secs_max": 457,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "87fec8b4-d9b6-4c5c-9728-57f00d4efda0": {
+        "writes": {
+          "secs": 900,
+          "writes": 2498810,
+          "longest_gap_ms": 185,
+          "mean_latency_us": 2873,
+          "longest_latency_us": 185488,
+          "unsure_secs": 0.1
+        },
+        "saves": 6,
+        "converged": 4,
+        "outcomes": {
+          "saved": 4,
+          "not_converged": 2
+        },
+        "pause_ms_max": 90,
+        "restore_point_age_secs_max": 386,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "e14ec4e0-9aac-47ac-83e8-af536263f468": {
+        "writes": {
+          "secs": 900,
+          "writes": 2499445,
+          "longest_gap_ms": 177,
+          "mean_latency_us": 2874,
+          "longest_latency_us": 177420,
+          "unsure_secs": 0.1
+        },
+        "saves": 6,
+        "converged": 4,
+        "outcomes": {
+          "saved": 4,
+          "not_converged": 2
+        },
+        "pause_ms_max": 81,
+        "restore_point_age_secs_max": 400,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "980bde00-e8a2-4966-835f-e1285a35ece0": {
+        "writes": {
+          "secs": 900,
+          "writes": 2501397,
+          "longest_gap_ms": 162,
+          "mean_latency_us": 2873,
+          "longest_latency_us": 162922,
+          "unsure_secs": 0.1
+        },
+        "saves": 6,
+        "converged": 4,
+        "outcomes": {
+          "saved": 4,
+          "not_converged": 2
+        },
+        "pause_ms_max": 78,
+        "restore_point_age_secs_max": 374,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "e7128734-c51d-496e-b57e-1e801a7c5712": {
+        "writes": {
+          "secs": 900,
+          "writes": 2500411,
+          "longest_gap_ms": 159,
+          "mean_latency_us": 2874,
+          "longest_latency_us": 159228,
+          "unsure_secs": 0.2
+        },
+        "saves": 5,
+        "converged": 4,
+        "outcomes": {
+          "saved": 4,
+          "not_converged": 1
+        },
+        "pause_ms_max": 80,
+        "restore_point_age_secs_max": 361,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "8e295aa7-f2cf-4133-82ed-2e0ee5feb976": {
+        "writes": {
+          "secs": 900,
+          "writes": 2499791,
+          "longest_gap_ms": 180,
+          "mean_latency_us": 2872,
+          "longest_latency_us": 180498,
+          "unsure_secs": 0.1
+        },
+        "saves": 6,
+        "converged": 4,
+        "outcomes": {
+          "saved": 4,
+          "not_converged": 2
+        },
+        "pause_ms_max": 94,
+        "restore_point_age_secs_max": 372,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "87ab1f29-2501-4e4b-9ebe-5709d67c5767": {
+        "writes": {
+          "secs": 900,
+          "writes": 2501613,
+          "longest_gap_ms": 157,
+          "mean_latency_us": 2872,
+          "longest_latency_us": 157398,
+          "unsure_secs": 0.1
+        },
+        "saves": 6,
+        "converged": 4,
+        "outcomes": {
+          "saved": 4,
+          "not_converged": 2
+        },
+        "pause_ms_max": 81,
+        "restore_point_age_secs_max": 401,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "910a4546-2e1a-41b1-8a3d-26a579de1364": {
+        "writes": {
+          "secs": 900,
+          "writes": 2501355,
+          "longest_gap_ms": 121,
+          "mean_latency_us": 2871,
+          "longest_latency_us": 121738,
+          "unsure_secs": 0.1
+        },
+        "saves": 3,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3
+        },
+        "pause_ms_max": 73,
+        "restore_point_age_secs_max": 472,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "0c8a9c8d-87c2-4386-bdc2-3366af18c2d0": {
+        "writes": {
+          "secs": 900,
+          "writes": 2499877,
+          "longest_gap_ms": 207,
+          "mean_latency_us": 2868,
+          "longest_latency_us": 207084,
+          "unsure_secs": 0.1
+        },
+        "saves": 5,
+        "converged": 4,
+        "outcomes": {
+          "saved": 4,
+          "not_converged": 1
+        },
+        "pause_ms_max": 118,
+        "restore_point_age_secs_max": 360,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "2858ca83-528a-414d-b70f-7a077e9a3206": {
+        "writes": {
+          "secs": 900,
+          "writes": 2499223,
+          "longest_gap_ms": 178,
+          "mean_latency_us": 2869,
+          "longest_latency_us": 178185,
+          "unsure_secs": 0.1
+        },
+        "saves": 5,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3,
+          "not_converged": 2
+        },
+        "pause_ms_max": 77,
+        "restore_point_age_secs_max": 513,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "cfcf7e81-6aaf-4d86-abd5-049e87c4e9d7": {
+        "writes": {
+          "secs": 900,
+          "writes": 2501454,
+          "longest_gap_ms": 163,
+          "mean_latency_us": 2864,
+          "longest_latency_us": 163535,
+          "unsure_secs": 0.1
+        },
+        "saves": 5,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3,
+          "not_converged": 2
+        },
+        "pause_ms_max": 66,
+        "restore_point_age_secs_max": 513,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "d959b89a-c8c0-4803-9197-bb7e67765e31": {
+        "writes": {
+          "secs": 900,
+          "writes": 2498980,
+          "longest_gap_ms": 152,
+          "mean_latency_us": 2869,
+          "longest_latency_us": 152657,
+          "unsure_secs": 0.1
+        },
+        "saves": 5,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3,
+          "not_converged": 2
+        },
+        "pause_ms_max": 84,
+        "restore_point_age_secs_max": 499,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "70b25cbc-eeee-4c09-bd9a-ab848595a148": {
+        "writes": {
+          "secs": 900,
+          "writes": 2501998,
+          "longest_gap_ms": 170,
+          "mean_latency_us": 2864,
+          "longest_latency_us": 170645,
+          "unsure_secs": 0.2
+        },
+        "saves": 5,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3,
+          "not_converged": 2
+        },
+        "pause_ms_max": 76,
+        "restore_point_age_secs_max": 499,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "85fbde79-2b22-431c-b818-c6e3070054a6": {
+        "writes": {
+          "secs": 900,
+          "writes": 2499496,
+          "longest_gap_ms": 170,
+          "mean_latency_us": 2867,
+          "longest_latency_us": 170306,
+          "unsure_secs": 0.1
+        },
+        "saves": 5,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3,
+          "not_converged": 2
+        },
+        "pause_ms_max": 78,
+        "restore_point_age_secs_max": 485,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "9ce81d55-b742-4519-ba17-f936dd241711": {
+        "writes": {
+          "secs": 900,
+          "writes": 2499153,
+          "longest_gap_ms": 149,
+          "mean_latency_us": 2868,
+          "longest_latency_us": 149776,
+          "unsure_secs": 0.1
+        },
+        "saves": 3,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3
+        },
+        "pause_ms_max": 72,
+        "restore_point_age_secs_max": 387,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "191f5dc9-8bf1-4936-9014-127ab3949906": {
+        "writes": {
+          "secs": 900,
+          "writes": 2499375,
+          "longest_gap_ms": 111,
+          "mean_latency_us": 2869,
+          "longest_latency_us": 111791,
+          "unsure_secs": 0.1
+        },
+        "saves": 4,
+        "converged": 2,
+        "outcomes": {
+          "saved": 2,
+          "not_converged": 2
+        },
+        "pause_ms_max": 55,
+        "restore_point_age_secs_max": 485,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "f5fd9a4c-aaf0-48c4-8343-0f9dfa0070eb": {
+        "writes": {
+          "secs": 900,
+          "writes": 2499554,
+          "longest_gap_ms": 172,
+          "mean_latency_us": 2865,
+          "longest_latency_us": 172642,
+          "unsure_secs": 0.1
+        },
+        "saves": 5,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3,
+          "not_converged": 2
+        },
+        "pause_ms_max": 80,
+        "restore_point_age_secs_max": 472,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "7e95bff5-1537-4959-9089-e5816b8a56c1": {
+        "writes": {
+          "secs": 900,
+          "writes": 2499957,
+          "longest_gap_ms": 156,
+          "mean_latency_us": 2865,
+          "longest_latency_us": 156861,
+          "unsure_secs": 0.1
+        },
+        "saves": 5,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3,
+          "not_converged": 2
+        },
+        "pause_ms_max": 77,
+        "restore_point_age_secs_max": 457,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "31dbd349-ac29-4d31-bd9f-de756fee1b78": {
+        "writes": {
+          "secs": 900,
+          "writes": 2501300,
+          "longest_gap_ms": 162,
+          "mean_latency_us": 2864,
+          "longest_latency_us": 162497,
+          "unsure_secs": 0.1
+        },
+        "saves": 5,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3,
+          "not_converged": 2
+        },
+        "pause_ms_max": 85,
+        "restore_point_age_secs_max": 443,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "5f1782e8-b085-4d3b-953e-648eb2c1c4be": {
+        "writes": {
+          "secs": 900,
+          "writes": 2499303,
+          "longest_gap_ms": 164,
+          "mean_latency_us": 2865,
+          "longest_latency_us": 164952,
+          "unsure_secs": 0.1
+        },
+        "saves": 5,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3,
+          "not_converged": 2
+        },
+        "pause_ms_max": 81,
+        "restore_point_age_secs_max": 443,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "28053687-c893-4e82-b6df-0e130004d250": {
+        "writes": {
+          "secs": 900,
+          "writes": 2501267,
+          "longest_gap_ms": 145,
+          "mean_latency_us": 2862,
+          "longest_latency_us": 145248,
+          "unsure_secs": 0.1
+        },
+        "saves": 5,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3,
+          "not_converged": 2
+        },
+        "pause_ms_max": 79,
+        "restore_point_age_secs_max": 429,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "454fa400-f4f0-492c-b04a-9a74df2ba459": {
+        "writes": {
+          "secs": 900,
+          "writes": 2500278,
+          "longest_gap_ms": 157,
+          "mean_latency_us": 2865,
+          "longest_latency_us": 157987,
+          "unsure_secs": 0.1
+        },
+        "saves": 5,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3,
+          "not_converged": 2
+        },
+        "pause_ms_max": 83,
+        "restore_point_age_secs_max": 428,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "f70b09b4-5da7-43ed-a2bb-b20d68fd8786": {
+        "writes": {
+          "secs": 900,
+          "writes": 2501175,
+          "longest_gap_ms": 173,
+          "mean_latency_us": 2864,
+          "longest_latency_us": 173906,
+          "unsure_secs": 0.1
+        },
+        "saves": 5,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3,
+          "not_converged": 2
+        },
+        "pause_ms_max": 84,
+        "restore_point_age_secs_max": 415,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      },
+      "cd76ec70-0785-4587-ab50-792147d19d87": {
+        "writes": {
+          "secs": 900,
+          "writes": 2501193,
+          "longest_gap_ms": 152,
+          "mean_latency_us": 2863,
+          "longest_latency_us": 152174,
+          "unsure_secs": 0.1
+        },
+        "saves": 5,
+        "converged": 3,
+        "outcomes": {
+          "saved": 3,
+          "not_converged": 2
+        },
+        "pause_ms_max": 75,
+        "restore_point_age_secs_max": 414,
+        "save_behind_seen": true,
+        "looks": 436,
+        "age_minus_time_since_shown_capture_secs": {
+          "min": -1.0,
+          "max": -0.0
+        },
+        "looks_untrue": [],
+        "status_truthful": true
+      }
+    }
+  },
+  "writer_latency_us": {
+    "mean_of_means": null,
+    "longest": null
+  },
+  "saves": [],
+  "measured_secs": 901,
+  "writers_kept_rate": true,
+  "stalled_upload_held_lane_secs": null,
+  "stalled_share_of_measured_time": null,
+  "stalled_proxy_spans": null,
+  "stall_met": null,
+  "g1_size": false,
+  "conditions_met": true,
+  "passed": false,
+  "heavy_gate": null,
+  "g1_gate": false
+}

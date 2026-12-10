@@ -1,0 +1,621 @@
+{
+  "experiment": "exp14 gate 14K alone, three times (--only-14k)",
+  "git_commit": "5ab9565",
+  "host": "fresh-2",
+  "why": "gate 14K's background eviction part failed once on a race with the default 10% loop; the gate now runs with the loop off until its part 5 (ADR 0027)",
+  "runs": [
+    {
+      "pool": {
+        "vg": "ortam_k_vg",
+        "thin_pool_gib": 68,
+        "on": "loop file"
+      },
+      "evict_on_start": {
+        "fill": [
+          {
+            "write_mib": 2048,
+            "start_ms": 1998,
+            "write_and_hash_s": 27.3,
+            "stop_ms": 5379,
+            "pool_free_mib_after": 62651
+          },
+          {
+            "write_mib": 1536,
+            "start_ms": 2068,
+            "write_and_hash_s": 20.6,
+            "stop_ms": 4859,
+            "pool_free_mib_after": 57649
+          }
+        ],
+        "pool_free_mib_before_start": 57649,
+        "stopped_sandboxes": 2,
+        "evicted_oldest_first": 1,
+        "start_ms_including_eviction": 2848,
+        "passed": true
+      },
+      "evicted_sandbox_restart": {
+        "cold_start_ms": 14378,
+        "cold_restore_ms": 12164,
+        "cold_boot_ms": 1257,
+        "cold_sha256_matches": true,
+        "warm_start_ms": 1549,
+        "warm_boot_ms": 1248,
+        "warm_restored_from_s3": false,
+        "warm_sha256_matches": true,
+        "start_refused_before_boot": 502,
+        "warm_again_after_refused_start": true,
+        "passed": true
+      },
+      "unsaved_disk": {
+        "pool_free_mib": 54423,
+        "start_refused": [
+          507,
+          "insufficient_disk_capacity: node 'node-3' (total=69632 MiB, free_disk=54423 MiB, live_reserved=0 MiB, quarantined=0 MiB, tmeta=6.9%, need=20480 MiB, base_image=0 MiB, needs_free=62464 MiB) \u2014 discard quarantined disks or add capacity"
+        ],
+        "disk_kept_while_unsaved": true,
+        "small_saved_disk_not_evicted_in_vain": true,
+        "evicted_once_the_retry_saved_it": true,
+        "cold_start_has_everything": true,
+        "passed": true
+      },
+      "background_low_water": {
+        "older_mib": 2954,
+        "free_target_pct": 94,
+        "free_pct_before": 91.6,
+        "free_pct_after": 95.9,
+        "least_recently_used_disk_evicted_after_s": 0.6,
+        "other_saved_disk_kept": true,
+        "passed": true
+      },
+      "idle_auto_stop": {
+        "idle_stop_secs": 60,
+        "idle_stopped_after_s": 125.5,
+        "with_ssh_session_and_with_running_command_still_running_after_s": 498.7,
+        "stopped_after_session_closed_and_command_cancelled_s": {
+          "ssh": 66.0,
+          "exec": 66.0
+        },
+        "working_with_nobody_connected_still_running_after_s": 567.8,
+        "disk_worker_cpu_ms_per_min": 541,
+        "stopped_after_its_work_ended_s": [
+          119.0,
+          119.0
+        ],
+        "stop_reason": "idle",
+        "woken_by_execute": true,
+        "passed": true
+      },
+      "disk_limits": {
+        "node": "node-2",
+        "limit": {
+          "mib_per_s": 150,
+          "iops": 3000
+        },
+        "warm_start_ms": {
+          "with_limit": [
+            1592,
+            1564
+          ],
+          "without_limit": [
+            1532,
+            1532
+          ]
+        },
+        "first_boot_ms": {
+          "with_limit": [
+            1381,
+            1342
+          ],
+          "without_limit": [
+            1391,
+            1399
+          ]
+        },
+        "limited": {
+          "seq_write": {
+            "mib_per_s": 158.9,
+            "iops": 159,
+            "lat_ms_p50": 101.19,
+            "lat_ms_p99": 196.08
+          },
+          "seq_read": {
+            "mib_per_s": 153.9,
+            "iops": 154,
+            "lat_ms_p50": 100.14,
+            "lat_ms_p99": 198.18
+          },
+          "rand_read_4k": {
+            "mib_per_s": 11.9,
+            "iops": 3047,
+            "lat_ms_p50": 1.0,
+            "lat_ms_p99": 102.24
+          },
+          "rand_write_4k": {
+            "mib_per_s": 11.6,
+            "iops": 2968,
+            "lat_ms_p50": 0.84,
+            "lat_ms_p99": 101.19
+          },
+          "neighbour_alone": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.42,
+            "lat_ms_p99": 0.69
+          },
+          "seq_write_first_second_after_quiet": {
+            "mib_per_s": 270.1,
+            "iops": 270,
+            "lat_ms_p50": 11.73,
+            "lat_ms_p99": 200.28
+          },
+          "neighbour_under_noise": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.27,
+            "lat_ms_p99": 0.98
+          },
+          "noise": {
+            "mib_per_s": 152.5,
+            "iops": 2440,
+            "lat_ms_p50": 1.35,
+            "lat_ms_p99": 101.19
+          }
+        },
+        "unlimited": {
+          "seq_write": {
+            "mib_per_s": 1439.5,
+            "iops": 1440,
+            "lat_ms_p50": 10.94,
+            "lat_ms_p99": 12.12
+          },
+          "rand_read_4k": {
+            "mib_per_s": 175.6,
+            "iops": 44953,
+            "lat_ms_p50": 0.53,
+            "lat_ms_p99": 56.36
+          },
+          "neighbour_alone": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.37,
+            "lat_ms_p99": 0.72
+          },
+          "neighbour_under_noise": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.62,
+            "lat_ms_p99": 7.77
+          },
+          "noise": {
+            "mib_per_s": 1329.9,
+            "iops": 21278,
+            "lat_ms_p50": 2.8,
+            "lat_ms_p99": 50.07
+          }
+        },
+        "passed": true
+      },
+      "vm_slots": {
+        "reported": {
+          "node-1": "48",
+          "node-2": "48"
+        },
+        "refused_status": 503,
+        "refused_error": "insufficient_vm_slots: node 'node-2' (vm_slots=0, live_vms=0)",
+        "refused_ms": 5,
+        "state_after": "Stopped",
+        "passed": true
+      },
+      "passed": true
+    },
+    {
+      "pool": {
+        "vg": "ortam_k_vg",
+        "thin_pool_gib": 68,
+        "on": "loop file"
+      },
+      "evict_on_start": {
+        "fill": [
+          {
+            "write_mib": 2048,
+            "start_ms": 1995,
+            "write_and_hash_s": 27.4,
+            "stop_ms": 6365,
+            "pool_free_mib_after": 62655
+          },
+          {
+            "write_mib": 1536,
+            "start_ms": 2247,
+            "write_and_hash_s": 20.4,
+            "stop_ms": 4795,
+            "pool_free_mib_after": 57645
+          }
+        ],
+        "pool_free_mib_before_start": 57645,
+        "stopped_sandboxes": 2,
+        "evicted_oldest_first": 1,
+        "start_ms_including_eviction": 2876,
+        "passed": true
+      },
+      "evicted_sandbox_restart": {
+        "cold_start_ms": 12608,
+        "cold_restore_ms": 10338,
+        "cold_boot_ms": 1323,
+        "cold_sha256_matches": true,
+        "warm_start_ms": 1598,
+        "warm_boot_ms": 1272,
+        "warm_restored_from_s3": false,
+        "warm_sha256_matches": true,
+        "start_refused_before_boot": 502,
+        "warm_again_after_refused_start": true,
+        "passed": true
+      },
+      "unsaved_disk": {
+        "pool_free_mib": 54431,
+        "start_refused": [
+          507,
+          "insufficient_disk_capacity: node 'node-3' (total=69632 MiB, free_disk=54431 MiB, live_reserved=0 MiB, quarantined=0 MiB, tmeta=7.0%, need=20480 MiB, base_image=0 MiB, needs_free=62464 MiB) \u2014 discard quarantined disks or add capacity"
+        ],
+        "disk_kept_while_unsaved": true,
+        "small_saved_disk_not_evicted_in_vain": true,
+        "evicted_once_the_retry_saved_it": true,
+        "cold_start_has_everything": true,
+        "passed": true
+      },
+      "background_low_water": {
+        "older_mib": 2954,
+        "free_target_pct": 94,
+        "free_pct_before": 91.6,
+        "free_pct_after": 95.9,
+        "least_recently_used_disk_evicted_after_s": 0.6,
+        "other_saved_disk_kept": true,
+        "passed": true
+      },
+      "idle_auto_stop": {
+        "idle_stop_secs": 60,
+        "idle_stopped_after_s": 130.5,
+        "with_ssh_session_and_with_running_command_still_running_after_s": 504.8,
+        "stopped_after_session_closed_and_command_cancelled_s": {
+          "ssh": 66.0,
+          "exec": 66.0
+        },
+        "working_with_nobody_connected_still_running_after_s": 573.3,
+        "disk_worker_cpu_ms_per_min": 635,
+        "stopped_after_its_work_ended_s": [
+          124.5,
+          124.5
+        ],
+        "stop_reason": "idle",
+        "woken_by_execute": true,
+        "passed": true
+      },
+      "disk_limits": {
+        "node": "node-2",
+        "limit": {
+          "mib_per_s": 150,
+          "iops": 3000
+        },
+        "warm_start_ms": {
+          "with_limit": [
+            1633,
+            1504
+          ],
+          "without_limit": [
+            1563,
+            1546
+          ]
+        },
+        "first_boot_ms": {
+          "with_limit": [
+            1417,
+            1424
+          ],
+          "without_limit": [
+            1411,
+            1389
+          ]
+        },
+        "limited": {
+          "seq_write": {
+            "mib_per_s": 158.9,
+            "iops": 159,
+            "lat_ms_p50": 101.19,
+            "lat_ms_p99": 200.28
+          },
+          "seq_read": {
+            "mib_per_s": 154.1,
+            "iops": 154,
+            "lat_ms_p50": 101.19,
+            "lat_ms_p99": 200.28
+          },
+          "rand_read_4k": {
+            "mib_per_s": 11.9,
+            "iops": 3041,
+            "lat_ms_p50": 1.03,
+            "lat_ms_p99": 101.19
+          },
+          "rand_write_4k": {
+            "mib_per_s": 11.6,
+            "iops": 2973,
+            "lat_ms_p50": 0.86,
+            "lat_ms_p99": 101.19
+          },
+          "neighbour_alone": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.47,
+            "lat_ms_p99": 0.65
+          },
+          "seq_write_first_second_after_quiet": {
+            "mib_per_s": 269.7,
+            "iops": 270,
+            "lat_ms_p50": 11.86,
+            "lat_ms_p99": 200.28
+          },
+          "neighbour_under_noise": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.24,
+            "lat_ms_p99": 0.76
+          },
+          "noise": {
+            "mib_per_s": 152.4,
+            "iops": 2439,
+            "lat_ms_p50": 1.4,
+            "lat_ms_p99": 102.24
+          }
+        },
+        "unlimited": {
+          "seq_write": {
+            "mib_per_s": 1438.9,
+            "iops": 1439,
+            "lat_ms_p50": 10.94,
+            "lat_ms_p99": 12.91
+          },
+          "rand_read_4k": {
+            "mib_per_s": 199.0,
+            "iops": 50939,
+            "lat_ms_p50": 0.54,
+            "lat_ms_p99": 50.07
+          },
+          "neighbour_alone": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.38,
+            "lat_ms_p99": 0.63
+          },
+          "neighbour_under_noise": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 1.88,
+            "lat_ms_p99": 8.16
+          },
+          "noise": {
+            "mib_per_s": 1398.3,
+            "iops": 22372,
+            "lat_ms_p50": 3.06,
+            "lat_ms_p99": 47.45
+          }
+        },
+        "passed": true
+      },
+      "vm_slots": {
+        "reported": {
+          "node-1": "48",
+          "node-2": "48"
+        },
+        "refused_status": 503,
+        "refused_error": "insufficient_vm_slots: node 'node-2' (vm_slots=0, live_vms=0)",
+        "refused_ms": 3,
+        "state_after": "Stopped",
+        "passed": true
+      },
+      "passed": true
+    },
+    {
+      "pool": {
+        "vg": "ortam_k_vg",
+        "thin_pool_gib": 68,
+        "on": "loop file"
+      },
+      "evict_on_start": {
+        "fill": [
+          {
+            "write_mib": 2048,
+            "start_ms": 1997,
+            "write_and_hash_s": 27.4,
+            "stop_ms": 6414,
+            "pool_free_mib_after": 62651
+          },
+          {
+            "write_mib": 1536,
+            "start_ms": 2240,
+            "write_and_hash_s": 20.6,
+            "stop_ms": 4686,
+            "pool_free_mib_after": 57649
+          }
+        ],
+        "pool_free_mib_before_start": 57649,
+        "stopped_sandboxes": 2,
+        "evicted_oldest_first": 1,
+        "start_ms_including_eviction": 2833,
+        "passed": true
+      },
+      "evicted_sandbox_restart": {
+        "cold_start_ms": 13141,
+        "cold_restore_ms": 10894,
+        "cold_boot_ms": 1292,
+        "cold_sha256_matches": true,
+        "warm_start_ms": 1587,
+        "warm_boot_ms": 1316,
+        "warm_restored_from_s3": false,
+        "warm_sha256_matches": true,
+        "start_refused_before_boot": 502,
+        "warm_again_after_refused_start": true,
+        "passed": true
+      },
+      "unsaved_disk": {
+        "pool_free_mib": 54425,
+        "start_refused": [
+          507,
+          "insufficient_disk_capacity: node 'node-3' (total=69632 MiB, free_disk=54425 MiB, live_reserved=0 MiB, quarantined=0 MiB, tmeta=6.9%, need=20480 MiB, base_image=0 MiB, needs_free=62464 MiB) \u2014 discard quarantined disks or add capacity"
+        ],
+        "disk_kept_while_unsaved": true,
+        "small_saved_disk_not_evicted_in_vain": true,
+        "evicted_once_the_retry_saved_it": true,
+        "cold_start_has_everything": true,
+        "passed": true
+      },
+      "background_low_water": {
+        "older_mib": 2954,
+        "free_target_pct": 94,
+        "free_pct_before": 91.6,
+        "free_pct_after": 95.9,
+        "least_recently_used_disk_evicted_after_s": 0.6,
+        "other_saved_disk_kept": true,
+        "passed": true
+      },
+      "idle_auto_stop": {
+        "idle_stop_secs": 60,
+        "idle_stopped_after_s": 125.3,
+        "with_ssh_session_and_with_running_command_still_running_after_s": 501.2,
+        "stopped_after_session_closed_and_command_cancelled_s": {
+          "ssh": 60.4,
+          "exec": 60.5
+        },
+        "working_with_nobody_connected_still_running_after_s": 564.2,
+        "disk_worker_cpu_ms_per_min": 628,
+        "stopped_after_its_work_ended_s": [
+          120.4,
+          120.4
+        ],
+        "stop_reason": "idle",
+        "woken_by_execute": true,
+        "passed": true
+      },
+      "disk_limits": {
+        "node": "node-2",
+        "limit": {
+          "mib_per_s": 150,
+          "iops": 3000
+        },
+        "warm_start_ms": {
+          "with_limit": [
+            1577,
+            1518
+          ],
+          "without_limit": [
+            1546,
+            1464
+          ]
+        },
+        "first_boot_ms": {
+          "with_limit": [
+            1442,
+            1356
+          ],
+          "without_limit": [
+            1395,
+            1401
+          ]
+        },
+        "limited": {
+          "seq_write": {
+            "mib_per_s": 159.4,
+            "iops": 159,
+            "lat_ms_p50": 101.19,
+            "lat_ms_p99": 196.08
+          },
+          "seq_read": {
+            "mib_per_s": 153.9,
+            "iops": 154,
+            "lat_ms_p50": 101.19,
+            "lat_ms_p99": 198.18
+          },
+          "rand_read_4k": {
+            "mib_per_s": 11.9,
+            "iops": 3056,
+            "lat_ms_p50": 0.83,
+            "lat_ms_p99": 101.19
+          },
+          "rand_write_4k": {
+            "mib_per_s": 11.5,
+            "iops": 2933,
+            "lat_ms_p50": 0.92,
+            "lat_ms_p99": 102.24
+          },
+          "neighbour_alone": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.5,
+            "lat_ms_p99": 0.72
+          },
+          "seq_write_first_second_after_quiet": {
+            "mib_per_s": 272.3,
+            "iops": 272,
+            "lat_ms_p50": 11.73,
+            "lat_ms_p99": 198.18
+          },
+          "neighbour_under_noise": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.26,
+            "lat_ms_p99": 0.7
+          },
+          "noise": {
+            "mib_per_s": 152.6,
+            "iops": 2442,
+            "lat_ms_p50": 1.43,
+            "lat_ms_p99": 102.24
+          }
+        },
+        "unlimited": {
+          "seq_write": {
+            "mib_per_s": 1438.5,
+            "iops": 1439,
+            "lat_ms_p50": 10.94,
+            "lat_ms_p99": 19.01
+          },
+          "rand_read_4k": {
+            "mib_per_s": 188.0,
+            "iops": 48116,
+            "lat_ms_p50": 0.55,
+            "lat_ms_p99": 50.07
+          },
+          "neighbour_alone": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.4,
+            "lat_ms_p99": 0.65
+          },
+          "neighbour_under_noise": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.89,
+            "lat_ms_p99": 7.77
+          },
+          "noise": {
+            "mib_per_s": 1339.3,
+            "iops": 21429,
+            "lat_ms_p50": 2.83,
+            "lat_ms_p99": 50.07
+          }
+        },
+        "passed": true
+      },
+      "vm_slots": {
+        "reported": {
+          "node-1": "48",
+          "node-2": "48"
+        },
+        "refused_status": 503,
+        "refused_error": "insufficient_vm_slots: node 'node-2' (vm_slots=0, live_vms=0)",
+        "refused_ms": 4,
+        "state_after": "Stopped",
+        "passed": true
+      },
+      "passed": true
+    }
+  ],
+  "all_passed": true
+}

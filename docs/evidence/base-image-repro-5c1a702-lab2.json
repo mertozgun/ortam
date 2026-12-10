@@ -1,0 +1,43 @@
+{
+  "experiment": "base_image_repro_across_hosts",
+  "date": "2026-12-02",
+  "note": "Assembled by hand from the output of images/build-base.sh, sha256sum, diff -r and find -printf on lab-2. The lab-1 image is the one in docs/evidence/exp14-2ddb344.json; its archive was copied to lab-2 and compared there.",
+  "inputs": {
+    "apt_snapshot": "20261201T000000Z",
+    "packages_sha256": "89c86b1ce0b900ead5d643e8c0a30c22dec5e2e7ba0b2e90cec3131e3346fc6e",
+    "ortam_guest_source_commit": "2ddb34457309f70cdb9eaa6aac74b080937b68fb",
+    "ortam_guest_build": "cargo build --release --workspace, Rust 1.100.1, repository at /srv/ortam-bm-slice",
+    "ortam_guest_sha256_lab1": "ef470d2ca90448007ac316e30dae5656d6aa3bf36b04115517e8e4dbaa68623a",
+    "ortam_guest_sha256_lab2": "ef470d2ca90448007ac316e30dae5656d6aa3bf36b04115517e8e4dbaa68623a",
+    "ortam_guest_sha256_lab2_built_with_p_ortam_guest": "083358ee7c332c84cf07f69ca68b03fc0ef95a993a5c881ce7979e7f3e133b6f",
+    "inputs_sha256_before_the_fix": "9b2faca0fdbac88908f8fd73939990941bb5dce8abe95fe282f82937659e42e6"
+  },
+  "hosts": {
+    "lab1": {"kernel": "6.8.0-151-generic", "root_filesystem": "ext4, relatime"},
+    "lab2": {"kernel": "6.8.0-146-generic", "root_filesystem": "ext4, relatime"}
+  },
+  "build_base_sh_before_the_fix": {
+    "script_commit": "2ddb34457309f70cdb9eaa6aac74b080937b68fb",
+    "lab1": "ubuntu-24.04-304f1fa45afa",
+    "lab2_cache_on_root_filesystem": "ubuntu-24.04-9a50d0e02c72",
+    "lab2_cache_on_a_second_ext4_filesystem": "ubuntu-24.04-b6dcab71fa9b",
+    "versions_identical": false,
+    "lab1_vs_lab2": {
+      "file_contents_differ": 0,
+      "image_bytes_differ": 135,
+      "entries_whose_metadata_differs": 17,
+      "what_differs": "the access time of symbolic links that other symbolic links point to (for example usr/lib/x86_64-linux-gnu/libstdc++.so.6): the modification time on one host, the snapshot time on the other",
+      "entries_with_access_time_unequal_to_modification_time": {"lab1": 12, "lab2": 17}
+    }
+  },
+  "build_base_sh_after_the_fix": {
+    "script_commit": "5c1a702af8d91e67f916ff699c92102759ae3df7",
+    "lab2_cache_on_root_filesystem": "ubuntu-24.04-8a3906d03d57",
+    "lab2_cache_on_a_second_ext4_filesystem": "ubuntu-24.04-8a3906d03d57",
+    "archive_sha256_both": "a85a9c3de10370c72539c0f39ca75d8e9c9227d331d3502704895cd3f59e7178",
+    "versions_identical": true,
+    "entries_with_access_time_unequal_to_modification_time": 0,
+    "entries_that_differ_from_the_lab1_image": 12
+  },
+  "not_measured": "The fixed script has not run on lab-1, which was in use by another run."
+}

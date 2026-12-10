@@ -1,0 +1,31 @@
+# pgBackRest configuration for the Ortam Control database. deploy/setup.sh control writes it to
+# /etc/pgbackrest.conf (owner postgres, mode 0640), filling in every angle-bracket value: the
+# repository is in the backup bucket (setup.sh control --backup-bucket), under /pgbackrest, never
+# in the Sandboxes' bucket: when that one is full, archiving and backups go on.
+# Measured basis: docs/evidence/exp16-pgbackrest-prototype-20261201T2341Z.json
+
+[global]
+repo1-type=s3
+repo1-s3-endpoint=<s3-endpoint-host>
+repo1-s3-region=<region>
+repo1-s3-bucket=<backup-bucket>
+repo1-s3-uri-style=path
+repo1-s3-key=<access-key>
+repo1-s3-key-secret=<secret-key>
+repo1-path=/pgbackrest
+# Repository encryption. Keep this passphrase with the Ortam master key, outside this server.
+repo1-cipher-type=aes-256-cbc
+repo1-cipher-pass=<long-random-passphrase>
+# Keep seven full backups, one a day (ortam-backup-full.timer). backup-and-report.sh tells Control
+# when the oldest one kept was started; Control never deletes a storage object that a kept backup
+# can still reference, so the Sandboxes' bucket keeps unused objects about 7 days.
+repo1-retention-full=7
+compress-type=zst
+process-max=4
+start-fast=y
+# Synchronous archive-push: a WAL segment counts as archived only once it is in the bucket.
+# Do not set archive-push-queue-max: it drops WAL and still reports success.
+archive-async=n
+
+[ortam]
+pg1-path=/var/lib/postgresql/<pg-version>/main

@@ -1,0 +1,25 @@
+{
+  "experiment": "exp16-pgbackrest-prototype",
+  "captured_at_utc": "2026-12-01T23:41:30Z",
+  "purpose": "Prototype for ADR 0012: can standard pgBackRest on Hetzner Object Storage replace custom recovery records, and what are the loss window and restore time? Not the full acceptance drill.",
+  "setup": "Scaleway Paris bare-metal host, PostgreSQL 16 second cluster (port 5433), pgBackRest 2.50 (Ubuntu 24.04 package), repo on Hetzner Object Storage fsn1 (path-style, aes-256-cbc repo encryption, zstd), archive-async=n. Disaster = kill -9 postgres + delete the data directory, no final WAL switch.",
+  "database_size_mib": 1006,
+  "results": {
+    "archive_timeout_60s": { "last_committed_marker": 150, "last_restored_marker": 111, "markers_per_second": 1, "loss_window_s": 42 },
+    "archive_timeout_10s": { "last_committed_marker": 120, "last_restored_marker": 113, "loss_window_s": 7, "archiver_failed_count": 0, "idle_wal_object_bytes_typical": 1000, "wal_objects_per_day_idle": 8640 },
+    "restore_s": 18.8,
+    "postgres_start_s": 4.4,
+    "recovery_after_start_s": 1,
+    "rows_intact_in_1m_row_table": true,
+    "timeline_before": 1,
+    "timeline_after_restore": 2,
+    "backup_set_size_mib": 37.7
+  },
+  "findings": [
+    "Loss window is bounded by archive_timeout: 42 s at 60 s, 7 s at 10 s. An idle 10 s segment is about 1 KB in the repo, so archive_timeout=10 is the proposed default.",
+    "A restore changes the Postgres timeline (1 -> 2), so Control can detect a restored database from pg_control_checkpoint().",
+    "Hetzner: for about 11.5 minutes after bucket creation one of ~20 gateways returned NoSuchBucket (about 5% of requests; 17 archive failures until it healed). An installer must wait for consistent bucket visibility before first use.",
+    "Full-backup duration was not measured cleanly (the first attempt was interrupted by the NoSuchBucket errors and resumed)."
+  ],
+  "not_covered": "mark-restored, node barrier, zombie Control, repeated restore, GC horizon. Those belong to the ADR 0012 acceptance drill."
+}

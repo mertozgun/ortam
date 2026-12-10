@@ -1,0 +1,115 @@
+{
+ "experiment": "qual-d",
+ "git_commit": "273ffaf454dbdcad3e8d1a4560bd6af2b240d90d",
+ "harness_commit": "e67aadfdc3fe85bda44dc8bee731858aaa1d3d38",
+ "attempt": 1,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "build",
+  "place",
+  "open",
+  "control",
+  "across",
+  "server-1",
+  "server-2",
+  "move",
+  "check"
+ ],
+ "facts": {
+  "fixed_commit": "7e029ca3b8238bd923c225353ce0d67231ba4f55",
+  "tarball_sha256": {
+   "t-fixed": "42c1433fd2f9a4c93b66981ac8322546c07866a2cd2b37eb33c76712a1c3506e"
+  },
+  "program_sha256": {
+   "p-fixed-ortam-control": "3304d5ce94d8e47985969fa91847411cfb976db4f31a531f0ecd0c3e82275426",
+   "p-fixed-ortam-node": "a3884dc41cd83789ac5aa2ea99b1e14b2ec936ae598c9797771d0c2e861a79cb",
+   "p-fixed-ortam-ssh": "a7745a97c52cfa5a5ec340ce76b4dddf8eb6aca2813e350d0aff0c63a7707d94",
+   "p-fixed-ortam-guest": "b416148b7638dd61693efe46f4f06d43cc60d193e645ede6f8509694a2a10ec8",
+   "p-fixed-ortam-resume": "19c99935395ed7a18e5845345f789288c91370c0dee52baf6b318fe44fce7579",
+   "p-fixed-ortam": "28c0910244f2d964b921e1b770f35df8e7e48f7550e624278950dd31ffeb82f2"
+  },
+  "d_release_version": "0.1.0",
+  "d_previous_version": "0.1.0-previous",
+  "d_upgrade_seconds": {
+   "fresh-1": 9.1,
+   "fresh-2": 5.0
+  },
+  "d_session_outlasts_grace": true,
+  "d_open_across_upgrade": true,
+  "d_control_reports_release": true,
+  "d_servers_served": true,
+  "d_ssh_session_lines": 420,
+  "d_ssh_session_exit": 0,
+  "d_execution_lines": 270,
+  "d_execution_exit": 0,
+  "d_server_reports_release": {
+   "node-1": true,
+   "node-2": true
+  },
+  "resume_active": {
+   "fresh-1": true,
+   "fresh-2": true
+  },
+  "d_upgraded_doctor_ok": {
+   "fresh-1": true,
+   "fresh-2": true
+  },
+  "d_upgraded_doctor_failed": {
+   "fresh-1": [],
+   "fresh-2": []
+  },
+  "d_installed_is_build": {
+   "fresh-1": true,
+   "fresh-2": true
+  },
+  "d_same_vm": {
+   "d-1": true,
+   "d-2": true
+  },
+  "d_same_bytes": {
+   "d-1": true,
+   "d-2": true
+  },
+  "d_snapshot_status": {
+   "d-1": 201,
+   "d-2": 201
+  },
+  "d_saved_after_upgrade": {
+   "d-1": "current",
+   "d-2": "current"
+  },
+  "d_move_start_status": {
+   "d-1": 200,
+   "d-2": 200
+  },
+  "d_moved_to_other": {
+   "d-1": true,
+   "d-2": true
+  },
+  "d_moved_from_storage": {
+   "d-1": true,
+   "d-2": true
+  },
+  "d_cold_start_seconds": {
+   "d-1": 7.4,
+   "d-2": 8.7
+  },
+  "d_moved_same_bytes": {
+   "d-1": true,
+   "d-2": true
+  },
+  "d_doctor_ok": {
+   "fresh-1": true,
+   "fresh-2": true
+  },
+  "d_doctor_failed": {
+   "fresh-1": [],
+   "fresh-2": []
+  },
+  "d_status_problems": []
+ },
+ "rejected": [],
+ "unexpected": []
+}

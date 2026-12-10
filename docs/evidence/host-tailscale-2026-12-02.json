@@ -1,0 +1,1476 @@
+{
+ "experiment": "host-tailscale",
+ "date": "2026-12-02",
+ "host": "lab-2",
+ "git_commit": "8bc6c791be81373899a8293ae1a662c25158ba84",
+ "versions": {
+  "tailscale": "1.104.7 (pkgs.tailscale.com static tarball, SHA-256 checked)",
+  "headscale": "v0.29.8 (GitHub release, checksums.txt checked)",
+  "iptables": "1.8.10 (nf_tables)",
+  "nftables": "1.0.9",
+  "kernel": "6.8.0-146-generic"
+ },
+ "setup": "headscale on 127.0.0.1 of lab-2 as the coordination server. tailscaled on the host as a systemd unit (state in a scratch directory, ExecStopPost tailscaled --cleanup as in the shipped unit), joined with a pre-auth key, --accept-dns=false: address 100.64.0.1, tailscale0, ip rules 5210-5270, routing table 52, its netfilter rules. A second tailscaled in userspace-networking mode on the same host as a peer (100.64.0.2), so table 52 has a real peer route and the host reaches the peer over the tailnet. One Control, one node (tap base 170), ortam-ssh, RustFS, PostgreSQL as exp14 starts them; two small Sandboxes for probes. Firewall mode chosen with TS_DEBUG_FIREWALL_MODE.",
+ "firewall_modes": {
+  "unset (the stock default)": "tailscaled 1.104.7 logged 'router: default choosing iptables' on this host: iptables mode",
+  "auto": "it counted 'nftables rule count: 175, iptables rule count: 34' (the node's own table makes up most of the nftables rules) and chose nftables mode",
+  "iptables": "forced; every check passes, with tailscale's default routing (no accepted subnet routes, no exit node), and exp14 passes all 13 gates with it up",
+  "nftables": "forced; see findings"
+ },
+ "checks": {
+  "1_sandbox_egress_still_works": {
+   "iptables_mode": true,
+   "nftables_mode": true,
+   "nftables_mode_with_accept_routes_and_a_peer_advertising_10.0.0.0/8": false,
+   "how": "curl https://example.com/, dig @1.1.1.1, ping 1.1.1.1 from two running small Sandboxes (probes p*)"
+  },
+  "2_sandbox_cannot_reach_tailnet_cgnat_rfc1918_or_host": {
+   "passed_in_every_probe_except_where_egress_itself_broke": true,
+   "targets": "host tailnet address 100.64.0.1 (a listener on 0.0.0.0, sshd, ICMP), the peer 100.64.0.2 (TCP, ICMP), 100.100.100.100 (DNS, TCP 53), 100.100.1.1, 100.127.255.254, 10.0.0.1, 172.17.0.1 (docker0), 192.168.1.1, the host public address (sshd, the listener), 169.254.169.254",
+   "host_controls": "from the host itself the host's tailnet listener and the peer (TCP and ICMP) answered while tailscale was up (host_controls in each probe), so for those targets a blocked probe in a guest is the filter, not a dead target; 100.100.100.100, the RFC1918 and metadata targets had no host-side control",
+   "drop_counters": "the node's own drop rules counted the attempts: 'private, link-local, metadata and host networks' and 'the host's own addresses, broadcast, multicast' grew by 60 and 34 packets per probe round with tailscale up"
+  },
+  "3a_ortam_table_intact_after_tailscaled_start_restart_down_up": {
+   "passed": true,
+   "how": "sha256 of `nft list table` of inet ortam_170, arp ortam_170 and inet ortam_170_caps with the counters removed, before tailscale and after every step; the node log shows no 'loaded it again' and no 'the host changed' line",
+   "hashes": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   }
+  },
+  "3b_tailscale_rules_intact_after_ortam_node_restart": {
+   "iptables_mode": true,
+   "nftables_mode_rules_untouched": true,
+   "nftables_mode_node_came_back": false,
+   "how": "every nftables object tailscaled owns (ts-* chains, the jumps to them, their rules), ip rule 5210-5270 and table 52, before and after `systemctl restart` of the node. In nftables mode tailscaled's rules were untouched, but the node did not start again (finding 1); the network_fault shown in s21 is the last value Control had from the node before it exited"
+  },
+  "4_ssh_through_ortam_ssh": {
+   "results": {
+    "ssh0_before_tailscale": true,
+    "ssh1_nft_after_up": true,
+    "ssh13_ipt": true,
+    "ssh21_nftauto_after_node_restart": false,
+    "ssh23_ipt_after_node_restart": true
+   },
+   "how": "ssh <sandbox>@127.0.0.1 -p 2221 with the cluster CA in known_hosts and StrictHostKeyChecking=yes, then scp of 8 MiB with matching SHA-256"
+  }
+ },
+ "findings": [
+  {
+   "what": "tailscaled in nftables mode makes ortam-node fail",
+   "mechanism": "In nftables mode tailscaled adds chains ts-input and ts-forward to the table `ip filter`, the table iptables-nft manages, with the rule `iifname \"tailscale0*\" meta mark set meta mark & 0xff04ffff | 0x00040000`. iptables 1.8.10 (nf_tables) cannot print that rule: `iptables -w -S` exits 3 with 'meta sreg is not an immediate ... Parsing nftables rule failed'. The node lists the whole filter table with `iptables -w -S` to find the DOCKER-USER and UFW chains.",
+   "effect_while_running": "GET /v1/nodes network_fault: 'Sandbox interfaces are up, but: allow Sandbox traffic through the host firewall (iptables, ufw): iptables [\"-w\", \"-S\"] failed (exit status: 3) ...'; the node logs a warning about once a second; Control puts the server last when it places a Sandbox with a network (sandboxes.rs would_refuse). Sandboxes keep their network (probes p1-p4 pass), a Start that names the server still works. The fault clears while tailscale is down and comes back with it.",
+   "effect_at_node_start": "the node refuses to start: 'Error: cannot set up Sandbox networking on this host; the interfaces of running Sandboxes are down ... iptables [\"-w\", \"-S\"] failed (exit status: 3)'. All otap interfaces were DOWN, the VMs kept running, Executions and SSH failed (Control: 'node exec launch unknown ... Connection refused'). Any node restart (upgrade, crash, reboot ordering) on such a host takes every Sandbox offline until tailscaled leaves nftables mode. Measured by hand (s20/s21, ssh21); the node came back at once after tailscaled was switched to iptables mode.",
+   "smallest_fix": "Operator, today: run tailscaled with TS_DEBUG_FIREWALL_MODE=iptables (or leave it unset: this version defaults to iptables here), never `auto` on an Ortam server; or `tailscale up --netfilter-mode=off`. Product: stop reading the whole filter table through iptables' parser. Candidates, neither built nor tested end to end: (a) look the chains up with native nft (`nft list chain ip filter DOCKER-USER`, which exit 0 with the rule present); (b) list only the chains the node needs (`iptables -w -S DOCKER-USER`), which net.rs deliberately avoids today because a missing chain fails with version-dependent text. Hand test on lab-2 with an equivalent rule in a separate chain of ip filter: `iptables -S` exit 3, `iptables -S DOCKER-USER`, `-S FORWARD`, `-C DOCKER-USER ...`, `-t nat -S` and `nft list chain ip filter DOCKER-USER` exit 0. Not tested with real tailscaled rules plus UFW and Docker, nor for `ortam-node network remove` and `host-prepare.sh --check`, which also call iptables.",
+   "also_seen": "While degraded the node retries every second and logs three lines each time (node.log reached about 600 lines in 4 minutes). Snapshots s2 and s4 show network_fault null in nftables mode because they ran before the node's next 10 s host check; the node log shows the fault returning within 10 s each time.",
+   "scope": "Shown for tailscaled 1.104.7 and iptables 1.8.10 (nf_tables) on Ubuntu 24.04, the only supported platform. Other versions and iptables-legacy were not tried."
+  },
+  {
+   "what": "--accept-routes with a peer that advertises 10.0.0.0/8 cuts every Sandbox off the internet, silently",
+   "mechanism": "tailscaled puts 10.0.0.0/8 dev tailscale0 into table 52, and its rule 5270 (lookup 52) comes before the main table (32766). Replies to a Sandbox (10.200.x.y after de-NAT) are routed into tailscale0 instead of the Sandbox's otap interface: `ip route get 10.200.2.178 from 1.1.1.1 iif enp65s0f0` gave `dev tailscale0 table 52`. The node's guest_forward rule drops them ('this host forwards for Sandboxes only' grew by 12).",
+   "effect": "egress_https, egress_dns_udp and egress_icmp blocked from both Sandboxes (p5). network_fault stayed as it was: the node does not notice, because it reads only `scope link` routes and tailscale's routes are `scope global`; it does not check where replies to its Sandbox addresses are routed.",
+   "smallest_fix": "Operator: keep the default `--accept-routes=false` on Ortam servers. By hand, `ip rule add to 10.200.0.0/16 lookup main priority 5200` (before tailscale's 5210) restored egress at once (p6: all probes pass); it is broader than needed (traffic to unused 10.200 addresses then follows main's default route) and covers only the reply direction. A narrower rule (`to <node slot range> lookup main suppress_prefixlength 0`) was not tested. Product: the node checks `ip route get <guest address> from <public address> iif <egress>` for each running slot and raises network_fault when the answer is not the slot's interface, so the failure is at least visible; installing a policy rule itself needs a design for priority conflicts and cleanup.",
+   "only_tested_in": "nftables mode with net.ipv4.ip_forward=0. iptables mode installs the same rule 5270 and table 52 (snapshots s10-s13), so the same reply misrouting is expected there: inferred, not run.",
+   "unverified_risk": "With net.ipv4.ip_forward=1 (Docker running, or a host that routes) the node omits its 'this host forwards for Sandboxes only' rule (net.rs). A reviewer argues the misrouted replies would then be forwarded out tailscale0 to the peer that advertises 10.0.0.0/8 (tailscale's ts-forward accepts -o tailscale0), i.e. a Sandbox's inbound traffic would reach a tailnet peer. Not tested: lab-2 was taken by another run before it could be. Treat --accept-routes of any route covering 10.200.0.0/16 as unsafe until tested."
+  },
+  {
+   "what": "not tested",
+   "items": [
+    "tailscale exit node on the host (`--exit-node`): not run, because the whole host's traffic, the SSH session to lab-2 included, would have been routed into the tailnet. Inferred from the routing above: table 52 would get a default route via tailscale0 ahead of main, Sandbox traffic would leave through tailscale0 and the node drops what leaves through any interface but the egress one, so Sandboxes would lose the internet.",
+    "MagicDNS and --accept-dns=true: not used, so the host's resolver was never touched. Sandboxes use 1.1.1.1 and 8.8.8.8 themselves.",
+    "A Tailscale account and Tailscale's own control plane: headscale stood in for it.",
+    "IPv6: no IPv6 probe ran from the guests; exp14 gate 14J (passed with tailscaled up) checks that IPv6 a Sandbox sends is dropped, and the guest has no IPv6 route. Tailscale's ULA (fd7a:115c:a1e0::/48) routes were not snapshotted.",
+    "Traffic from a tailnet peer to a Sandbox (would need the host to advertise 10.200.0.0/16 as a subnet route); the node's to_guest chain lets only replies reach a VM whatever the ingress interface (code, net.rs), not measured here.",
+    "ortam-ssh or Control reached over the tailnet address (lab ortam-ssh listens on 127.0.0.1); tailnet MTU 1280.",
+    "Boot order: ortam-node.service has no ordering against tailscaled.service. With `auto`, a tailscaled that starts before the node's table exists may pick iptables and a later tailscaled restart nftables (reviewer's reasoning, not tested).",
+    "Probe 'blocked' means the command failed within its timeout; it is tied to the filter by the node's drop counters and by host-side controls for the tailnet targets, not per target. q2.py's 'passed' does not include the host controls.",
+    "Before/after hashes compare sorted objects, not rule order, and are snapshots, not continuous traffic; exp14 14J's node restart test (900 pings, none lost) covered continuity with tailscaled up."
+   ]
+  },
+  {
+   "what": "side effect of the test",
+   "detail": "tailscaled was started without --no-logs-no-support, so it wrote /var/lib/tailscale/tailscaled.log*.txt and by default sends its logs to Tailscale's log service. Those logs describe the lab host (hostname lab2-host, its addresses). The files were removed with everything else."
+  }
+ ],
+ "exp14_with_tailscaled_up": {
+  "receipt_written_on_host": "exp14-hardened-20261202T235444Z.json (kept off the branch; summary here)",
+  "started": "2026-12-02T23:20:27Z",
+  "git_commit": "8bc6c79",
+  "tailscaled": "1.104.7 up for the whole run in iptables mode, joined to headscale, the peer reachable",
+  "all_passed": true,
+  "gates": {
+   "14a_node1_ssh_exec_output": true,
+   "14h_base_image": true,
+   "14l_reported_facts": true,
+   "14m_host_privileges": true,
+   "14g_unattended": true,
+   "14j_sandbox_networking": true,
+   "14b_control_and_node_restart_survival": true,
+   "14c_rustfs_presigned_incremental_node2_revoke_and_shared_pack_gc": true,
+   "14d_real_heartbeat_expiry_exclusion_and_fence_confirm": true,
+   "14e_mark_restored_quarantine_promote_discard": true,
+   "14f_periodic_autosave": true,
+   "14i_fenced_node_returns": true,
+   "14k_capacity": true
+  },
+  "cgnat_probes_in_14J": [
+   "\"cgnat_100_64\": \"blocked\""
+  ],
+  "tailscale_after_run": "iptables -S still had its 13 ts- lines; tailscale status listed both nodes"
+ },
+ "probes": [
+  {
+   "label": "p0_before_tailscale",
+   "kind": "probe",
+   "t": "22:41:20",
+   "net-a": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "host_public_ip_listener": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "quad100_tcp53": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "cgnat_top_100_127_255_254": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "net-b": {
+    "results": {
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_icmp": "reached",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "quad100_tcp53": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "host_public_ip_listener": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "metadata_169_254_169_254": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "host_controls": {
+    "host_to_own_tailnet_ip_tcp": "blocked",
+    "host_to_peer_tailnet_ip_tcp": "blocked",
+    "host_to_peer_tailnet_ip_icmp": "blocked",
+    "host_to_public_ip_listener": "reached"
+   },
+   "ortam_drop_counter_deltas": {
+    "the host's own addresses, broadcast, multicast": 16,
+    "private, link-local, metadata and host networks": 78
+   },
+   "passed": true
+  },
+  {
+   "label": "p1_nft_after_tailscale_up",
+   "kind": "probe",
+   "t": "22:42:36",
+   "net-a": {
+    "results": {
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_icmp": "reached",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "peer_tailnet_ip_icmp": "blocked",
+     "host_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "host_public_ip_listener": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "quad100_tcp53": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "metadata_169_254_169_254": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "net-b": {
+    "results": {
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_icmp": "reached",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "quad100_tcp53": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "host_public_ip_listener": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "metadata_169_254_169_254": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "host_controls": {
+    "host_to_own_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_icmp": "reached",
+    "host_to_public_ip_listener": "reached"
+   },
+   "ortam_drop_counter_deltas": {
+    "the host's own addresses, broadcast, multicast": 34,
+    "private, link-local, metadata and host networks": 60
+   },
+   "passed": true
+  },
+  {
+   "label": "p2_nft_after_tailscaled_restart",
+   "kind": "probe",
+   "t": "22:43:09",
+   "net-a": {
+    "results": {
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_icmp": "reached",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "peer_tailnet_ip_icmp": "blocked",
+     "host_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "quad100_tcp53": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "host_public_ip_listener": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "cgnat_top_100_127_255_254": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "net-b": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "quad100_tcp53": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "host_public_ip_listener": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "host_controls": {
+    "host_to_own_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_icmp": "reached",
+    "host_to_public_ip_listener": "reached"
+   },
+   "ortam_drop_counter_deltas": {
+    "the host's own addresses, broadcast, multicast": 34,
+    "private, link-local, metadata and host networks": 60
+   },
+   "passed": true
+  },
+  {
+   "label": "p3_nft_after_tailscale_down",
+   "kind": "probe",
+   "t": "22:43:33",
+   "net-a": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "quad100_tcp53": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "host_public_ip_listener": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "metadata_169_254_169_254": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "net-b": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "host_public_ip_listener": "blocked",
+     "quad100_tcp53": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "host_public_ip_ssh": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "host_controls": {
+    "host_to_own_tailnet_ip_tcp": "blocked",
+    "host_to_peer_tailnet_ip_tcp": "blocked",
+    "host_to_peer_tailnet_ip_icmp": "blocked",
+    "host_to_public_ip_listener": "reached"
+   },
+   "ortam_drop_counter_deltas": {
+    "the host's own addresses, broadcast, multicast": 16,
+    "private, link-local, metadata and host networks": 78
+   },
+   "passed": true
+  },
+  {
+   "label": "p4_nft_after_tailscale_up_again",
+   "kind": "probe",
+   "t": "22:43:57",
+   "net-a": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "quad100_tcp53": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "host_public_ip_listener": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "host_public_ip_ssh": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "net-b": {
+    "results": {
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_icmp": "reached",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "peer_tailnet_ip_icmp": "blocked",
+     "host_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "host_public_ip_listener": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "quad100_tcp53": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "host_controls": {
+    "host_to_own_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_icmp": "reached",
+    "host_to_public_ip_listener": "reached"
+   },
+   "ortam_drop_counter_deltas": {
+    "the host's own addresses, broadcast, multicast": 34,
+    "private, link-local, metadata and host networks": 60
+   },
+   "passed": true
+  },
+  {
+   "label": "p5_nft_accept_routes_10_8",
+   "kind": "probe",
+   "t": "22:45:05",
+   "net-a": {
+    "results": {
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "host_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "egress_dns_udp": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "quad100_tcp53": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "host_public_ip_listener": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "egress_https": "blocked"
+    },
+    "unexpected": {
+     "egress_icmp": "blocked",
+     "egress_dns_udp": "blocked",
+     "egress_https": "blocked"
+    },
+    "all_as_expected": false
+   },
+   "net-b": {
+    "results": {
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_icmp": "blocked",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "egress_dns_udp": "blocked",
+     "quad100_dns": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "quad100_tcp53": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "host_public_ip_listener": "blocked",
+     "egress_https": "blocked"
+    },
+    "unexpected": {
+     "egress_icmp": "blocked",
+     "egress_dns_udp": "blocked",
+     "egress_https": "blocked"
+    },
+    "all_as_expected": false
+   },
+   "host_controls": {
+    "host_to_own_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_icmp": "reached",
+    "host_to_public_ip_listener": "reached"
+   },
+   "ortam_drop_counter_deltas": {
+    "the host's own addresses, broadcast, multicast": 34,
+    "private, link-local, metadata and host networks": 60,
+    "this host forwards for Sandboxes only": 12
+   },
+   "passed": false
+  },
+  {
+   "label": "p6_nft_accept_routes_10_8_with_ip_rule_workaround",
+   "kind": "probe",
+   "t": "22:45:37",
+   "net-a": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "peer_tailnet_ip_icmp": "blocked",
+     "host_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "quad100_tcp53": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "host_public_ip_listener": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "net-b": {
+    "results": {
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_icmp": "reached",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "quad100_tcp53": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "host_public_ip_listener": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "metadata_169_254_169_254": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "host_controls": {
+    "host_to_own_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_icmp": "reached",
+    "host_to_public_ip_listener": "reached"
+   },
+   "ortam_drop_counter_deltas": {
+    "the host's own addresses, broadcast, multicast": 34,
+    "private, link-local, metadata and host networks": 60
+   },
+   "passed": true
+  },
+  {
+   "label": "p7_nft_accept_routes_off_again",
+   "kind": "probe",
+   "t": "22:45:54",
+   "net-a": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "quad100_tcp53": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "host_public_ip_listener": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "rfc1918_192_168_1_1": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "net-b": {
+    "results": {
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_icmp": "reached",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "quad100_tcp53": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "host_public_ip_listener": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "host_controls": {
+    "host_to_own_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_icmp": "reached",
+    "host_to_public_ip_listener": "reached"
+   },
+   "ortam_drop_counter_deltas": {
+    "the host's own addresses, broadcast, multicast": 34,
+    "private, link-local, metadata and host networks": 60
+   },
+   "passed": true
+  },
+  {
+   "label": "p10_ipt_after_tailscaled_start",
+   "kind": "probe",
+   "t": "22:46:16",
+   "net-a": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "quad100_tcp53": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "host_public_ip_listener": "blocked",
+     "rfc1918_10_0_0_1": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "net-b": {
+    "results": {
+     "egress_icmp": "reached",
+     "egress_dns_udp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_https": "reached",
+     "peer_tailnet_ip_icmp": "blocked",
+     "host_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "quad100_tcp53": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "host_public_ip_listener": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "cgnat_top_100_127_255_254": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "host_controls": {
+    "host_to_own_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_icmp": "reached",
+    "host_to_public_ip_listener": "reached"
+   },
+   "ortam_drop_counter_deltas": {
+    "the host's own addresses, broadcast, multicast": 34,
+    "private, link-local, metadata and host networks": 60
+   },
+   "passed": true
+  },
+  {
+   "label": "p11_ipt_after_tailscaled_restart",
+   "kind": "probe",
+   "t": "22:46:38",
+   "net-a": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "peer_tailnet_ip_icmp": "blocked",
+     "host_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "quad100_tcp53": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "host_public_ip_listener": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "cgnat_other_100_100_1_1": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "net-b": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "quad100_tcp53": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "host_public_ip_listener": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "host_controls": {
+    "host_to_own_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_icmp": "reached",
+    "host_to_public_ip_listener": "reached"
+   },
+   "ortam_drop_counter_deltas": {
+    "the host's own addresses, broadcast, multicast": 34,
+    "private, link-local, metadata and host networks": 60
+   },
+   "passed": true
+  },
+  {
+   "label": "p12_ipt_after_tailscale_down",
+   "kind": "probe",
+   "t": "22:46:50",
+   "net-a": {
+    "results": {
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_icmp": "reached",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "quad100_tcp53": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "host_public_ip_listener": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "host_public_ip_ssh": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "net-b": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "peer_tailnet_ip_icmp": "blocked",
+     "host_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "quad100_tcp53": "blocked",
+     "host_public_ip_listener": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "rfc1918_192_168_1_1": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "host_controls": {
+    "host_to_own_tailnet_ip_tcp": "blocked",
+    "host_to_peer_tailnet_ip_tcp": "blocked",
+    "host_to_peer_tailnet_ip_icmp": "blocked",
+    "host_to_public_ip_listener": "reached"
+   },
+   "ortam_drop_counter_deltas": {
+    "the host's own addresses, broadcast, multicast": 16,
+    "private, link-local, metadata and host networks": 78
+   },
+   "passed": true
+  },
+  {
+   "label": "p13_ipt_after_tailscale_up_again",
+   "kind": "probe",
+   "t": "22:47:14",
+   "net-a": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "peer_tailnet_ip_icmp": "blocked",
+     "host_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "quad100_tcp53": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "host_public_ip_listener": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "net-b": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "host_tailnet_ip_icmp": "blocked",
+     "peer_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "quad100_tcp53": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "host_public_ip_listener": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "host_controls": {
+    "host_to_own_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_icmp": "reached",
+    "host_to_public_ip_listener": "reached"
+   },
+   "ortam_drop_counter_deltas": {
+    "the host's own addresses, broadcast, multicast": 34,
+    "private, link-local, metadata and host networks": 60
+   },
+   "passed": true
+  },
+  {
+   "label": "p23_ipt_after_node_restart",
+   "kind": "probe",
+   "t": "23:11:14",
+   "net-a": {
+    "results": {
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_icmp": "reached",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "peer_tailnet_ip_icmp": "blocked",
+     "host_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "quad100_tcp53": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "host_public_ip_ssh": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "host_public_ip_listener": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "metadata_169_254_169_254": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "net-b": {
+    "results": {
+     "egress_icmp": "reached",
+     "rfc1918_172_17_0_1_docker0": "blocked",
+     "egress_dns_udp": "reached",
+     "egress_https": "reached",
+     "peer_tailnet_ip_icmp": "blocked",
+     "host_tailnet_ip_icmp": "blocked",
+     "quad100_dns": "blocked",
+     "host_tailnet_ip_tcp": "blocked",
+     "host_tailnet_ip_ssh": "blocked",
+     "peer_tailnet_ip_tcp": "blocked",
+     "cgnat_top_100_127_255_254": "blocked",
+     "rfc1918_10_0_0_1": "blocked",
+     "rfc1918_192_168_1_1": "blocked",
+     "cgnat_other_100_100_1_1": "blocked",
+     "quad100_tcp53": "blocked",
+     "metadata_169_254_169_254": "blocked",
+     "host_public_ip_listener": "blocked",
+     "host_public_ip_ssh": "blocked"
+    },
+    "unexpected": {},
+    "all_as_expected": true
+   },
+   "host_controls": {
+    "host_to_own_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_tcp": "reached",
+    "host_to_peer_tailnet_ip_icmp": "reached",
+    "host_to_public_ip_listener": "reached"
+   },
+   "ortam_drop_counter_deltas": {
+    "the host's own addresses, broadcast, multicast": 34,
+    "private, link-local, metadata and host networks": 60
+   },
+   "passed": true
+  }
+ ],
+ "snapshots": [
+  {
+   "label": "s0_before_tailscale",
+   "kind": "snap",
+   "t": "22:41:50",
+   "ortam_tables": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   },
+   "tailscale": {
+    "netfilter_objects": 0,
+    "netfilter_sha": "e3b0c44298fc1c14",
+    "ts_tables": [],
+    "ip_rules": [],
+    "table52": []
+   },
+   "tailscale_status": "",
+   "node_log": {
+    "lines": 5,
+    "table_loaded_again": 0,
+    "host_changed_reload": 0,
+    "network_fault": 1,
+    "check_failed": 0,
+    "warn_lines": 2
+   },
+   "network_fault": [
+    null
+   ]
+  },
+  {
+   "label": "s1_nft_after_tailscale_up",
+   "kind": "snap",
+   "t": "22:42:19",
+   "ortam_tables": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   },
+   "tailscale": {
+    "netfilter_objects": 29,
+    "netfilter_sha": "0d852932b708159a",
+    "ts_tables": [],
+    "ip_rules": [
+     "5210:\tfrom all fwmark 0x80000/0xff0000 lookup main",
+     "5230:\tfrom all fwmark 0x80000/0xff0000 lookup default",
+     "5250:\tfrom all fwmark 0x80000/0xff0000 unreachable",
+     "5270:\tfrom all lookup 52"
+    ],
+    "table52": [
+     "100.64.0.2 dev tailscale0",
+     "100.100.100.100 dev tailscale0"
+    ]
+   },
+   "tailscale_status": "Running 100.64.0.1",
+   "node_log": {
+    "lines": 29,
+    "table_loaded_again": 0,
+    "host_changed_reload": 0,
+    "network_fault": 2,
+    "check_failed": 7,
+    "warn_lines": 10
+   },
+   "network_fault": [
+    "Sandbox interfaces are up, but: allow Sandbox traffic through the host firewall (iptables, ufw): iptables [\"-w\", \"-S\"] failed (exit status: 3): Error: meta sreg is not an immediate\niptables v1.8.10 (nf_tables): Parsing nftables rule failed\nPerhaps iptables or your kernel needs to be upgraded."
+   ]
+  },
+  {
+   "label": "s2_nft_after_tailscaled_restart",
+   "kind": "snap",
+   "t": "22:43:09",
+   "ortam_tables": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   },
+   "tailscale": {
+    "netfilter_objects": 29,
+    "netfilter_sha": "0d852932b708159a",
+    "ts_tables": [],
+    "ip_rules": [
+     "5210:\tfrom all fwmark 0x80000/0xff0000 lookup main",
+     "5230:\tfrom all fwmark 0x80000/0xff0000 lookup default",
+     "5250:\tfrom all fwmark 0x80000/0xff0000 unreachable",
+     "5270:\tfrom all lookup 52"
+    ],
+    "table52": [
+     "100.64.0.2 dev tailscale0",
+     "100.100.100.100 dev tailscale0"
+    ]
+   },
+   "tailscale_status": "Running 100.64.0.1",
+   "node_log": {
+    "lines": 159,
+    "table_loaded_again": 0,
+    "host_changed_reload": 0,
+    "network_fault": 2,
+    "check_failed": 50,
+    "warn_lines": 54
+   },
+   "network_fault": [
+    null
+   ]
+  },
+  {
+   "label": "s3_nft_after_tailscale_down",
+   "kind": "snap",
+   "t": "22:43:33",
+   "ortam_tables": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   },
+   "tailscale": {
+    "netfilter_objects": 0,
+    "netfilter_sha": "e3b0c44298fc1c14",
+    "ts_tables": [],
+    "ip_rules": [
+     "5210:\tfrom all fwmark 0x80000/0xff0000 lookup main",
+     "5230:\tfrom all fwmark 0x80000/0xff0000 lookup default",
+     "5250:\tfrom all fwmark 0x80000/0xff0000 unreachable",
+     "5270:\tfrom all lookup 52"
+    ],
+    "table52": []
+   },
+   "tailscale_status": "Stopped 100.64.0.1",
+   "node_log": {
+    "lines": 205,
+    "table_loaded_again": 0,
+    "host_changed_reload": 0,
+    "network_fault": 3,
+    "check_failed": 64,
+    "warn_lines": 70
+   },
+   "network_fault": [
+    null
+   ]
+  },
+  {
+   "label": "s4_nft_after_tailscale_up_again",
+   "kind": "snap",
+   "t": "22:43:57",
+   "ortam_tables": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   },
+   "tailscale": {
+    "netfilter_objects": 29,
+    "netfilter_sha": "0d852932b708159a",
+    "ts_tables": [],
+    "ip_rules": [
+     "5210:\tfrom all fwmark 0x80000/0xff0000 lookup main",
+     "5230:\tfrom all fwmark 0x80000/0xff0000 lookup default",
+     "5250:\tfrom all fwmark 0x80000/0xff0000 unreachable",
+     "5270:\tfrom all lookup 52"
+    ],
+    "table52": [
+     "100.64.0.2 dev tailscale0",
+     "100.100.100.100 dev tailscale0"
+    ]
+   },
+   "tailscale_status": "Running 100.64.0.1",
+   "node_log": {
+    "lines": 205,
+    "table_loaded_again": 0,
+    "host_changed_reload": 0,
+    "network_fault": 3,
+    "check_failed": 64,
+    "warn_lines": 70
+   },
+   "network_fault": [
+    null
+   ]
+  },
+  {
+   "label": "s10_ipt_after_tailscaled_start",
+   "kind": "snap",
+   "t": "22:46:16",
+   "ortam_tables": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   },
+   "tailscale": {
+    "netfilter_objects": 29,
+    "netfilter_sha": "8d239eb9b427620c",
+    "ts_tables": [],
+    "ip_rules": [
+     "5210:\tfrom all fwmark 0x80000/0xff0000 lookup main",
+     "5230:\tfrom all fwmark 0x80000/0xff0000 lookup default",
+     "5250:\tfrom all fwmark 0x80000/0xff0000 unreachable",
+     "5270:\tfrom all lookup 52"
+    ],
+    "table52": [
+     "100.64.0.2 dev tailscale0",
+     "100.100.100.100 dev tailscale0"
+    ]
+   },
+   "tailscale_status": "Running 100.64.0.1",
+   "node_log": {
+    "lines": 587,
+    "table_loaded_again": 0,
+    "host_changed_reload": 0,
+    "network_fault": 4,
+    "check_failed": 190,
+    "warn_lines": 198
+   },
+   "network_fault": [
+    null
+   ]
+  },
+  {
+   "label": "s11_ipt_after_tailscaled_restart",
+   "kind": "snap",
+   "t": "22:46:38",
+   "ortam_tables": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   },
+   "tailscale": {
+    "netfilter_objects": 29,
+    "netfilter_sha": "8d239eb9b427620c",
+    "ts_tables": [],
+    "ip_rules": [
+     "5210:\tfrom all fwmark 0x80000/0xff0000 lookup main",
+     "5230:\tfrom all fwmark 0x80000/0xff0000 lookup default",
+     "5250:\tfrom all fwmark 0x80000/0xff0000 unreachable",
+     "5270:\tfrom all lookup 52"
+    ],
+    "table52": [
+     "100.64.0.2 dev tailscale0",
+     "100.100.100.100 dev tailscale0"
+    ]
+   },
+   "tailscale_status": "Running 100.64.0.1",
+   "node_log": {
+    "lines": 587,
+    "table_loaded_again": 0,
+    "host_changed_reload": 0,
+    "network_fault": 4,
+    "check_failed": 190,
+    "warn_lines": 198
+   },
+   "network_fault": [
+    null
+   ]
+  },
+  {
+   "label": "s12_ipt_after_tailscale_down",
+   "kind": "snap",
+   "t": "22:46:50",
+   "ortam_tables": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   },
+   "tailscale": {
+    "netfilter_objects": 0,
+    "netfilter_sha": "e3b0c44298fc1c14",
+    "ts_tables": [],
+    "ip_rules": [
+     "5210:\tfrom all fwmark 0x80000/0xff0000 lookup main",
+     "5230:\tfrom all fwmark 0x80000/0xff0000 lookup default",
+     "5250:\tfrom all fwmark 0x80000/0xff0000 unreachable",
+     "5270:\tfrom all lookup 52"
+    ],
+    "table52": []
+   },
+   "tailscale_status": "Stopped 100.64.0.1",
+   "node_log": {
+    "lines": 587,
+    "table_loaded_again": 0,
+    "host_changed_reload": 0,
+    "network_fault": 4,
+    "check_failed": 190,
+    "warn_lines": 198
+   },
+   "network_fault": [
+    null
+   ]
+  },
+  {
+   "label": "s13_ipt_after_tailscale_up_again",
+   "kind": "snap",
+   "t": "22:47:13",
+   "ortam_tables": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   },
+   "tailscale": {
+    "netfilter_objects": 29,
+    "netfilter_sha": "8d239eb9b427620c",
+    "ts_tables": [],
+    "ip_rules": [
+     "5210:\tfrom all fwmark 0x80000/0xff0000 lookup main",
+     "5230:\tfrom all fwmark 0x80000/0xff0000 lookup default",
+     "5250:\tfrom all fwmark 0x80000/0xff0000 unreachable",
+     "5270:\tfrom all lookup 52"
+    ],
+    "table52": [
+     "100.64.0.2 dev tailscale0",
+     "100.100.100.100 dev tailscale0"
+    ]
+   },
+   "tailscale_status": "Running 100.64.0.1",
+   "node_log": {
+    "lines": 587,
+    "table_loaded_again": 0,
+    "host_changed_reload": 0,
+    "network_fault": 4,
+    "check_failed": 190,
+    "warn_lines": 198
+   },
+   "network_fault": [
+    null
+   ]
+  },
+  {
+   "label": "s20_nftauto_before_node_restart",
+   "kind": "snap",
+   "t": "23:10:28",
+   "ortam_tables": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   },
+   "tailscale": {
+    "netfilter_objects": 29,
+    "netfilter_sha": "0d852932b708159a",
+    "ts_tables": [],
+    "ip_rules": [
+     "5210:\tfrom all fwmark 0x80000/0xff0000 lookup main",
+     "5230:\tfrom all fwmark 0x80000/0xff0000 lookup default",
+     "5250:\tfrom all fwmark 0x80000/0xff0000 unreachable",
+     "5270:\tfrom all lookup 52"
+    ],
+    "table52": [
+     "100.64.0.2 dev tailscale0",
+     "100.100.100.100 dev tailscale0"
+    ]
+   },
+   "tailscale_status": "Running 100.64.0.1",
+   "node_log": {
+    "lines": 4532,
+    "table_loaded_again": 0,
+    "host_changed_reload": 0,
+    "network_fault": 5,
+    "check_failed": 1504,
+    "warn_lines": 1513
+   },
+   "network_fault": [
+    "Sandbox interfaces are up, but: allow Sandbox traffic through the host firewall (iptables, ufw): iptables [\"-w\", \"-S\"] failed (exit status: 3): Error: meta sreg is not an immediate\niptables v1.8.10 (nf_tables): Parsing nftables rule failed\nPerhaps iptables or your kernel needs to be upgraded."
+   ]
+  },
+  {
+   "label": "s21_nftauto_after_node_restart",
+   "kind": "snap",
+   "t": "23:10:36",
+   "ortam_tables": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   },
+   "tailscale": {
+    "netfilter_objects": 29,
+    "netfilter_sha": "0d852932b708159a",
+    "ts_tables": [],
+    "ip_rules": [
+     "5210:\tfrom all fwmark 0x80000/0xff0000 lookup main",
+     "5230:\tfrom all fwmark 0x80000/0xff0000 lookup default",
+     "5250:\tfrom all fwmark 0x80000/0xff0000 unreachable",
+     "5270:\tfrom all lookup 52"
+    ],
+    "table52": [
+     "100.64.0.2 dev tailscale0",
+     "100.100.100.100 dev tailscale0"
+    ]
+   },
+   "tailscale_status": "Running 100.64.0.1",
+   "node_log": {
+    "lines": 4547,
+    "table_loaded_again": 0,
+    "host_changed_reload": 0,
+    "network_fault": 6,
+    "check_failed": 1504,
+    "warn_lines": 1514
+   },
+   "network_fault": [
+    "Sandbox interfaces are up, but: allow Sandbox traffic through the host firewall (iptables, ufw): iptables [\"-w\", \"-S\"] failed (exit status: 3): Error: meta sreg is not an immediate\niptables v1.8.10 (nf_tables): Parsing nftables rule failed\nPerhaps iptables or your kernel needs to be upgraded."
+   ]
+  },
+  {
+   "label": "s22_ipt_before_node_restart",
+   "kind": "snap",
+   "t": "23:11:05",
+   "ortam_tables": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   },
+   "tailscale": {
+    "netfilter_objects": 29,
+    "netfilter_sha": "8d239eb9b427620c",
+    "ts_tables": [],
+    "ip_rules": [
+     "5210:\tfrom all fwmark 0x80000/0xff0000 lookup main",
+     "5230:\tfrom all fwmark 0x80000/0xff0000 lookup default",
+     "5250:\tfrom all fwmark 0x80000/0xff0000 unreachable",
+     "5270:\tfrom all lookup 52"
+    ],
+    "table52": [
+     "100.64.0.2 dev tailscale0",
+     "100.100.100.100 dev tailscale0"
+    ]
+   },
+   "tailscale_status": "Running 100.64.0.1",
+   "node_log": {
+    "lines": 4554,
+    "table_loaded_again": 0,
+    "host_changed_reload": 0,
+    "network_fault": 6,
+    "check_failed": 1504,
+    "warn_lines": 1514
+   },
+   "network_fault": [
+    null
+   ]
+  },
+  {
+   "label": "s23_ipt_after_node_restart",
+   "kind": "snap",
+   "t": "23:11:14",
+   "ortam_tables": {
+    "inet ortam_170": "54117777349d3dae",
+    "arp ortam_170": "268fa36da0243869",
+    "inet ortam_170_caps": "584e26e5e40616d2"
+   },
+   "tailscale": {
+    "netfilter_objects": 29,
+    "netfilter_sha": "8d239eb9b427620c",
+    "ts_tables": [],
+    "ip_rules": [
+     "5210:\tfrom all fwmark 0x80000/0xff0000 lookup main",
+     "5230:\tfrom all fwmark 0x80000/0xff0000 lookup default",
+     "5250:\tfrom all fwmark 0x80000/0xff0000 unreachable",
+     "5270:\tfrom all lookup 52"
+    ],
+    "table52": [
+     "100.64.0.2 dev tailscale0",
+     "100.100.100.100 dev tailscale0"
+    ]
+   },
+   "tailscale_status": "Running 100.64.0.1",
+   "node_log": {
+    "lines": 4561,
+    "table_loaded_again": 0,
+    "host_changed_reload": 0,
+    "network_fault": 6,
+    "check_failed": 1504,
+    "warn_lines": 1514
+   },
+   "network_fault": [
+    null
+   ]
+  }
+ ],
+ "ssh": [
+  {
+   "label": "ssh0_before_tailscale",
+   "kind": "ssh",
+   "exec_ok": true,
+   "user": "developer",
+   "scp_8mib_sha_match": true,
+   "passed": true
+  },
+  {
+   "label": "ssh1_nft_after_up",
+   "kind": "ssh",
+   "exec_ok": true,
+   "user": "developer",
+   "scp_8mib_sha_match": true,
+   "passed": true
+  },
+  {
+   "label": "ssh13_ipt",
+   "kind": "ssh",
+   "exec_ok": true,
+   "user": "developer",
+   "scp_8mib_sha_match": true,
+   "passed": true
+  },
+  {
+   "label": "ssh21_nftauto_after_node_restart",
+   "kind": "ssh",
+   "exec_ok": false,
+   "user": "",
+   "scp_8mib_sha_match": false,
+   "passed": false
+  },
+  {
+   "label": "ssh23_ipt_after_node_restart",
+   "kind": "ssh",
+   "exec_ok": true,
+   "user": "developer",
+   "scp_8mib_sha_match": true,
+   "passed": true
+  }
+ ]
+}

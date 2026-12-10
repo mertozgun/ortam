@@ -1,0 +1,151 @@
+table inet ortam_170_caps {
+	chain otap17 {
+		iifname "otap170" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap170" ct count over 1092 counter drop
+		iifname "otap171" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap171" ct count over 1092 counter drop
+		iifname "otap172" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap172" ct count over 1092 counter drop
+		iifname "otap173" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap173" ct count over 1092 counter drop
+		iifname "otap174" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap174" ct count over 1092 counter drop
+		iifname "otap175" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap175" ct count over 1092 counter drop
+		iifname "otap176" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap176" ct count over 1092 counter drop
+		iifname "otap177" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap177" ct count over 1092 counter drop
+		iifname "otap178" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap178" ct count over 1092 counter drop
+		iifname "otap179" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap179" ct count over 1092 counter drop
+	}
+
+	chain otap18 {
+		iifname "otap180" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap180" ct count over 1092 counter drop
+		iifname "otap181" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap181" ct count over 1092 counter drop
+		iifname "otap182" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap182" ct count over 1092 counter drop
+		iifname "otap183" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap183" ct count over 1092 counter drop
+		iifname "otap184" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap184" ct count over 1092 counter drop
+		iifname "otap185" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap185" ct count over 1092 counter drop
+		iifname "otap186" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap186" ct count over 1092 counter drop
+		iifname "otap187" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap187" ct count over 1092 counter drop
+		iifname "otap188" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap188" ct count over 1092 counter drop
+		iifname "otap189" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap189" ct count over 1092 counter drop
+	}
+
+	chain otap19 {
+		iifname "otap190" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap190" ct count over 1092 counter drop
+		iifname "otap191" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap191" ct count over 1092 counter drop
+		iifname "otap192" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap192" ct count over 1092 counter drop
+		iifname "otap193" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap193" ct count over 1092 counter drop
+		iifname "otap194" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap194" ct count over 1092 counter drop
+		iifname "otap195" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap195" ct count over 1092 counter drop
+		iifname "otap196" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap196" ct count over 1092 counter drop
+		iifname "otap197" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap197" ct count over 1092 counter drop
+		iifname "otap198" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap198" ct count over 1092 counter drop
+		iifname "otap199" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap199" ct count over 1092 counter drop
+	}
+
+	chain otap20 {
+		iifname "otap200" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap200" ct count over 1092 counter drop
+		iifname "otap201" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap201" ct count over 1092 counter drop
+		iifname "otap202" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap202" ct count over 1092 counter drop
+		iifname "otap203" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap203" ct count over 1092 counter drop
+		iifname "otap204" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap204" ct count over 1092 counter drop
+		iifname "otap205" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap205" ct count over 1092 counter drop
+		iifname "otap206" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap206" ct count over 1092 counter drop
+		iifname "otap207" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap207" ct count over 1092 counter drop
+		iifname "otap208" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap208" ct count over 1092 counter drop
+		iifname "otap209" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap209" ct count over 1092 counter drop
+	}
+
+	chain otap21 {
+		iifname "otap210" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap210" ct count over 1092 counter drop
+		iifname "otap211" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap211" ct count over 1092 counter drop
+		iifname "otap212" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap212" ct count over 1092 counter drop
+		iifname "otap213" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap213" ct count over 1092 counter drop
+		iifname "otap214" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap214" ct count over 1092 counter drop
+		iifname "otap215" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap215" ct count over 1092 counter drop
+		iifname "otap216" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap216" ct count over 1092 counter drop
+		iifname "otap217" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap217" ct count over 1092 counter drop
+		iifname "otap218" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap218" ct count over 1092 counter drop
+		iifname "otap219" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap219" ct count over 1092 counter drop
+	}
+
+	chain otap22 {
+		iifname "otap220" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap220" ct count over 1092 counter drop
+		iifname "otap221" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap221" ct count over 1092 counter drop
+		iifname "otap222" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap222" ct count over 1092 counter drop
+		iifname "otap223" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap223" ct count over 1092 counter drop
+		iifname "otap224" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap224" ct count over 1092 counter drop
+		iifname "otap225" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap225" ct count over 1092 counter drop
+		iifname "otap226" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap226" ct count over 1092 counter drop
+		iifname "otap227" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap227" ct count over 1092 counter drop
+		iifname "otap228" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap228" ct count over 1092 counter drop
+		iifname "otap229" limit rate over 40/second burst 273 packets counter drop
+		iifname "otap229" ct count over 1092 counter drop
+	}
+
+	chain connection_caps {
+		type filter hook forward priority filter - 9; policy accept;
+		iifname != "otap*" accept
+		ct state != new accept
+		iifname "otap17*" jump otap17
+		iifname "otap18*" jump otap18
+		iifname "otap19*" jump otap19
+		iifname "otap20*" jump otap20
+		iifname "otap21*" jump otap21
+		iifname "otap22*" jump otap22
+	}
+}

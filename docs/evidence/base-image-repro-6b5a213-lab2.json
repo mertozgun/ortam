@@ -1,0 +1,24 @@
+{
+  "experiment": "base_image_repro",
+  "git_commit": "6b5a213",
+  "host_kernel": "6.8.0-146-generic",
+  "first_build_s": 143,
+  "second_build_s": 147,
+  "manifests_identical": true,
+  "archives_identical": true,
+  "package_lists_identical": true,
+  "archive_sha256": "a49ab93acb7196106eb04baf89182490a71b97e5ff30a4d0cbfc6943f6abb3b6",
+  "manifest": {
+  "kind": "base",
+  "version": "ubuntu-24.04-38e3e6b651e2",
+  "sha256": "38e3e6b651e27e37e7fd5695461ce1811f43e2f837ac6cd773152af206564802",
+  "size_bytes": 4294967296,
+  "archive": "ubuntu-24.04-38e3e6b651e2.img.zst",
+  "archive_bytes": 286171156,
+  "archive_sha256": "a49ab93acb7196106eb04baf89182490a71b97e5ff30a4d0cbfc6943f6abb3b6",
+  "ubuntu_release": "24.04",
+  "apt_snapshot": "20261201T000000Z",
+  "packages_sha256": "89c86b1ce0b900ead5d643e8c0a30c22dec5e2e7ba0b2e90cec3131e3346fc6e",
+  "inputs_sha256": "e4853f72c31dd0efae5372a0168e4ca299026f800bdbf8bd7348036a807a99c9"
+}
+}

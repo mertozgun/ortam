@@ -1,0 +1,2 @@
+# Written by `ortam ssh-config`. Changes are overwritten.
+@cert-authority * ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF+olN2hTf48Z1JyHpjRUAcPCfNHTjqxvEDELGngbS2l

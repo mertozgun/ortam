@@ -1,0 +1,247 @@
+{
+  "experiment": "exp2_storage_snapshots",
+  "timestamp": "2026-11-30T21:59:27Z",
+  "backends": [
+    {
+      "backend": "xfs_reflink",
+      "vmm": "cloud-hypervisor",
+      "kernel": "ubuntu-stock.vmlinuz",
+      "clone_ms": [
+        83.71,
+        58.99,
+        57.91,
+        60.64,
+        62.69,
+        57.38,
+        61.64,
+        56.46,
+        66.66,
+        63.43
+      ],
+      "clone_median_ms": 61.64,
+      "independent_delete_ok": true,
+      "live_snapshots": [
+        {
+          "idx": 0,
+          "freeze_ms": 58.08,
+          "pause_ms": 2.32,
+          "cow_snap_ms": 60.59,
+          "resume_ms": 1.77,
+          "thaw_ms": 8.19,
+          "total_stall_ms": 130.95,
+          "committed_id_floor": 43,
+          "thaw_info": {
+            "already_thawed": false,
+            "watchdog_thawed": false
+          }
+        },
+        {
+          "idx": 1,
+          "freeze_ms": 76.48,
+          "pause_ms": 2.04,
+          "cow_snap_ms": 81.58,
+          "resume_ms": 1.82,
+          "thaw_ms": 7.71,
+          "total_stall_ms": 169.64,
+          "committed_id_floor": 54,
+          "thaw_info": {
+            "already_thawed": false,
+            "watchdog_thawed": false
+          }
+        },
+        {
+          "idx": 2,
+          "freeze_ms": 79.8,
+          "pause_ms": 2.02,
+          "cow_snap_ms": 83.36,
+          "resume_ms": 1.73,
+          "thaw_ms": 7.8,
+          "total_stall_ms": 174.71,
+          "committed_id_floor": 65,
+          "thaw_info": {
+            "already_thawed": false,
+            "watchdog_thawed": false
+          }
+        },
+        {
+          "idx": 3,
+          "freeze_ms": 67.58,
+          "pause_ms": 2.03,
+          "cow_snap_ms": 93.34,
+          "resume_ms": 1.77,
+          "thaw_ms": 9.04,
+          "total_stall_ms": 173.78,
+          "committed_id_floor": 77,
+          "thaw_info": {
+            "already_thawed": false,
+            "watchdog_thawed": false
+          }
+        },
+        {
+          "idx": 4,
+          "freeze_ms": 75.91,
+          "pause_ms": 2.0,
+          "cow_snap_ms": 90.22,
+          "resume_ms": 1.74,
+          "thaw_ms": 9.32,
+          "total_stall_ms": 179.17,
+          "committed_id_floor": 88,
+          "thaw_info": {
+            "already_thawed": false,
+            "watchdog_thawed": false
+          }
+        }
+      ],
+      "live_snap_median_stall_ms": 173.78,
+      "watchdog_fault_test": {
+        "write_after_watchdog_ok": true,
+        "watchdog_thawed_flag": true,
+        "watchdog_thaw_ms": 2012,
+        "elapsed_s": 2.88
+      },
+      "fstrim": {
+        "used_after_512m_write_mib": 2177.4,
+        "used_after_fstrim_mib": 1204.3,
+        "reclaimed_mib": 973.1
+      },
+      "clone_crash_consistency": {
+        "boot_ok": true,
+        "postgres_recovered": true,
+        "row_count": 89,
+        "max_id": 89,
+        "expected_floor_id": 88,
+        "all_committed_present": true
+      },
+      "churn_200_cycles": {
+        "elapsed_s": 54.31,
+        "fio_before": {
+          "read_iops": 275606.2,
+          "write_iops": 118411.5,
+          "read_p99_us": 651.3,
+          "write_p99_us": 700.4
+        },
+        "fio_after": {
+          "read_iops": 276547.9,
+          "write_iops": 118800.6,
+          "read_p99_us": 659.5,
+          "write_p99_us": 684.0
+        }
+      }
+    },
+    {
+      "backend": "lvm_thin",
+      "vmm": "cloud-hypervisor",
+      "kernel": "ubuntu-stock.vmlinuz",
+      "clone_ms": [
+        279.22,
+        255.06,
+        255.06,
+        250.47,
+        260.38,
+        246.86,
+        250.7,
+        249.33,
+        268.13,
+        273.83
+      ],
+      "clone_median_ms": 255.06,
+      "independent_delete_ok": true,
+      "live_snapshots": [
+        {
+          "idx": 0,
+          "freeze_ms": 37.58,
+          "pause_ms": 2.05,
+          "cow_snap_ms": 256.12,
+          "resume_ms": 1.97,
+          "thaw_ms": 5.61,
+          "total_stall_ms": 303.33,
+          "committed_id_floor": 45,
+          "thaw_info": {
+            "already_thawed": false,
+            "watchdog_thawed": false
+          }
+        },
+        {
+          "idx": 1,
+          "freeze_ms": 54.29,
+          "pause_ms": 2.14,
+          "cow_snap_ms": 261.81,
+          "resume_ms": 1.97,
+          "thaw_ms": 6.41,
+          "total_stall_ms": 326.62,
+          "committed_id_floor": 57,
+          "thaw_info": {
+            "already_thawed": false,
+            "watchdog_thawed": false
+          }
+        },
+        {
+          "idx": 2,
+          "freeze_ms": 50.55,
+          "pause_ms": 2.24,
+          "cow_snap_ms": 259.8,
+          "resume_ms": 1.91,
+          "thaw_ms": 5.92,
+          "total_stall_ms": 320.43,
+          "committed_id_floor": 71,
+          "thaw_info": {
+            "already_thawed": false,
+            "watchdog_thawed": false
+          }
+        },
+        {
+          "idx": 3,
+          "freeze_ms": 45.19,
+          "pause_ms": 2.29,
+          "cow_snap_ms": 266.57,
+          "resume_ms": 1.95,
+          "thaw_ms": 5.45,
+          "total_stall_ms": 321.46,
+          "committed_id_floor": 84,
+          "thaw_info": {
+            "already_thawed": false,
+            "watchdog_thawed": false
+          }
+        },
+        {
+          "idx": 4,
+          "freeze_ms": 47.08,
+          "pause_ms": 2.18,
+          "cow_snap_ms": 253.87,
+          "resume_ms": 3.43,
+          "thaw_ms": 5.48,
+          "total_stall_ms": 312.04,
+          "committed_id_floor": 97,
+          "thaw_info": {
+            "already_thawed": false,
+            "watchdog_thawed": false
+          }
+        }
+      ],
+      "live_snap_median_stall_ms": 320.43,
+      "watchdog_fault_test": {
+        "write_after_watchdog_ok": true,
+        "watchdog_thawed_flag": true,
+        "watchdog_thaw_ms": 2009,
+        "elapsed_s": 2.88
+      },
+      "fstrim": {
+        "used_after_512m_write_mib": 2331.0,
+        "used_after_fstrim_mib": 1289.0,
+        "reclaimed_mib": 1042.0
+      },
+      "clone_crash_consistency": {
+        "boot_ok": true,
+        "postgres_recovered": true,
+        "row_count": 97,
+        "max_id": 97,
+        "expected_floor_id": 97,
+        "all_committed_present": true
+      },
+      "churn_200_cycles": {
+        "elapsed_s": 190.73,
+        "pool_usage_after_pct": "0.36   0.90"
+      }
+    }
+  ]
+}

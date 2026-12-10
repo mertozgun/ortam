@@ -1,0 +1,20 @@
+{
+  "experiment": "exp14_vertical_slice_2node_hardened",
+  "timestamp": "2026-12-01T00:58:34Z",
+  "setup": "2-node loopback on single bare-metal host + real authenticated Garage v1.1.0 S3 + real PostgreSQL 16 + real LVM-thin + Cloud Hypervisor v55.0",
+  "provenance": {
+    "host_uname": "Linux lab-1 6.8.0-151-generic #151-Ubuntu SMP PREEMPT_DYNAMIC Wed Nov 11 01:28:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "host_kernel": "6.8.0-151-generic",
+    "guest_kernel_sha256": "fc6f2a37b8dafff46ac1ff66361503b1f6eeab0e2df680447299235b7d6453be",
+    "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+    "lvm_version": "LVM version:     2.03.16(2) (2022-05-18)",
+    "thin_delta_version": "0.9.0",
+    "s3_server_version": "garage v1.1.0 [features: k2v, lmdb, sqlite, consul-discovery, kubernetes-discovery, metrics, telemetry-otlp, bundled-libs]",
+    "git_commit": "de20b0e",
+    "harness_sha256": "933c004963be3057a71f30a516a64eaaddecec27775efe0b5e9862b98188bdf9"
+  },
+  "gates": {},
+  "error": "AssertionError: {'error': 'node start failed: POST http://127.0.0.1:9101/internal/v1/sandboxes/start returned 500 Internal Server Error: {\"error\":\"ip [\\\\\"addr\\\\\", \\\\\"add\\\\\", \\\\\"10.200.2.681/30\\\\\", \\\\\"dev\\\\\", \\\\\"otap170\\\\\"] failed (exit status: 1): Error: any valid prefix is expected rather than \\\\\"10.200.2.681/30\\\\\".\"}'}",
+  "traceback": "Traceback (most recent call last):\n  File \"/srv/ortam-bm-slice/spike/exp14_vertical_slice_2node.py\", line 422, in main\n    assert st == 200 and started1[\"state\"] == \"Running\", started1\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: {'error': 'node start failed: POST http://127.0.0.1:9101/internal/v1/sandboxes/start returned 500 Internal Server Error: {\"error\":\"ip [\\\\\"addr\\\\\", \\\\\"add\\\\\", \\\\\"10.200.2.681/30\\\\\", \\\\\"dev\\\\\", \\\\\"otap170\\\\\"] failed (exit status: 1): Error: any valid prefix is expected rather than \\\\\"10.200.2.681/30\\\\\".\"}'}\n",
+  "all_passed": false
+}

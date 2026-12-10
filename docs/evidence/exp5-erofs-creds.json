@@ -1,0 +1,62 @@
+{
+  "experiment": "exp5_erofs_and_credential_zero_leak",
+  "timestamp": "2026-11-30T22:14:53Z",
+  "vmm": "cloud-hypervisor",
+  "kernel": "ubuntu-stock.vmlinuz",
+  "client_bundle": {
+    "clients": {
+      "claude": {
+        "version": "2.1.332",
+        "sha256": "a2df1f41bb00250992926420d0063f89b127cb81abdd284dbefb80c50ff1d026",
+        "size": 402325736
+      },
+      "codex": {
+        "version": "rust-v0.172.0",
+        "asset": "codex-package-x86_64-unknown-linux-musl.tar.gz",
+        "sha256": "ad83b94c093f0cdd8176a6bc8005a461bdf23a759863e157d40f562b8a9d664d",
+        "size": 321244472
+      }
+    },
+    "erofs_size_bytes": 524701696,
+    "erofs_sha256": "65de3e990f5f56ed5c831caa7fc7b1acb17b5d60256d28c410f6a528e55d78c4"
+  },
+  "checks": {
+    "erofs_mounted_ro": true,
+    "erofs_mount_detail": "/dev/vdb on /run/ortam-clients type erofs (ro,nosuid,nodev,relatime,user_xattr,acl,cache_strategy=readaround)\ntotal 511992\ndrwxr-xr-x 2 root root       123 Nov 30 22:12 .\ndrwxr-xr-x 3 root root        67 Nov 30 22:12 ..\n-rwxr-xr-x 1 root root 402325736 Nov 30 22:12 claude\n-rwxr-xr-x 1 root root 321244472 Nov 23 23:05 codex\n-rwxr-xr-x 1 root root  69339672 Nov 23 23:05 codex-code-mode-host\n-rwxr-xr",
+    "deliver_v1_ok": true,
+    "cred_stores_are_tmpfs": true,
+    "claude": {
+      "version_out": "2.1.332 (Claude Code)",
+      "v1_key_sent_to_mock": true,
+      "v2_rotated_key_sent_to_mock": true,
+      "mock_requests_count": 4,
+      "run1_out_tail": "SPIKE_CLAUDE_OK",
+      "run2_out_tail": "SPIKE_CLAUDE_OK"
+    },
+    "codex": {
+      "version_out": "codex-cli 0.172.0",
+      "v1_key_sent_to_mock": true,
+      "v2_rotated_key_sent_to_mock": true,
+      "run1_out_tail": "5\nERROR: Reconnecting... 5/5\nERROR: stream disconnected before completion: stream closed before response.completed\nERROR: stream disconnected before completion: stream closed before response.completed",
+      "run2_out_tail": "5\nERROR: Reconnecting... 5/5\nERROR: stream disconnected before completion: stream closed before response.completed\nERROR: stream disconnected before completion: stream closed before response.completed"
+    },
+    "withdrawal_cleaned_tmpfs": true,
+    "raw_disk_scan": {
+      "scan_s": 28.16,
+      "counts": {
+        "positive_control": 1,
+        "claude_v1_full": 0,
+        "claude_v1_tail20": 0,
+        "claude_v2_full": 0,
+        "claude_v2_tail20": 0,
+        "codex_v1_full": 0,
+        "codex_v1_tail20": 0,
+        "codex_v2_full": 0,
+        "codex_v2_tail20": 0
+      },
+      "positive_control_found": true,
+      "zero_token_leaks": true
+    }
+  },
+  "all_passed": true
+}

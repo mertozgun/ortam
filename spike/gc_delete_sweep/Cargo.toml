@@ -1,0 +1,15 @@
+[package]
+name = "gcsweep"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+ortam-storage = { path = "../../crates/storage" }
+tokio = { version = "1", features = ["full"] }
+futures-util = "0.3"
+bytes = "1"
+rand = "0.8"
+serde_json = "1"
+anyhow = "1"
+
+[workspace]

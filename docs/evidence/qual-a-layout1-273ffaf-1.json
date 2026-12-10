@@ -1,0 +1,83 @@
+{
+ "experiment": "qual-a-layout1",
+ "git_commit": "273ffaf454dbdcad3e8d1a4560bd6af2b240d90d",
+ "harness_commit": "190800f8583b0b309e8dd033369f94ae04257a50",
+ "attempt": 1,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "build",
+  "prepare",
+  "control",
+  "join",
+  "login",
+  "wipe",
+  "smoke",
+  "check"
+ ],
+ "facts": {
+  "a_build_minutes": 5.6,
+  "tarball_sha256": {
+   "t-release": "3a470ec2b1294b6dfbf8d45cc98966a4a90552d91a62f4301711e250110a2c2e",
+   "t-previous": "2e6af640825d9e6e1841426479e20b98dae132a49d9931381ab7ef26873f84d2"
+  },
+  "program_sha256": {
+   "p-ortam-control": "fd0b7081b3d1d3b28b550cdf86d1ed8b1e57a51184c700ce7eb51a66fa1f08f0",
+   "p-ortam-node": "f4241172714e783ea54341aa3633eeb7cbe088598e57537ef383702fb8b5fba2",
+   "p-ortam-guest": "90ae54ac0ad71778fcd858427d3df7deebffc60c7cf64da25bc5c1476dfd5986",
+   "p-ortam": "09d66d0b97f097a440d05b0c6e5944178ef84ad2c0a8abaf0208cdf9212d1c4b"
+  },
+  "a_release_version": "0.1.0-previous",
+  "h_markers_written": {
+   "fresh-1": 860
+  },
+  "h_drive_model": {
+   "fresh-1": "SAMSUNG MZQLB960HAJR-00007"
+  },
+  "machine_kernel": {
+   "fresh-1": "6.8.0-149-generic"
+  },
+  "machine_cpu": {
+   "fresh-1": "Intel(R) Xeon(R) E-2176G CPU @ 3.70GHz"
+  },
+  "machine_threads": {
+   "fresh-1": 12
+  },
+  "machine_memory_gib": {
+   "fresh-1": 63
+  },
+  "operator_steps": "scripted from the docs",
+  "h_wipe_minutes": {
+   "fresh-1": 17.3
+  },
+  "h_group_gib": {
+   "fresh-1": 861.2
+  },
+  "h_lab_group": {
+   "fresh-1": false
+  },
+  "h_markers_left_on_device": {
+   "fresh-1": 0
+  },
+  "resume_active": {
+   "fresh-1": true
+  },
+  "a_ssh_exit": 0,
+  "a_stop_save_status": "current",
+  "a_restarted_where_its_disk_is": true,
+  "a_start_same_bytes": true,
+  "h_markers_in_sandbox_disk": {
+   "fresh-1": 0
+  },
+  "a_doctor_ok": {
+   "fresh-1": true
+  },
+  "a_doctor_failed": {
+   "fresh-1": []
+  },
+  "a_status_problems": []
+ },
+ "rejected": [],
+ "unexpected": []
+}

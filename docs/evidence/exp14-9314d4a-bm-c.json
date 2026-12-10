@@ -1,0 +1,344 @@
+{
+  "experiment": "exp14_vertical_slice_2node_hardened",
+  "timestamp": "2026-12-09T23:17:25Z",
+  "setup": "2-node loopback on single bare-metal host + real authenticated RustFS 1.0.7 S3 (zero S3 keys on compute nodes!) + real PostgreSQL 16 + real LVM (a volume group of its own per node, on a loop file) + Cloud Hypervisor v55.0",
+  "provenance": {
+    "host_uname": "Linux lab-c 6.8.0-149-generic #149-Ubuntu SMP PREEMPT_DYNAMIC Fri Oct 23 13:21:10 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "host_kernel": "6.8.0-149-generic",
+    "host_label": "bm-c",
+    "guest_kernel": {
+      "version": "linux-6.8.0-147-generic-2f7a5fe9da1d",
+      "kernel_release": "6.8.0-147-generic",
+      "vmlinuz_sha256": "41ba36d860aa0b0cd995f4ca8856d80249b244577e704929b55be13fbd1ebd2f",
+      "apt_snapshot": "20261201T000000Z"
+    },
+    "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+    "lvm_version": "LVM version:     2.03.16(2) (2022-05-18)",
+    "volume_groups_gib": {
+      "ortam_vg_n1": 272,
+      "ortam_vg_n2": 152,
+      "ortam_vg_n3": 90,
+      "ortam_vg_x": 1,
+      "ortam_vg_ksm": 1
+    },
+    "s3_server_version": "rustfs 1.0.7\nbuild time   : 2026-11-26 03:54:01 +00:00\nbuild profile: release\nbuild os     : linux-x86_64\nbuild target : x86_64-unknown-linux-musl\nrust version : rustc 1.100.0 (0ef1bc386 2026-11-09)\nrust channel : stable-x86_64-unknown-linux-musl\ngit branch   : \ngit commit   : 03c8a1733d57a6ffc3095f63f765d396f5d04a3a\ngit tag      : 1.0.7\ngit status   :",
+    "compute_nodes_have_zero_s3_keys": true,
+    "git_commit": "9314d4a9",
+    "master_key_0600_rejected": true,
+    "harness_sha256": "d6d9a5bce57144105f9840221275586dd0df94689c1dff6fa4b87c53acec4d84",
+    "unattended_upgrade_timers_held_for_the_run": [
+      "apt-daily.timer",
+      "apt-daily-upgrade.timer"
+    ],
+    "images": [
+      {
+        "what": "kernel 6.8.0-147",
+        "pin": null,
+        "how": "reused_build",
+        "reason": "no pin names the kernel 6.8.0-147",
+        "version": "linux-6.8.0-147-generic-2f7a5fe9da1d",
+        "sha256": "2f7a5fe9da1d9c487b60b13f0253ae660aecb86dcac0a3ec30bef020e9b23190",
+        "archive_sha256": "db9954d368c630110f4e3cfbd58e69abee57d772331351b51124ef1eecebdf49",
+        "matches_pin": false,
+        "seconds": 0.3
+      },
+      {
+        "what": "kernel 6.8.0-151",
+        "pin": "deploy/artifacts/kernel.json",
+        "how": "reused",
+        "version": "linux-6.8.0-151-generic-5b908c7e9c63",
+        "sha256": "5b908c7e9c63ef1bbfb1c7ae25a6c68eae266fe7ab4f59ad4ce2688845bd31cb",
+        "archive_sha256": "282bd7ea902e474d6cff7522f7ed06e3e24c00998587d6f3ef63619739b098f3",
+        "matches_pin": true,
+        "seconds": 0.3
+      },
+      {
+        "what": "base",
+        "pin": "deploy/artifacts/base.json",
+        "how": "reused",
+        "version": "ubuntu-24.04-e6bc099fef6b",
+        "sha256": "e6bc099fef6bd1371e87910038a3640576c9428501af09af23874f2e22635384",
+        "archive_sha256": "e948117f2409f0e253cf68433246871b5dfd7969e4297980d5e7c84f55cc8145",
+        "matches_pin": true,
+        "seconds": 0.5
+      }
+    ],
+    "volume_groups_wiped_s": 1083.6,
+    "wipe_mode": {
+      "node1": "zeros",
+      "node2": "zeros",
+      "node3": "zeros"
+    }
+  },
+  "gates_requested": [
+    "14K"
+  ],
+  "gates": {
+    "14k_capacity": {
+      "group": {
+        "vg": "ortam_vg_n3",
+        "gib": 90,
+        "lanes": 1,
+        "on": "loop file",
+        "wiped_after_s": 354.3
+      },
+      "evict_on_start": {
+        "fill": [
+          {
+            "pattern": false,
+            "start_ms": 2732,
+            "write_and_hash_s": 20.5,
+            "stop_ms": 9808,
+            "free_disk_mib_after": 67564
+          },
+          {
+            "pattern": false,
+            "start_ms": 2730,
+            "write_and_hash_s": 20.5,
+            "stop_ms": 9778,
+            "free_disk_mib_after": 47084
+          },
+          {
+            "pattern": true,
+            "start_ms": 2623,
+            "write_and_hash_s": 118.7,
+            "stop_ms": 83112,
+            "free_disk_mib_after": 26604
+          }
+        ],
+        "free_disk_mib_before_start": 26604,
+        "small_start_needs_mib": 41984,
+        "stopped_sandboxes": 3,
+        "evicted_oldest_first": 1,
+        "first_answer": [
+          200,
+          ""
+        ],
+        "start_ms_including_eviction": 82165,
+        "passed": true
+      },
+      "evicted_disk_not_readable_by_the_next": {
+        "next_disk_over_the_evicted_extents_mib": 20480,
+        "pieces_of_4_mib_with_the_pattern": 0,
+        "bytes_read_in_the_guest": 21474836480,
+        "passed": true
+      },
+      "evicted_sandbox_restart": {
+        "cold_first_answer": [
+          200,
+          ""
+        ],
+        "cold_start_ms": 156590,
+        "cold_restore_ms": 154897,
+        "cold_boot_ms": 1113,
+        "cold_sha256_matches": true,
+        "warm_start_ms": 1435,
+        "warm_boot_ms": 1088,
+        "warm_restored_from_s3": false,
+        "warm_sha256_matches": true,
+        "start_refused_before_boot": 502,
+        "warm_again_after_refused_start": true,
+        "passed": true
+      },
+      "unsaved_disk": {
+        "free_disk_mib": 47084,
+        "medium_start_needs_mib": 82944,
+        "start_refused": [
+          507,
+          "insufficient_disk_capacity: node 'node-3' (total=92156 MiB, free_disk=47084 MiB, being_wiped=0 MiB, live_reserved=0 MiB, quarantined=0 MiB, storage_fault=None, need=40960 MiB, base_image=0 MiB, needs_free=82944 MiB) \u2014 discard quarantined disks or add capacity"
+        ],
+        "disk_kept_while_unsaved": true,
+        "small_saved_disk_not_evicted_in_vain": true,
+        "evicted_once_the_retry_saved_it": true,
+        "first_answer_once_saved": [
+          503,
+          "space_being_cleared: node 'node-3' is still wiping the room for the Start; try again: {\"error\":\"space_being_cleared\",\"retry_after_secs\":34}"
+        ],
+        "cold_start_has_everything": true,
+        "passed": true
+      },
+      "start_while_room_is_wiped": {
+        "control_saw": {
+          "free_disk_mib": 26604,
+          "wipe_debt_mib": 40960
+        },
+        "small_start_needs_mib": 41984,
+        "answer": [
+          503,
+          "space_being_cleared: node 'node-3' is still wiping the room for the Start; try again: {\"error\":\"space_being_cleared\",\"retry_after_secs\":31}"
+        ],
+        "ms": 120707,
+        "saved_disk_beside_it_kept": true,
+        "started_once_wiped": true,
+        "passed": true
+      },
+      "background_low_water": {
+        "free_target_pct": 62,
+        "want_free_mib": 58160,
+        "free_mib_before": 47084,
+        "free_mib_after": 67564,
+        "least_recently_used_disk_evicted_after_s": 0.6,
+        "other_saved_disk_kept": true,
+        "passed": true
+      },
+      "idle_auto_stop": {
+        "idle_stop_secs": 60,
+        "idle_stopped_after_s": 129.5,
+        "with_ssh_session_and_with_running_command_still_running_after_s": 2118.6,
+        "stopped_after_session_closed_and_command_cancelled_s": {
+          "ssh": 65.8,
+          "exec": 65.8
+        },
+        "working_with_nobody_connected_still_running_after_s": 2188.1,
+        "disk_worker_cpu_ms_per_min": 285,
+        "stopped_after_its_work_ended_s": [
+          124.1,
+          119.0
+        ],
+        "stop_reason": "idle",
+        "woken_by_execute": true,
+        "passed": true
+      },
+      "disk_limits": {
+        "node": "node-2",
+        "limit": {
+          "mib_per_s": 150,
+          "iops": 3000
+        },
+        "warm_start_ms": {
+          "with_limit": [
+            1701,
+            1630
+          ],
+          "without_limit": [
+            1785,
+            1607
+          ]
+        },
+        "first_boot_ms": {
+          "with_limit": [
+            1260,
+            1259
+          ],
+          "without_limit": [
+            1218,
+            1299
+          ]
+        },
+        "limited": {
+          "seq_write": {
+            "mib_per_s": 158.9,
+            "iops": 159,
+            "lat_ms_p50": 101.19,
+            "lat_ms_p99": 202.38
+          },
+          "seq_read": {
+            "mib_per_s": 153.9,
+            "iops": 154,
+            "lat_ms_p50": 102.24,
+            "lat_ms_p99": 202.38
+          },
+          "rand_read_4k": {
+            "mib_per_s": 11.8,
+            "iops": 3019,
+            "lat_ms_p50": 1.73,
+            "lat_ms_p99": 104.33
+          },
+          "rand_write_4k": {
+            "mib_per_s": 11.4,
+            "iops": 2915,
+            "lat_ms_p50": 2.67,
+            "lat_ms_p99": 105.38
+          },
+          "neighbour_alone": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.55,
+            "lat_ms_p99": 0.85
+          },
+          "seq_write_first_second_after_quiet": {
+            "mib_per_s": 284.9,
+            "iops": 285,
+            "lat_ms_p50": 6.91,
+            "lat_ms_p99": 200.28
+          },
+          "neighbour_under_noise": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.5,
+            "lat_ms_p99": 3.33
+          },
+          "noise": {
+            "mib_per_s": 152.2,
+            "iops": 2435,
+            "lat_ms_p50": 3.62,
+            "lat_ms_p99": 108.53
+          }
+        },
+        "unlimited": {
+          "seq_write": {
+            "mib_per_s": 2399.0,
+            "iops": 2399,
+            "lat_ms_p50": 6.52,
+            "lat_ms_p99": 10.55
+          },
+          "rand_read_4k": {
+            "mib_per_s": 520.0,
+            "iops": 133123,
+            "lat_ms_p50": 0.37,
+            "lat_ms_p99": 1.79
+          },
+          "neighbour_alone": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 0.58,
+            "lat_ms_p99": 1.19
+          },
+          "neighbour_under_noise": {
+            "mib_per_s": 0.8,
+            "iops": 200,
+            "lat_ms_p50": 1.35,
+            "lat_ms_p99": 5.93
+          },
+          "noise": {
+            "mib_per_s": 2052.7,
+            "iops": 32843,
+            "lat_ms_p50": 2.11,
+            "lat_ms_p99": 23.99
+          }
+        },
+        "passed": true
+      },
+      "vm_slots": {
+        "reported": {
+          "node-1": "18",
+          "node-2": "18"
+        },
+        "refused_status": 503,
+        "refused_error": "insufficient_vm_slots: node 'node-2' (vm_slots=0, live_vms=0)",
+        "refused_ms": 4,
+        "state_after": "Stopped",
+        "passed": true
+      },
+      "passed": true
+    }
+  },
+  "tables_kept_after_node_shutdown": [
+    "table inet ortam_170_caps",
+    "table inet ortam_188_caps",
+    "table inet ortam_170",
+    "table arp ortam_170",
+    "table inet ortam_206_caps",
+    "table inet ortam_206",
+    "table arp ortam_206",
+    "table inet ortam_188",
+    "table arp ortam_188"
+  ],
+  "volume_groups_left": {
+    "volume_groups": [],
+    "physical_volumes": [],
+    "loop_devices": [],
+    "files": []
+  },
+  "all_passed": true
+}

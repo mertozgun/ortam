@@ -1,0 +1,20 @@
+{
+  "experiment": "exp14_vertical_slice_2node_hardened",
+  "timestamp": "2026-12-01T00:57:42Z",
+  "setup": "2-node loopback on single bare-metal host + real authenticated Garage v1.1.0 S3 + real PostgreSQL 16 + real LVM-thin + Cloud Hypervisor v55.0",
+  "provenance": {
+    "host_uname": "Linux lab-1 6.8.0-151-generic #151-Ubuntu SMP PREEMPT_DYNAMIC Wed Nov 11 01:28:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "host_kernel": "6.8.0-151-generic",
+    "guest_kernel_sha256": "fc6f2a37b8dafff46ac1ff66361503b1f6eeab0e2df680447299235b7d6453be",
+    "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+    "lvm_version": "LVM version:     2.03.16(2) (2022-05-18)",
+    "thin_delta_version": "0.9.0",
+    "s3_server_version": "garage v1.1.0 [features: k2v, lmdb, sqlite, consul-discovery, kubernetes-discovery, metrics, telemetry-otlp, bundled-libs]",
+    "git_commit": "b1a9bdf",
+    "harness_sha256": "933c004963be3057a71f30a516a64eaaddecec27775efe0b5e9862b98188bdf9"
+  },
+  "gates": {},
+  "error": "AssertionError: expected 401 on unauth internal heartbeat, got 422",
+  "traceback": "Traceback (most recent call last):\n  File \"/srv/ortam-bm-slice/spike/exp14_vertical_slice_2node.py\", line 405, in main\n    assert st_unauth == 401, f\"expected 401 on unauth internal heartbeat, got {st_unauth}\"\n           ^^^^^^^^^^^^^^^^\nAssertionError: expected 401 on unauth internal heartbeat, got 422\n",
+  "all_passed": false
+}

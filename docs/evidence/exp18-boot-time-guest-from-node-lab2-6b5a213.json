@@ -1,0 +1,40 @@
+{
+  "experiment": "exp18-boot-time",
+  "git_commit": "6b5a213",
+  "label": "guest-from-node-lab2",
+  "host_kernel": "6.8.0-146-generic",
+  "guest_kernel": "6.8.0-151-generic",
+  "kernel_artifact": "linux-6.8.0-151-generic-5b908c7e9c63",
+  "guest_loaded_a_module__modules_mount": [
+    "1",
+    "ro"
+  ],
+  "first_boot_ms": 1602,
+  "warm_boot_ms": [
+    1526,
+    1602,
+    1630,
+    2304,
+    1617,
+    1614,
+    2388,
+    1596,
+    1463,
+    1611,
+    1583,
+    1484,
+    1611,
+    1541,
+    1530,
+    1644,
+    1552,
+    1569,
+    1538,
+    1599
+  ],
+  "warm_boot_ms_median": 1597.5,
+  "warm_boot_ms_min_max": [
+    1463,
+    2388
+  ]
+}

@@ -1,0 +1,118 @@
+{
+  "experiment": "exp15-hetzner-s3",
+  "captured_at_utc": "2026-12-01T11:35:00Z",
+  "commit": "1d6acc8cb48ae874a368898ff639ab8489d0c698",
+  "host": "lab-host (Scaleway Paris, Ubuntu 24.04, rustc 1.100.1)",
+  "provider": {
+    "name": "Hetzner Object Storage",
+    "project": "ortam-bm-test (test-project-id)",
+    "endpoint": "https://fsn1.your-objectstorage.com",
+    "region": "fsn1",
+    "buckets": {
+      "packs": "test-packs-bucket",
+      "backups": "test-backups-bucket"
+    },
+    "delete_deadline_utc": "2026-12-08T11:18:53Z",
+    "note": "Compatibility receipt for this exact configuration only; does not declare provider generally supported. No keys or secrets recorded."
+  },
+  "pass_criteria": {
+    "backups_bucket_policy_applied": true,
+    "node_keys_refused_on_backups_bucket": {
+      "boto3_n1_list_get_put_del": [403, 403, 403, 405],
+      "boto3_n2_list_get_put_del": [403, 403, 403, 405],
+      "ortam_sigv4_n1_get_put_refused": [true, true],
+      "ortam_sigv4_n2_get_put_refused": [true, true]
+    },
+    "node_keys_put_and_get_packs": {
+      "n1_put_own_prefix": 200,
+      "n1_get_own_prefix": 200,
+      "n2_put_own_prefix": 200,
+      "n2_get_n1_prefix_cross_node_restore": 200
+    },
+    "upload_and_restore_ortam_storage_sigv4": [
+      {
+        "label": "512MiB",
+        "delta_mib": 512,
+        "object_count": 64,
+        "packed_bytes": 536879104,
+        "upload_ms": 4816,
+        "upload_mib_per_s": 106.3,
+        "restore_ms": 2623,
+        "restore_mib_per_s": 195.2,
+        "sha256_match": true,
+        "node1_delete_refused": true,
+        "gc_listed_objects": 64,
+        "gc_remaining_objects": 0
+      },
+      {
+        "label": "2048MiB",
+        "delta_mib": 2048,
+        "object_count": 256,
+        "packed_bytes": 2147516416,
+        "upload_ms": 19752,
+        "upload_mib_per_s": 103.7,
+        "restore_ms": 11700,
+        "restore_mib_per_s": 175.0,
+        "sha256_match": true,
+        "node1_delete_refused": true,
+        "gc_listed_objects": 256,
+        "gc_remaining_objects": 0
+      }
+    ],
+    "interrupted_partial_upload_control_gc": {
+      "partial_objects_uploaded_by_node1": 3,
+      "node1_delete_refused": true,
+      "control_gc_swept": 3,
+      "remaining_after_gc": 0
+    },
+    "post_run_bucket_objects_cleaned": {
+      "test-packs-bucket": 0,
+      "test-backups-bucket": 0
+    },
+    "all_pass_criteria_met": true
+  },
+  "recorded_findings": {
+    "packs_policy_notresource_supported": true,
+    "node_delete_refused": { "http_status": 403, "code": "AccessDenied" },
+    "node_list_refused": { "http_status": 403, "code": "AccessDenied" },
+    "node_put_other_node_prefix_refused": { "http_status": 403, "code": "AccessDenied" },
+    "node_put_bucket_policy_refused": { "http_status": 403, "code": "AccessDenied" },
+    "unversioned_if_none_match_star": {
+      "honoured_on_existing_key": true,
+      "http_status": 412,
+      "stored_body_unchanged": true,
+      "concurrent_8_writers_results": { "200_ok": 1, "412_precondition_failed": 7 }
+    },
+    "unversioned_put_without_header_overwrites_existing": {
+      "overwrites": true,
+      "http_status": 200
+    },
+    "bucket_policy_condition_s3_if_none_match": {
+      "put_bucket_policy_status": 204,
+      "enforced_on_headerless_put": false,
+      "finding": "Hetzner accepts a bucket policy with StringNotEquals s3:if-none-match='*' (204) but silently ignores the condition and still allows headerless PUT overwrite (200)."
+    },
+    "versioned_bucket_empirical_finding": {
+      "if_none_match_star_on_existing_key": {
+        "honoured": false,
+        "http_status": 200,
+        "finding": "Hetzner IGNORES If-None-Match: * on versioned buckets: duplicate PUTs and 6/6 concurrent PUTs all return 200 OK and create new versions."
+      },
+      "node_delete_marker_and_version_delete_refused": 403,
+      "temporary_bucket_torn_down": true
+    },
+    "object_lock_governance_bucket_empirical_finding": {
+      "if_none_match_star_on_existing_key": {
+        "honoured": false,
+        "http_status": 200,
+        "finding": "If-None-Match: * is also ignored on Object Lock buckets (creates new version)."
+      },
+      "pinned_v1_preserved_after_overwrite": true,
+      "node_delete_v1_no_bypass": { "http_status": 403, "msg": "forbidden by object lock" },
+      "node_delete_v1_with_bypass": { "http_status": 403, "code": "AccessDenied" },
+      "control_delete_v1_no_bypass": { "http_status": 403, "msg": "forbidden by object lock" },
+      "control_delete_v1_with_bypass_governance_teardown": { "deleted_versions": 2, "delete_bucket_status": 204 }
+    },
+    "eventual_bucket_creation_propagation": "Newly created buckets returned intermittent 404 NoSuchBucket across gateway nodes for ~2-3s until propagated."
+  }
+}

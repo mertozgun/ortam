@@ -1,0 +1,6 @@
+Ortam
+Copyright 2026 Mert Ozgun
+
+This product includes a patched copy of russh (https://github.com/Eugeny/russh),
+licensed under the Apache License 2.0; see vendor/russh/LICENSE-APACHE and
+vendor/russh/PROVENANCE.json.

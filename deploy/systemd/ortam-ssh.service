@@ -1,0 +1,58 @@
+# ortam-ssh: the SSH endpoint of this server. It faces the internet, so it runs as a user of
+# its own with no privilege (ADR 0020). It reaches Control and the Sandboxes only through
+# ortam-node's Unix socket, and can read its host key and certificate and nothing else of Ortam.
+#
+# deploy/setup.sh node writes what it reads (deploy/host-prepare.sh creates the user and directories):
+#   /etc/ortam/ssh.env                           ORTAM_SSH_ARGS="--listen 0.0.0.0:2222"
+#   /var/lib/ortam-ssh/ssh_host_ed25519          the host key, owned by ortam-ssh, mode 0400
+#   /var/lib/ortam-ssh/ssh_host_ed25519.pub      its public half, which ortam-node reports to Control
+# ortam-node writes the host certificate next to them (--ssh-host-cert-path).
+[Unit]
+Description=Ortam SSH endpoint
+# What this unit confines and why: docs/decisions/0020-host-privilege-model.md
+After=network-online.target ortam-node.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+EnvironmentFile=/etc/ortam/ssh.env
+ExecStart=/usr/local/bin/ortam-ssh \
+    --host-key-path /var/lib/ortam-ssh/ssh_host_ed25519 \
+    --host-cert-path /var/lib/ortam-ssh/ssh_host_ed25519-cert.pub \
+    $ORTAM_SSH_ARGS
+Restart=always
+RestartSec=2
+
+User=ortam-ssh
+Group=ortam-ssh
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ReadWritePaths=/run/ortam-ssh
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+KeyringMode=private
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

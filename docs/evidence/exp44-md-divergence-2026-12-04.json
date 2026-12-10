@@ -1,0 +1,459 @@
+{
+ "experiment": "exp44",
+ "kernel": "6.8.0-146-generic",
+ "mdadm": "mdadm - v4.3 - 2024-02-15 - Ubuntu 4.3-1ubuntu2.1",
+ "rows": [
+  {
+   "case": "overlapping writes and zero-outs",
+   "writers": 16,
+   "zeroers": 4,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 4096507,
+    "zeroouts": 190993,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 0,
+   "blocks_different": 0,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": []
+  },
+  {
+   "case": "overlapping writes only",
+   "writers": 16,
+   "zeroers": 0,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 5358363,
+    "zeroouts": 0,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 0,
+   "blocks_different": 0,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": []
+  },
+  {
+   "case": "overlapping zero-outs with writes, serialize_policy on",
+   "writers": 16,
+   "zeroers": 4,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "1",
+   "load": {
+    "writes": 3162619,
+    "zeroouts": 113923,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 0,
+   "blocks_different": 0,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": []
+  },
+  {
+   "case": "disjoint writes and zero-outs (control)",
+   "writers": 16,
+   "zeroers": 4,
+   "overlap": false,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 4856617,
+    "zeroouts": 210917,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 0,
+   "blocks_different": 0,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": []
+  },
+  {
+   "case": "overlapping writes and zero-outs",
+   "writers": 16,
+   "zeroers": 4,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 4107509,
+    "zeroouts": 202297,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 128,
+   "blocks_different": 1,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": [
+    [
+     181,
+     23,
+     24
+    ]
+   ]
+  },
+  {
+   "case": "overlapping writes only",
+   "writers": 16,
+   "zeroers": 0,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 5357883,
+    "zeroouts": 0,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 0,
+   "blocks_different": 0,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": []
+  },
+  {
+   "case": "overlapping writes and zero-outs",
+   "writers": 16,
+   "zeroers": 4,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 4125833,
+    "zeroouts": 194589,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 128,
+   "blocks_different": 1,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": [
+    [
+     237,
+     0,
+     21
+    ]
+   ]
+  },
+  {
+   "case": "overlapping writes only",
+   "writers": 16,
+   "zeroers": 0,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 5369530,
+    "zeroouts": 0,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 0,
+   "blocks_different": 0,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": []
+  },
+  {
+   "case": "overlapping zero-outs with writes, serialize_policy on",
+   "writers": 16,
+   "zeroers": 4,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "1",
+   "load": {
+    "writes": 3142333,
+    "zeroouts": 113452,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 0,
+   "blocks_different": 0,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": []
+  },
+  {
+   "case": "overlapping writes and zero-outs",
+   "writers": 16,
+   "zeroers": 4,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 4100635,
+    "zeroouts": 192294,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 128,
+   "blocks_different": 2,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": [
+    [
+     194,
+     0,
+     26
+    ],
+    [
+     202,
+     0,
+     17
+    ]
+   ]
+  },
+  {
+   "case": "overlapping writes and zero-outs",
+   "writers": 16,
+   "zeroers": 4,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 4089534,
+    "zeroouts": 192364,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 0,
+   "blocks_different": 0,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": []
+  },
+  {
+   "case": "disjoint writes and zero-outs (control)",
+   "writers": 16,
+   "zeroers": 4,
+   "overlap": false,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 4830860,
+    "zeroouts": 211041,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 0,
+   "blocks_different": 0,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": []
+  },
+  {
+   "case": "overlapping writes and zero-outs",
+   "writers": 16,
+   "zeroers": 4,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 4100632,
+    "zeroouts": 192351,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 128,
+   "blocks_different": 1,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": [
+    [
+     22,
+     0,
+     30
+    ]
+   ]
+  },
+  {
+   "case": "overlapping writes only",
+   "writers": 16,
+   "zeroers": 0,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 5338201,
+    "zeroouts": 0,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 0,
+   "blocks_different": 0,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": []
+  },
+  {
+   "case": "overlapping writes and zero-outs",
+   "writers": 16,
+   "zeroers": 4,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 4100691,
+    "zeroouts": 194353,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 256,
+   "blocks_different": 2,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": [
+    [
+     223,
+     0,
+     28
+    ],
+    [
+     250,
+     0,
+     25
+    ]
+   ]
+  },
+  {
+   "case": "overlapping zero-outs with writes, serialize_policy on",
+   "writers": 16,
+   "zeroers": 4,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "1",
+   "load": {
+    "writes": 3150227,
+    "zeroouts": 113677,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 0,
+   "blocks_different": 0,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": []
+  },
+  {
+   "case": "overlapping writes and zero-outs",
+   "writers": 16,
+   "zeroers": 4,
+   "overlap": true,
+   "blocks": 256,
+   "md_write_zeroes_max_bytes": "0",
+   "loop_write_zeroes_max_bytes": "4294966784",
+   "serialize_policy": "0",
+   "load": {
+    "writes": 4139116,
+    "zeroouts": 196023,
+    "errors": 0
+   },
+   "mismatch_cnt_sectors": 128,
+   "blocks_different": 1,
+   "rest_of_halves_same": true,
+   "examples_leg0_leg1_first_byte": [
+    [
+     166,
+     0,
+     25
+    ]
+   ]
+  }
+ ],
+ "result": {
+  "blocks_different_and_mismatch_cnt_per_case": {
+   "overlapping writes and zero-outs": [
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     128
+    ],
+    [
+     1,
+     128
+    ],
+    [
+     2,
+     128
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     1,
+     128
+    ],
+    [
+     2,
+     256
+    ],
+    [
+     1,
+     128
+    ]
+   ],
+   "overlapping writes only": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ],
+   "overlapping zero-outs with writes, serialize_policy on": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ],
+   "disjoint writes and zero-outs (control)": [
+    [
+     0,
+     0
+    ],
+    [
+     0,
+     0
+    ]
+   ]
+  },
+  "halves_differ_after_overlapping_writes_and_zero_outs": true,
+  "md_check_counts_it": true,
+  "control_same": true
+ }
+}

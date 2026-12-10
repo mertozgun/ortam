@@ -1,0 +1,273 @@
+{
+ "experiment": "exp39",
+ "gate": "G3: wiping a thick volume on the raw discard path; the fixed read-back must find 0 non-zero bytes, a planted byte must be found, a control without a wipe must see the data, the marker must count exactly the discarded and zeroed ranges with nothing lost; neighbours' fsync p99 reported against idle. A run passes on: not_zero_bytes_0, planted_byte_found, control_sees_data, conserved, exact_bits",
+ "method": "exp39_run.py: a 20 GiB thick LV with 163,840 disjoint 64 KiB granules written (10 GiB, every other granule); 40 neighbour LVs of 4 GiB, filled, then fio random 4 KiB direct writes at 200 IOPS each with fdatasync every 16; marker (exp42_mark.bpf.o) attached for whole-volume BLKDISCARD and BLKZEROOUT, sectors counted by the program compared to /sys/block/dm-N/stat, granules marked in the live generation compared to all, none in the other; then with neighbours running: BLKDISCARD of the whole LV, read-back of the written granules at 400 MB/s in 4 threads (exp39_wipe.c check, O_DIRECT, a short or failed read is an error); a second pass plants one byte in the last written granule after the discard; a control reads the filled LV without a wipe. Each run records the physical volume under the LV, its disk's model and the disk's queue/write_cache, discard_max_bytes and write_zeroes_max_bytes ('under')",
+ "runs": {
+  "fresh-1": {
+   "pass": true,
+   "host": "6.8.0-151-generic",
+   "drives": "nvme0n1 Dell DC NVMe PM9A3 RI U.2 960GB 894.3G\nnvme1n1 Dell DC NVMe PM9A3 RI U.2 960GB 894.3G",
+   "granules": 163840,
+   "rows": [
+    {
+     "case": "plain",
+     "discard_s": 0.012,
+     "readback_s": 26.85,
+     "result": {
+      "granules": 163840,
+      "bytes": 10737418240,
+      "nonzero_bytes": 0,
+      "errors": 0,
+      "seconds": 26.84
+     },
+     "neighbours": {
+      "write_p50_us": 19,
+      "write_p99_us": 29,
+      "fsync_p50_ms": 0.0,
+      "fsync_p99_ms": 0.0,
+      "fsync_p99_ns": 49920,
+      "fsync_max_ms": 0.1,
+      "iops": 7999,
+      "fio_exit": 128,
+      "fio_error": 0,
+      "fio_said": "fio: terminating on signal 2"
+     },
+     "ok": true
+    },
+    {
+     "case": "plant",
+     "discard_s": 0.009,
+     "readback_s": 26.84,
+     "result": {
+      "granules": 163840,
+      "bytes": 10737418240,
+      "nonzero_bytes": 1,
+      "errors": 0,
+      "seconds": 26.84
+     },
+     "neighbours": {
+      "write_p50_us": 19,
+      "write_p99_us": 28,
+      "fsync_p50_ms": 0.0,
+      "fsync_p99_ms": 0.1,
+      "fsync_p99_ns": 51456,
+      "fsync_max_ms": 0.1,
+      "iops": 7999,
+      "fio_exit": 128,
+      "fio_error": 0,
+      "fio_said": "fio: terminating on signal 2"
+     },
+     "ok": true
+    }
+   ],
+   "queue": {
+    "discard_max_bytes": "2199023255040",
+    "write_zeroes_max_bytes": "131072"
+   },
+   "under": [
+    {
+     "pv": "/dev/nvme1n1p3",
+     "disk": "nvme1n1",
+     "model": "Dell DC NVMe PM9A3 RI U.2 960GB",
+     "write_cache": "write through",
+     "discard_max_bytes": "2199023255040",
+     "write_zeroes_max_bytes": "131072"
+    }
+   ],
+   "marker_discard_whole": {
+    "device_sectors": 41943040,
+    "program_sectors": 41943040,
+    "conserved": true,
+    "granules_marked": 327680,
+    "granules_marked_other_generation": 0,
+    "granules_expected": 327680,
+    "lost": 0,
+    "write_zeroes_bios": 0,
+    "discard_bios": 6
+   },
+   "marker_zeroout_whole": {
+    "device_sectors": 41943040,
+    "program_sectors": 41943040,
+    "conserved": true,
+    "granules_marked": 327680,
+    "granules_marked_other_generation": 0,
+    "granules_expected": 327680,
+    "lost": 0,
+    "write_zeroes_bios": 163840,
+    "discard_bios": 0
+   },
+   "neighbours_idle": {
+    "write_p50_us": 20,
+    "write_p99_us": 43,
+    "fsync_p50_ms": 0.0,
+    "fsync_p99_ms": 0.1,
+    "fsync_p99_ns": 79360,
+    "fsync_max_ms": 0.2,
+    "iops": 7997,
+    "fio_exit": 128,
+    "fio_error": 0,
+    "fio_said": "fio: terminating on signal 2"
+   },
+   "control_not_wiped": {
+    "granules": 163840,
+    "bytes": 10737418240,
+    "nonzero_bytes": 10700715089,
+    "errors": 0,
+    "seconds": 2.48
+   },
+   "gate": {
+    "not_zero_bytes_0": true,
+    "planted_byte_found": true,
+    "control_sees_data": true,
+    "conserved": true,
+    "exact_bits": true,
+    "fsync_p99_ns_idle_and_worst": [
+     79360,
+     51456
+    ],
+    "fsync_p99_within_2x": true
+   }
+  },
+  "lab-3": {
+   "pass": true,
+   "host": "6.8.0-146-generic",
+   "drives": "nvme1n1 SAMSUNG MZVL22T0HBLB-00B00  1.9T\nnvme0n1 SAMSUNG MZVL22T0HBLB-00B00  1.9T",
+   "granules": 163840,
+   "rows": [
+    {
+     "case": "plain",
+     "discard_s": 0.05,
+     "readback_s": 26.85,
+     "result": {
+      "granules": 163840,
+      "bytes": 10737418240,
+      "nonzero_bytes": 0,
+      "errors": 0,
+      "seconds": 26.84
+     },
+     "neighbours": {
+      "write_p50_us": 3031,
+      "write_p99_us": 12386,
+      "fsync_p50_ms": 51.6,
+      "fsync_p99_ms": 198.2,
+      "fsync_p99_ns": 198180864,
+      "fsync_max_ms": 312.5,
+      "iops": 5340,
+      "fio_exit": 128,
+      "fio_error": 0,
+      "fio_said": "fio: terminating on signal 2"
+     },
+     "ok": true
+    },
+    {
+     "case": "plant",
+     "discard_s": 0.041,
+     "readback_s": 26.85,
+     "result": {
+      "granules": 163840,
+      "bytes": 10737418240,
+      "nonzero_bytes": 1,
+      "errors": 0,
+      "seconds": 26.84
+     },
+     "neighbours": {
+      "write_p50_us": 1122,
+      "write_p99_us": 6062,
+      "fsync_p50_ms": 32.6,
+      "fsync_p99_ms": 84.4,
+      "fsync_p99_ns": 84410368,
+      "fsync_max_ms": 130.6,
+      "iops": 8000,
+      "fio_exit": 128,
+      "fio_error": 0,
+      "fio_said": "fio: terminating on signal 2"
+     },
+     "ok": true
+    }
+   ],
+   "queue": {
+    "discard_max_bytes": "2199023255040",
+    "write_zeroes_max_bytes": "0"
+   },
+   "under": [
+    {
+     "pv": "/dev/nvme1n1p3",
+     "disk": "nvme1n1",
+     "model": "SAMSUNG MZVL22T0HBLB-00B00",
+     "write_cache": "write back",
+     "discard_max_bytes": "2199023255040",
+     "write_zeroes_max_bytes": "0"
+    }
+   ],
+   "marker_discard_whole": {
+    "device_sectors": 41943040,
+    "program_sectors": 41943040,
+    "conserved": true,
+    "granules_marked": 327680,
+    "granules_marked_other_generation": 0,
+    "granules_expected": 327680,
+    "lost": 0,
+    "write_zeroes_bios": 0,
+    "discard_bios": 6
+   },
+   "marker_zeroout_whole": {
+    "device_sectors": 41943040,
+    "program_sectors": 41943040,
+    "conserved": true,
+    "granules_marked": 327680,
+    "granules_marked_other_generation": 0,
+    "granules_expected": 327680,
+    "lost": 0,
+    "write_zeroes_bios": 0,
+    "discard_bios": 0
+   },
+   "neighbours_idle": {
+    "write_p50_us": 36,
+    "write_p99_us": 6652,
+    "fsync_p50_ms": 31.3,
+    "fsync_p99_ms": 57.4,
+    "fsync_p99_ns": 57409536,
+    "fsync_max_ms": 62.4,
+    "iops": 7996,
+    "fio_exit": 128,
+    "fio_error": 0,
+    "fio_said": "fio: terminating on signal 2"
+   },
+   "control_not_wiped": {
+    "granules": 163840,
+    "bytes": 10737418240,
+    "nonzero_bytes": 10700715089,
+    "errors": 0,
+    "seconds": 2.84
+   },
+   "gate": {
+    "not_zero_bytes_0": true,
+    "planted_byte_found": true,
+    "control_sees_data": true,
+    "conserved": true,
+    "exact_bits": true,
+    "fsync_p99_ns_idle_and_worst": [
+     57409536,
+     198180864
+    ],
+    "fsync_p99_within_2x": false
+   }
+  }
+ },
+ "lab3_pool_removed": {
+  "note": "on the coordinator's instruction the empty thin pool ortam_vg/thinpool (Data 0.00 %, no thin volumes, nothing open) was removed with lvremove before the first run; ortam_vg is left with all extents free and no pool; the next user prepares it with the new host-prepare",
+  "before": "Fri Dec  4 17:14:27 UTC 2026\n  LV               Attr       LSize Data%  Meta%  DevOpen   \n  [lvol0_pmspare]  ewi------- 7.50g                  unknown\n  thinpool         twi-aotz-- 1.84t 0.00   0.31         open\n  [thinpool_tdata] Twi-ao---- 1.84t                     open\n  [thinpool_tmeta] ewi-ao---- 7.50g                     open\n  LV               Start SSize  PE Ranges                   \n  [lvol0_pmspare]      0   1920 /dev/nvme1n1p3:0-1919       \n  thinpool             0 482816 thinpool_tdata:0-482815     \n  [thinpool_tdata]     0 482816 /dev/nvme1n1p3:1920-484735  \n  [thinpool_tmeta]     0   1920 /dev/nvme1n1p3:484736-486655\n  VG       Ext   #Ext   Free\n  ortam_vg 4.00m 487097  441\nortam_vg-thinpool: 0 3955228672 linear 252:2 0\nortam_vg-thinpool-tpool: 0 3955228672 thin-pool 252:0 252:1 128 0 1 ignore_discard \nortam_vg-thinpool_tdata: 0 3955228672 linear 259:4 15730688\nortam_vg-thinpool_tmeta: 0 15728640 linear 259:4 3970959360\nnvme1n1 SAMSUNG MZVL22T0HBLB-00B00  1.9T GXB7801Q\nnvme0n1 SAMSUNG MZVL22T0HBLB-00B00  1.9T GXB7801Q\n"
+ },
+ "caveats": [
+  "fresh-1's disk reports write_cache 'write through', so fdatasync sends no flush and its fsync numbers say little (p99 idle 0.079 ms, worst 0.051 ms); lab-3's disk reports 'write back', so its fsync numbers include real flushes (p99 idle 57.410 ms, worst during a wipe 198.181 ms)",
+  "neighbours' fsync p99 during a wipe within 2x of idle (reported, not part of the pass): fresh-1: True (0.65x at worst); lab-3: False (3.45x at worst)",
+  "neighbours' write rate asked: 8,000 IOPS; held: fresh-1: 7997 idle, 7999, 7999 in the two wipes; lab-3: 7996 idle, 5340, 8000 in the two wipes; not part of the gate",
+  "the whole-volume discard returned in 0.012 s, 0.009 s, 0.05 s, 0.041 s, so the neighbours overlap mostly the read-back, not the discard"
+ ],
+ "earlier_runs": "each host ran the harness once before the closing review; the review found that it ignored neighbour fill and fio failures, compared rounded fsync values, carried discard bio counts into the zeroout row and did not check lost marks or the other generation. These runs are of the fixed harness; the earlier ones passed their gate checks",
+ "not_tested": [
+  "drive models other than these two",
+  "thin volumes (the product's new storage does not use thin pools)",
+  "a drive that returns non-zero data after discard (both drives read zeros; the read-back is what catches such a drive)"
+ ]
+}

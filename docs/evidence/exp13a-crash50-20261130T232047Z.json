@@ -1,0 +1,122 @@
+{
+  "experiment": "exp13a_crash_consistency_50",
+  "timestamp": "2026-11-30T23:21:57Z",
+  "provenance": {
+    "host_uname": "Linux lab-1 6.8.0-151-generic #151-Ubuntu SMP PREEMPT_DYNAMIC Wed Nov 11 01:28:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "host_kernel": "6.8.0-151-generic",
+    "guest_kernel_path": "/boot/vmlinuz-6.8.0-151-generic",
+    "guest_kernel_sha256": "fc6f2a37b8dafff46ac1ff66361503b1f6eeab0e2df680447299235b7d6453be",
+    "modules_img_sha256": "3b2c53f51c16ba1579c39fbd2453fba1d4433dc7e5c6089562c4b310efac948f",
+    "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+    "lvm_version": "LVM version:     2.03.16(2) (2022-05-18)",
+    "thin_delta_version": "0.9.0",
+    "ksm_run": "0",
+    "git_commit": "aa8221f29affeff7fe6deac2c1d87813fab54ef1",
+    "harness_sha256": "0deab4b02e0892c34840a26322a9b2a980aea7ec560ed2976779ac23ce2e56e4"
+  },
+  "gate_13a": {
+    "snapshots_taken": 50,
+    "snapshots_verified_ok": 0,
+    "pg_ok_count": 0,
+    "amcheck_ok_count": 0,
+    "sqlite_ok_count": 0,
+    "fsck_ok_count": 50,
+    "pg_floor_range": [
+      14,
+      176
+    ],
+    "sq_floor_range": [
+      14,
+      176
+    ],
+    "stale_postmaster_pid_collisions": 0,
+    "sample_colliding_procs": [],
+    "median_stall_ms": 234.73,
+    "p95_stall_ms": 249.07,
+    "max_stall_ms": 263.78,
+    "failures": [
+      {
+        "idx": 0,
+        "stall_ms": 217.4,
+        "pg_floor": 14,
+        "pg_max": 0,
+        "pg_ok": false,
+        "amcheck_ok": false,
+        "sq_floor": 14,
+        "sq_max": 0,
+        "sq_ok": false,
+        "fsck_ok": true,
+        "stale_pid_collision": false,
+        "colliding_proc": "",
+        "all_ok": false,
+        "err": "exit=1 err=RAW_LOG=2026-11-30 23:21:22.805 GMT [253] LOG:  syntax error in file \"/var/lib/postgresql/cksum/postgresql.conf\" line 829, near token \"\" 2026-11-30 23:21:22.806 GMT [253] FATAL:  configuration file \"/var/lib/postgresql/cksum/postgresql.conf\" contains errors \n"
+      },
+      {
+        "idx": 1,
+        "stall_ms": 225.38,
+        "pg_floor": 17,
+        "pg_max": 0,
+        "pg_ok": false,
+        "amcheck_ok": false,
+        "sq_floor": 17,
+        "sq_max": 0,
+        "sq_ok": false,
+        "fsck_ok": true,
+        "stale_pid_collision": false,
+        "colliding_proc": "",
+        "all_ok": false,
+        "err": "exit=1 err=RAW_LOG=2026-11-30 23:21:22.784 GMT [245] LOG:  syntax error in file \"/var/lib/postgresql/cksum/postgresql.conf\" line 829, near token \"\" 2026-11-30 23:21:22.784 GMT [245] FATAL:  configuration file \"/var/lib/postgresql/cksum/postgresql.conf\" contains errors \n"
+      },
+      {
+        "idx": 2,
+        "stall_ms": 239.72,
+        "pg_floor": 20,
+        "pg_max": 0,
+        "pg_ok": false,
+        "amcheck_ok": false,
+        "sq_floor": 20,
+        "sq_max": 0,
+        "sq_ok": false,
+        "fsck_ok": true,
+        "stale_pid_collision": false,
+        "colliding_proc": "",
+        "all_ok": false,
+        "err": "exit=1 err=RAW_LOG=2026-11-30 23:21:22.705 GMT [244] LOG:  syntax error in file \"/var/lib/postgresql/cksum/postgresql.conf\" line 829, near token \"\" 2026-11-30 23:21:22.705 GMT [244] FATAL:  configuration file \"/var/lib/postgresql/cksum/postgresql.conf\" contains errors \n"
+      },
+      {
+        "idx": 3,
+        "stall_ms": 221.39,
+        "pg_floor": 24,
+        "pg_max": 0,
+        "pg_ok": false,
+        "amcheck_ok": false,
+        "sq_floor": 24,
+        "sq_max": 0,
+        "sq_ok": false,
+        "fsck_ok": true,
+        "stale_pid_collision": false,
+        "colliding_proc": "",
+        "all_ok": false,
+        "err": "exit=1 err=RAW_LOG=2026-11-30 23:21:22.845 GMT [244] LOG:  syntax error in file \"/var/lib/postgresql/cksum/postgresql.conf\" line 829, near token \"\" 2026-11-30 23:21:22.845 GMT [244] FATAL:  configuration file \"/var/lib/postgresql/cksum/postgresql.conf\" contains errors \n"
+      },
+      {
+        "idx": 4,
+        "stall_ms": 223.19,
+        "pg_floor": 27,
+        "pg_max": 0,
+        "pg_ok": false,
+        "amcheck_ok": false,
+        "sq_floor": 27,
+        "sq_max": 0,
+        "sq_ok": false,
+        "fsck_ok": true,
+        "stale_pid_collision": false,
+        "colliding_proc": "",
+        "all_ok": false,
+        "err": "exit=1 err=RAW_LOG=2026-11-30 23:21:22.760 GMT [244] LOG:  syntax error in file \"/var/lib/postgresql/cksum/postgresql.conf\" line 829, near token \"\" 2026-11-30 23:21:22.760 GMT [244] FATAL:  configuration file \"/var/lib/postgresql/cksum/postgresql.conf\" contains errors \n"
+      }
+    ],
+    "passed": false
+  },
+  "passed": false
+}

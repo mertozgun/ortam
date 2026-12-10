@@ -1,0 +1,19 @@
+[Unit]
+Description=Ortam guest agent
+Wants=ortam-early.service
+After=ortam-early.service ortam-network.service local-fs.target
+Before=multi-user.target
+RequiresMountsFor=/run/ortam-guest
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+ExecStart=/run/ortam-guest/ortam-guest
+Restart=always
+RestartSec=1
+OOMPolicy=continue
+OOMScoreAdjust=-1000
+MemoryMin=64M
+
+[Install]
+WantedBy=multi-user.target

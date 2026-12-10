@@ -1,0 +1,16 @@
+{
+  "kind": "kernel",
+  "version": "linux-6.8.0-151-generic-5b908c7e9c63",
+  "sha256": "5b908c7e9c63ef1bbfb1c7ae25a6c68eae266fe7ab4f59ad4ce2688845bd31cb",
+  "size_bytes": 221249536,
+  "archive": "linux-6.8.0-151-generic-5b908c7e9c63.img.zst",
+  "archive_bytes": 152200564,
+  "archive_sha256": "282bd7ea902e474d6cff7522f7ed06e3e24c00998587d6f3ef63619739b098f3",
+  "kernel_release": "6.8.0-151-generic",
+  "vmlinuz_sha256": "fc6f2a37b8dafff46ac1ff66361503b1f6eeab0e2df680447299235b7d6453be",
+  "ubuntu_release": "24.04",
+  "apt_snapshot": "20261201T000000Z",
+  "packages_sha256": "851c62f74351ead229531c8fd505a418b51353ca5efbac78d263398048b64f2b",
+  "depmod": "kmod version 31",
+  "inputs_sha256": "d6e20c4a4a11f0200cb48df044f2a5e012f02747c8394f8de960f2ee8392829f"
+}

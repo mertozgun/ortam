@@ -1,0 +1,150 @@
+{
+  "experiment": "exp15-hetzner-s3-v2",
+  "captured_at_utc": "2026-12-01T16:42:24Z",
+  "commit": "cc07cf00dc9917480f133ed1777e635159e6eb39",
+  "script_path": "spike/exp15_hetzner_s3.py",
+  "script_sha256": "58af72e84a74d6deac8d989c13817cbd9d00082d2bcbdc205efad06e75e55bf2",
+  "provider": {
+    "name": "Hetzner Object Storage",
+    "project_id": "test-project-id",
+    "endpoint": "https://fsn1.your-objectstorage.com",
+    "region": "fsn1",
+    "packs_bucket": "test-packs-bucket",
+    "backups_bucket": "test-backups-bucket",
+    "delete_deadline_utc": "2026-12-08T11:18:53Z",
+    "note": "No access keys, secret keys, or principal ARNs are recorded."
+  },
+  "backups_bucket_isolation": {
+    "n1_get_missing_object": {
+      "http_status": 404,
+      "code": "NoSuchKey"
+    },
+    "n1_get_existing_object": {
+      "http_status": 403,
+      "code": "AccessDenied"
+    },
+    "n2_get_missing_object": {
+      "http_status": 404,
+      "code": "NoSuchKey"
+    },
+    "n2_get_existing_object": {
+      "http_status": 403,
+      "code": "AccessDenied"
+    },
+    "n1_put_refused": {
+      "http_status": 403,
+      "code": "AccessDenied"
+    },
+    "n1_list_refused": {
+      "http_status": 405,
+      "code": "MethodNotAllowed"
+    },
+    "n1_delete_refused": {
+      "http_status": 403,
+      "code": "AccessDenied"
+    },
+    "passed": true
+  },
+  "packs_bucket_and_restore_speed": {
+    "n1_put_own_prefix": 200,
+    "n1_get_own_prefix": 200,
+    "n2_get_n1_prefix": 200,
+    "n1_put_other_prefix_refused": 403,
+    "n1_delete_refused": 405,
+    "n1_list_refused": 403,
+    "n1_put_bucket_policy_refused": 403,
+    "ortam_storage_benchmark": {
+      "control_verified_and_pinned_count": 64,
+      "delta_mib": 512,
+      "gc_listed_objects": 64,
+      "gc_remaining_objects": 0,
+      "node1_delete_refused": true,
+      "object_count": 64,
+      "packed_bytes": 536879104,
+      "restore_mib_per_s": 187.5,
+      "restore_ms": 2731,
+      "sha256_match": true,
+      "upload_mib_per_s": 110.2,
+      "upload_ms": 4646
+    },
+    "passed": true
+  },
+  "decision2_versioned_no_object_lock": {
+    "historical_note": "Superseded by Decision 3 (no versioning; create-only presigned links; zero S3 keys on compute nodes). Note: the PutBucketPolicy/DeleteBucketPolicy refusal tests below used node-2's key (s3-node-2.env) as a stand-in for a separate Control runtime key.",
+    "temporary_bucket": "temp-bucket-1",
+    "object_lock_absent": true,
+    "control_runtime_put_bucket_policy_refused": {
+      "http_status": 403,
+      "code": "AccessDenied"
+    },
+    "control_runtime_delete_bucket_policy_refused": {
+      "http_status": 403,
+      "code": "AccessDenied"
+    },
+    "node1_cross_prefix_put_refused": {
+      "http_status": 403,
+      "code": "AccessDenied"
+    },
+    "rust_ortam_storage_probe": {
+      "bucket": "temp-bucket-1",
+      "k0_versions_after_identical_retry": 2,
+      "k0_versions_after_prune": 1,
+      "node1_delete_latest_refused": true,
+      "node1_delete_v1_refused": true,
+      "node1_list_versions_refused": true,
+      "object_count": 2,
+      "pinned_manifest_version_id_present": true,
+      "pinned_pack_version_ids_present": true,
+      "pinned_v1_restore_sha256_match_after_hostile_v3_overwrite": true,
+      "pruned_unpinned_versions_on_k0": 2,
+      "remaining_manifest_versions_after_gc": 0,
+      "remaining_pack_versions_after_gc": 0
+    },
+    "teardown": {
+      "purge": {
+        "deleted_versions": 0,
+        "deleted_delete_markers": 0,
+        "remaining": 0
+      },
+      "delete_bucket_http_status": 204
+    },
+    "passed": true
+  },
+  "full_project_teardown": {
+    "verified_at_utc": "2026-12-01T16:44:31Z",
+    "initial_remaining_before_sweep": [
+      "temp-bucket-2",
+      "temp-bucket-3",
+      "temp-bucket-4"
+    ],
+    "swept_buckets": {
+      "temp-bucket-2": {
+        "purge": {
+          "deleted_versions": 2,
+          "deleted_delete_markers": 0,
+          "remaining": 0
+        },
+        "delete_bucket_http_status": 204
+      },
+      "temp-bucket-3": {
+        "purge": {
+          "deleted_versions": 3,
+          "deleted_delete_markers": 0,
+          "remaining": 0
+        },
+        "delete_bucket_http_status": 204
+      },
+      "temp-bucket-4": {
+        "purge": {
+          "deleted_versions": 2,
+          "deleted_delete_markers": 0,
+          "remaining": 0
+        },
+        "delete_bucket_http_status": 204
+      }
+    },
+    "remaining_buckets_in_project": [],
+    "all_buckets_deleted": true
+  },
+  "all_passed": true
+}

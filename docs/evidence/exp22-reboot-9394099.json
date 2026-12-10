@@ -1,0 +1,49 @@
+{
+  "experiment": "exp22_reboot",
+  "git_commit": "9394099",
+  "before_reboot": {
+    "stopped": "Stopped",
+    "running": "Running"
+  },
+  "after_boot_before_services": {
+    "vm_units": "0",
+    "sandbox_volumes": "2"
+  },
+  "services_up_s": 1.25,
+  "node": {
+    "status": "online",
+    "version": "0.1.0",
+    "protocol": 1
+  },
+  "sandboxes_after_reboot": {
+    "stopped": {
+      "state": "Stopped",
+      "recovery_state": null,
+      "next_start": "warm",
+      "save_status": "current"
+    },
+    "running": {
+      "state": "Lost",
+      "recovery_state": "local_disk_intact",
+      "next_start": null,
+      "save_status": "current"
+    }
+  },
+  "running_one_settled": {
+    "after_s": 3.05,
+    "state": "Lost",
+    "recovery_state": "local_disk_intact"
+  },
+  "stopped_one": {
+    "start_s": 1.69,
+    "restored_from_s3": false,
+    "marker": "stopped-first"
+  },
+  "running_one": {
+    "start_s": 1.62,
+    "restored_from_s3": false,
+    "marker": "synced",
+    "new_vm": true
+  },
+  "ok": true
+}

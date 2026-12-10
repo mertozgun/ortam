@@ -1,0 +1,3119 @@
+{
+ "experiment": "exp50-copy-bursts",
+ "question": "ADR 0025's saves copy a disk's changes to a lane on the server's drives, paced at 2 GB/s: how deep may the saves' I/O be at one drive (in-flight MiB, D) so that guests' synchronous writes keep their latency, while a 50 GiB save still meets 540 s; does the drive's slow state seen after a take on fresh-2 appear on the lab's drives; and does the build with per-drive turns at D = 2 do better than the 2 GB/s pace for G1's 17 light writers and 1 heavy one?",
+ "hosts": {
+  "bm-c": {
+   "cpu": "Intel Xeon E-2176G, 6 cores, 12 threads",
+   "ram_gib": 62,
+   "drives": "2x Samsung PM983 960 GB (MZQLB960HAJR); OS on md RAID1 over a partition of each; the pool partition nvme1n1p3, 833 GiB",
+   "kernel": "6.8.0-149-generic",
+   "used_alone": true
+  },
+  "bm-b": {
+   "cpu": "AMD Ryzen 5 3600, 6 cores, 12 threads",
+   "ram_gib": 62,
+   "drives": "2x Samsung MZVL2 512 GB (MZVL2512HDJD); the pool partition nvme1n1p3, 416 GiB",
+   "kernel": "6.8.0-149-generic",
+   "used_alone": false,
+   "note": "shared with other workers: the fio and emulation runs held the lab lock (flock -o) for their whole duration; builds of other workers may have run beside them"
+  }
+ },
+ "parts": {
+  "fio": {
+   "method": "measured: fio on the raw pool partition, no volume group on it, its first 64 GiB written with random data first, then 60 s of rest; 1 MiB reads, writes and half-and-half (rw) at depth 1, 2 and 4 over the first 32 GiB, 30 s each, alone and beside guest-like writers (16 fio jobs of 4 KiB O_DIRECT synchronous random writes at 500 each a second, 8,000 in all, over 32-64 GiB). Mean and p99 of completion latency, MB/s. Script e50-fio.sh (lab, not committed: it is fio and a summary).",
+   "bm-c": [
+    {
+     "shape": "read qd1",
+     "guests": "no",
+     "save_read_ms_mean": 0.477,
+     "save_read_ms_p99": 0.692,
+     "save_read_mb_s": 1751,
+     "save_read_iops": 1670
+    },
+    {
+     "shape": "read qd2",
+     "guests": "no",
+     "save_read_ms_mean": 0.641,
+     "save_read_ms_p99": 0.913,
+     "save_read_mb_s": 2607,
+     "save_read_iops": 2486
+    },
+    {
+     "shape": "read qd4",
+     "guests": "no",
+     "save_read_ms_mean": 1.386,
+     "save_read_ms_p99": 1.81,
+     "save_read_mb_s": 2770,
+     "save_read_iops": 2642
+    },
+    {
+     "shape": "write qd1",
+     "guests": "no",
+     "save_write_ms_mean": 0.506,
+     "save_write_ms_p99": 1.384,
+     "save_write_mb_s": 1335,
+     "save_write_iops": 1273
+    },
+    {
+     "shape": "write qd2",
+     "guests": "no",
+     "save_write_ms_mean": 1.335,
+     "save_write_ms_p99": 2.671,
+     "save_write_mb_s": 1335,
+     "save_write_iops": 1273
+    },
+    {
+     "shape": "write qd4",
+     "guests": "no",
+     "save_write_ms_mean": 2.913,
+     "save_write_ms_p99": 4.882,
+     "save_write_mb_s": 1334,
+     "save_write_iops": 1273
+    },
+    {
+     "shape": "rw qd2",
+     "guests": "no",
+     "save_read_ms_mean": 1.099,
+     "save_read_ms_p99": 2.638,
+     "save_read_mb_s": 864,
+     "save_read_iops": 824,
+     "save_write_ms_mean": 0.907,
+     "save_write_ms_p99": 1.942,
+     "save_write_mb_s": 860,
+     "save_write_iops": 820
+    },
+    {
+     "shape": "rw qd4",
+     "guests": "no",
+     "save_read_ms_mean": 1.158,
+     "save_read_ms_p99": 2.933,
+     "save_read_mb_s": 860,
+     "save_read_iops": 821,
+     "save_write_ms_mean": 3.323,
+     "save_write_ms_p99": 7.242,
+     "save_write_mb_s": 864,
+     "save_write_iops": 824
+    },
+    {
+     "shape": "read qd1",
+     "guests": "yes",
+     "save_read_ms_mean": 0.439,
+     "save_read_ms_p99": 0.61,
+     "save_read_mb_s": 1692,
+     "save_read_iops": 1613,
+     "guest_write_ms_mean": 0.076,
+     "guest_write_ms_p99": 0.234,
+     "guest_write_mb_s": 33,
+     "guest_write_iops": 8000
+    },
+    {
+     "shape": "read qd2",
+     "guests": "yes",
+     "save_read_ms_mean": 0.643,
+     "save_read_ms_p99": 0.963,
+     "save_read_mb_s": 2620,
+     "save_read_iops": 2499,
+     "guest_write_ms_mean": 0.149,
+     "guest_write_ms_p99": 0.44,
+     "guest_write_mb_s": 33,
+     "guest_write_iops": 8000
+    },
+    {
+     "shape": "read qd4",
+     "guests": "yes",
+     "save_read_ms_mean": 1.344,
+     "save_read_ms_p99": 1.729,
+     "save_read_mb_s": 2802,
+     "save_read_iops": 2673,
+     "guest_write_ms_mean": 4.599,
+     "guest_write_ms_p99": 6.521,
+     "guest_write_mb_s": 14,
+     "guest_write_iops": 3467
+    },
+    {
+     "shape": "write qd1",
+     "guests": "yes",
+     "save_write_ms_mean": 0.518,
+     "save_write_ms_p99": 1.237,
+     "save_write_mb_s": 1302,
+     "save_write_iops": 1242,
+     "guest_write_ms_mean": 0.293,
+     "guest_write_ms_p99": 1.09,
+     "guest_write_mb_s": 33,
+     "guest_write_iops": 8000
+    },
+    {
+     "shape": "write qd2",
+     "guests": "yes",
+     "save_write_ms_mean": 1.314,
+     "save_write_ms_p99": 2.736,
+     "save_write_mb_s": 1301,
+     "save_write_iops": 1240,
+     "guest_write_ms_mean": 1.057,
+     "guest_write_ms_p99": 2.605,
+     "guest_write_mb_s": 33,
+     "guest_write_iops": 8000
+    },
+    {
+     "shape": "write qd4",
+     "guests": "yes",
+     "save_write_ms_mean": 2.975,
+     "save_write_ms_p99": 5.145,
+     "save_write_mb_s": 1307,
+     "save_write_iops": 1247,
+     "guest_write_ms_mean": 2.448,
+     "guest_write_ms_p99": 4.227,
+     "guest_write_mb_s": 27,
+     "guest_write_iops": 6524
+    },
+    {
+     "shape": "rw qd2",
+     "guests": "yes",
+     "save_read_ms_mean": 1.026,
+     "save_read_ms_p99": 2.507,
+     "save_read_mb_s": 879,
+     "save_read_iops": 838,
+     "save_write_ms_mean": 0.902,
+     "save_write_ms_p99": 1.696,
+     "save_write_mb_s": 869,
+     "save_write_iops": 829,
+     "guest_write_ms_mean": 0.467,
+     "guest_write_ms_p99": 1.434,
+     "guest_write_mb_s": 33,
+     "guest_write_iops": 8000
+    },
+    {
+     "shape": "rw qd4",
+     "guests": "yes",
+     "save_read_ms_mean": 1.114,
+     "save_read_ms_p99": 2.9,
+     "save_read_mb_s": 879,
+     "save_read_iops": 838,
+     "save_write_ms_mean": 3.279,
+     "save_write_ms_p99": 6.914,
+     "save_write_mb_s": 883,
+     "save_write_iops": 842,
+     "guest_write_ms_mean": 2.818,
+     "guest_write_ms_p99": 6.521,
+     "guest_write_mb_s": 23,
+     "guest_write_iops": 5670
+    }
+   ],
+   "bm-b": [
+    {
+     "shape": "read qd1",
+     "guests": "no",
+     "save_read_ms_mean": 0.375,
+     "save_read_ms_p99": 0.387,
+     "save_read_mb_s": 2255,
+     "save_read_iops": 2151
+    },
+    {
+     "shape": "read qd2",
+     "guests": "no",
+     "save_read_ms_mean": 0.519,
+     "save_read_ms_p99": 0.717,
+     "save_read_mb_s": 3479,
+     "save_read_iops": 3318
+    },
+    {
+     "shape": "read qd4",
+     "guests": "no",
+     "save_read_ms_mean": 1.139,
+     "save_read_ms_p99": 1.466,
+     "save_read_mb_s": 3506,
+     "save_read_iops": 3344
+    },
+    {
+     "shape": "write qd1",
+     "guests": "no",
+     "save_write_ms_mean": 1.049,
+     "save_write_ms_p99": 4.293,
+     "save_write_mb_s": 954,
+     "save_write_iops": 910
+    },
+    {
+     "shape": "write qd2",
+     "guests": "no",
+     "save_write_ms_mean": 1.858,
+     "save_write_ms_p99": 3.719,
+     "save_write_mb_s": 1090,
+     "save_write_iops": 1039
+    },
+    {
+     "shape": "write qd4",
+     "guests": "no",
+     "save_write_ms_mean": 3.712,
+     "save_write_ms_p99": 8.159,
+     "save_write_mb_s": 1108,
+     "save_write_iops": 1057
+    },
+    {
+     "shape": "rw qd2",
+     "guests": "no",
+     "save_read_ms_mean": 2.121,
+     "save_read_ms_p99": 6.521,
+     "save_read_mb_s": 778,
+     "save_read_iops": 742,
+     "save_write_ms_mean": 0.443,
+     "save_write_ms_p99": 1.745,
+     "save_write_mb_s": 785,
+     "save_write_iops": 748
+    },
+    {
+     "shape": "rw qd4",
+     "guests": "no",
+     "save_read_ms_mean": 4.61,
+     "save_read_ms_p99": 11.338,
+     "save_read_mb_s": 759,
+     "save_read_iops": 724,
+     "save_write_ms_mean": 0.731,
+     "save_write_ms_p99": 3.785,
+     "save_write_mb_s": 764,
+     "save_write_iops": 729
+    },
+    {
+     "shape": "read qd1",
+     "guests": "yes",
+     "save_read_ms_mean": 0.519,
+     "save_read_ms_p99": 1.794,
+     "save_read_mb_s": 1788,
+     "save_read_iops": 1705,
+     "guest_write_ms_mean": 0.091,
+     "guest_write_ms_p99": 1.286,
+     "guest_write_mb_s": 33,
+     "guest_write_iops": 8000
+    },
+    {
+     "shape": "read qd2",
+     "guests": "yes",
+     "save_read_ms_mean": 0.779,
+     "save_read_ms_p99": 6.128,
+     "save_read_mb_s": 2490,
+     "save_read_iops": 2374,
+     "guest_write_ms_mean": 0.245,
+     "guest_write_ms_p99": 5.8,
+     "guest_write_mb_s": 33,
+     "guest_write_iops": 8000
+    },
+    {
+     "shape": "read qd4",
+     "guests": "yes",
+     "save_read_ms_mean": 1.363,
+     "save_read_ms_p99": 9.11,
+     "save_read_mb_s": 2897,
+     "save_read_iops": 2763,
+     "guest_write_ms_mean": 0.196,
+     "guest_write_ms_p99": 0.75,
+     "guest_write_mb_s": 33,
+     "guest_write_iops": 8000
+    },
+    {
+     "shape": "write qd1",
+     "guests": "yes",
+     "save_write_ms_mean": 0.89,
+     "save_write_ms_p99": 1.696,
+     "save_write_mb_s": 1085,
+     "save_write_iops": 1035,
+     "guest_write_ms_mean": 0.465,
+     "guest_write_ms_p99": 1.45,
+     "guest_write_mb_s": 33,
+     "guest_write_iops": 8000
+    },
+    {
+     "shape": "write qd2",
+     "guests": "yes",
+     "save_write_ms_mean": 1.891,
+     "save_write_ms_p99": 2.933,
+     "save_write_mb_s": 1065,
+     "save_write_iops": 1016,
+     "guest_write_ms_mean": 1.411,
+     "guest_write_ms_p99": 2.703,
+     "guest_write_mb_s": 33,
+     "guest_write_iops": 8000
+    },
+    {
+     "shape": "write qd4",
+     "guests": "yes",
+     "save_write_ms_mean": 3.806,
+     "save_write_ms_p99": 6.259,
+     "save_write_mb_s": 1079,
+     "save_write_iops": 1029,
+     "guest_write_ms_mean": 2.953,
+     "guest_write_ms_p99": 4.948,
+     "guest_write_mb_s": 22,
+     "guest_write_iops": 5415
+    },
+    {
+     "shape": "rw qd2",
+     "guests": "yes",
+     "save_read_ms_mean": 2.303,
+     "save_read_ms_p99": 6.521,
+     "save_read_mb_s": 720,
+     "save_read_iops": 687,
+     "save_write_ms_mean": 0.434,
+     "save_write_ms_p99": 1.778,
+     "save_write_mb_s": 712,
+     "save_write_iops": 679,
+     "guest_write_ms_mean": 0.1,
+     "guest_write_ms_p99": 1.27,
+     "guest_write_mb_s": 33,
+     "guest_write_iops": 8000
+    },
+    {
+     "shape": "rw qd4",
+     "guests": "yes",
+     "save_read_ms_mean": 4.918,
+     "save_read_ms_p99": 11.338,
+     "save_read_mb_s": 733,
+     "save_read_iops": 699,
+     "save_write_ms_mean": 0.63,
+     "save_write_ms_p99": 3.162,
+     "save_write_mb_s": 739,
+     "save_write_iops": 705,
+     "guest_write_ms_mean": 0.212,
+     "guest_write_ms_p99": 2.376,
+     "guest_write_mb_s": 33,
+     "guest_write_iops": 8000
+    }
+   ]
+  },
+  "turn_emulation": {
+   "method": "measured: a Python emulation of the turns, not the node (e50-turns.py, lab): copy threads read 1 MiB O_DIRECT from [0, 16 GiB) of the raw partition and write it to [16, 32 GiB), each I/O inside a first-come turn of at most D MiB in flight (one I/O always let in), a write costing write_weight MiB; saves at once each get max(8 / saves, 2) threads; an upload reads 1 MiB at a time from the copies' write region at 115 MB/s with its turns ahead of the copies'. Beside the same guest-like writers as fio. 30 s per setting; copy MiB/s per save, the I/Os' service times, the guests' write latency.",
+   "bm-c": [
+    {
+     "depth": 2,
+     "write_weight": 1,
+     "copy_mib_s": 741,
+     "read_ms_mean": 1.18,
+     "write_ms_mean": 0.832,
+     "guest_write_ms_mean": 0.148,
+     "guest_write_ms_p99": 0.823,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 2,
+     "write_weight": 2,
+     "copy_mib_s": 581,
+     "read_ms_mean": 1.028,
+     "write_ms_mean": 0.575,
+     "guest_write_ms_mean": 0.101,
+     "guest_write_ms_p99": 0.424,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 1,
+     "write_weight": 1,
+     "copy_mib_s": 605,
+     "read_ms_mean": 0.802,
+     "write_ms_mean": 0.493,
+     "guest_write_ms_mean": 0.092,
+     "guest_write_ms_p99": 0.322,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 4,
+     "write_weight": 1,
+     "copy_mib_s": 827,
+     "read_ms_mean": 1.611,
+     "write_ms_mean": 2.565,
+     "guest_write_ms_mean": 1.435,
+     "guest_write_ms_p99": 4.227,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 2,
+     "write_weight": 1,
+     "copy_mib_s": 737,
+     "read_ms_mean": 1.153,
+     "write_ms_mean": 0.861,
+     "guest_write_ms_mean": 0.133,
+     "guest_write_ms_p99": 0.864,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 2,
+     "write_weight": 2,
+     "copy_mib_s": 665,
+     "read_ms_mean": 1.097,
+     "write_ms_mean": 0.51,
+     "guest_write_ms_mean": 0.132,
+     "guest_write_ms_p99": 0.651,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 3,
+     "write_weight": 1,
+     "saves": 1,
+     "threads_per_save": 8,
+     "copy_mib_s_per_save": [
+      838
+     ],
+     "read_ms_mean": 1.632,
+     "write_ms_mean": 1.203,
+     "guest_write_ms_mean": 0.4,
+     "guest_write_ms_p99": 2.507,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 2,
+     "write_weight": 1,
+     "saves": 2,
+     "threads_per_save": 4,
+     "copy_mib_s_per_save": [
+      416,
+      416
+     ],
+     "read_ms_mean": 1.251,
+     "write_ms_mean": 0.787,
+     "guest_write_ms_mean": 0.22,
+     "guest_write_ms_p99": 1.155,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 3,
+     "write_weight": 1,
+     "saves": 2,
+     "threads_per_save": 4,
+     "copy_mib_s_per_save": [
+      419,
+      419
+     ],
+     "read_ms_mean": 1.64,
+     "write_ms_mean": 1.223,
+     "guest_write_ms_mean": 0.417,
+     "guest_write_ms_p99": 2.703,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 2,
+     "write_weight": 1,
+     "saves": 2,
+     "threads_per_save": 4,
+     "copy_mib_s_per_save": [
+      410,
+      410
+     ],
+     "read_ms_mean": 1.253,
+     "write_ms_mean": 0.982,
+     "guest_write_ms_mean": 0.358,
+     "guest_write_ms_p99": 1.303,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 3,
+     "write_weight": 1,
+     "saves": 2,
+     "threads_per_save": 4,
+     "copy_mib_s_per_save": [
+      419,
+      419
+     ],
+     "read_ms_mean": 1.651,
+     "write_ms_mean": 1.166,
+     "guest_write_ms_mean": 0.35,
+     "guest_write_ms_p99": 2.408,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 3,
+     "write_weight": 1,
+     "saves": 1,
+     "threads_per_save": 8,
+     "copy_mib_s_per_save": [
+      837
+     ],
+     "read_ms_mean": 1.597,
+     "write_ms_mean": 1.278,
+     "guest_write_ms_mean": 0.439,
+     "guest_write_ms_p99": 2.408,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 2,
+     "write_weight": 1,
+     "saves": 1,
+     "threads_per_save": 8,
+     "uploads": 1,
+     "upload_mib_s": 110,
+     "copy_mib_s_per_save": [
+      665
+     ],
+     "read_ms_mean": 1.144,
+     "write_ms_mean": 0.897,
+     "guest_write_ms_mean": 0.154,
+     "guest_write_ms_p99": 1.004,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 3,
+     "write_weight": 1,
+     "saves": 1,
+     "threads_per_save": 8,
+     "uploads": 1,
+     "upload_mib_s": 110,
+     "copy_mib_s_per_save": [
+      802
+     ],
+     "read_ms_mean": 1.44,
+     "write_ms_mean": 1.414,
+     "guest_write_ms_mean": 0.568,
+     "guest_write_ms_p99": 2.867,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 2,
+     "write_weight": 1,
+     "saves": 1,
+     "threads_per_save": 8,
+     "uploads": 1,
+     "upload_mib_s": 110,
+     "copy_mib_s_per_save": [
+      695
+     ],
+     "read_ms_mean": 1.145,
+     "write_ms_mean": 0.898,
+     "guest_write_ms_mean": 0.181,
+     "guest_write_ms_p99": 1.155,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 3,
+     "write_weight": 1,
+     "saves": 1,
+     "threads_per_save": 8,
+     "uploads": 1,
+     "upload_mib_s": 110,
+     "copy_mib_s_per_save": [
+      806
+     ],
+     "read_ms_mean": 1.505,
+     "write_ms_mean": 1.142,
+     "guest_write_ms_mean": 0.332,
+     "guest_write_ms_p99": 2.769,
+     "guest_write_iops": 8000
+    }
+   ],
+   "bm-b": [
+    {
+     "depth": 1,
+     "write_weight": 1,
+     "saves": 1,
+     "threads_per_save": 8,
+     "uploads": 0,
+     "upload_mib_s": 0,
+     "copy_mib_s_per_save": [
+      579
+     ],
+     "read_ms_mean": 1.084,
+     "write_ms_mean": 0.468,
+     "guest_write_ms_mean": 0.069,
+     "guest_write_ms_p99": 0.766,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 2,
+     "write_weight": 1,
+     "saves": 1,
+     "threads_per_save": 8,
+     "uploads": 0,
+     "upload_mib_s": 0,
+     "copy_mib_s_per_save": [
+      696
+     ],
+     "read_ms_mean": 1.953,
+     "write_ms_mean": 0.766,
+     "guest_write_ms_mean": 0.223,
+     "guest_write_ms_p99": 1.974,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 3,
+     "write_weight": 1,
+     "saves": 1,
+     "threads_per_save": 8,
+     "uploads": 0,
+     "upload_mib_s": 0,
+     "copy_mib_s_per_save": [
+      723
+     ],
+     "read_ms_mean": 3.225,
+     "write_ms_mean": 0.795,
+     "guest_write_ms_mean": 0.234,
+     "guest_write_ms_p99": 2.114,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 2,
+     "write_weight": 1,
+     "saves": 1,
+     "threads_per_save": 8,
+     "uploads": 1,
+     "upload_mib_s": 110,
+     "copy_mib_s_per_save": [
+      661
+     ],
+     "read_ms_mean": 1.763,
+     "write_ms_mean": 0.709,
+     "guest_write_ms_mean": 0.184,
+     "guest_write_ms_p99": 1.892,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 3,
+     "write_weight": 1,
+     "saves": 1,
+     "threads_per_save": 8,
+     "uploads": 1,
+     "upload_mib_s": 110,
+     "copy_mib_s_per_save": [
+      693
+     ],
+     "read_ms_mean": 2.912,
+     "write_ms_mean": 0.782,
+     "guest_write_ms_mean": 0.212,
+     "guest_write_ms_p99": 2.073,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 2,
+     "write_weight": 1,
+     "saves": 2,
+     "threads_per_save": 4,
+     "uploads": 0,
+     "upload_mib_s": 0,
+     "copy_mib_s_per_save": [
+      370,
+      370
+     ],
+     "read_ms_mean": 1.82,
+     "write_ms_mean": 0.727,
+     "guest_write_ms_mean": 0.211,
+     "guest_write_ms_p99": 1.991,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 2,
+     "write_weight": 1,
+     "saves": 1,
+     "threads_per_save": 8,
+     "uploads": 0,
+     "upload_mib_s": 0,
+     "copy_mib_s_per_save": [
+      726
+     ],
+     "read_ms_mean": 1.858,
+     "write_ms_mean": 0.741,
+     "guest_write_ms_mean": 0.216,
+     "guest_write_ms_p99": 1.958,
+     "guest_write_iops": 8000
+    },
+    {
+     "depth": 3,
+     "write_weight": 1,
+     "saves": 1,
+     "threads_per_save": 8,
+     "uploads": 0,
+     "upload_mib_s": 0,
+     "copy_mib_s_per_save": [
+      785
+     ],
+     "read_ms_mean": 2.924,
+     "write_ms_mean": 0.762,
+     "guest_write_ms_mean": 0.229,
+     "guest_write_ms_p99": 2.114,
+     "guest_write_iops": 8000
+    }
+   ]
+  },
+  "take_check": {
+   "method": "measured, bm-c: the node's take of a fresh group on the pool partition (its whole-group wipe of 833 GiB, 987 s), then 18 Sandboxes prepared and G1's mix with 17 light writers and 1 heavy one (g1h18) for 40 minutes with the unchanged build (arm a), then 5 minutes with autosave off; the drive's own reads, writes and await every minute (from /sys/block/<drive>/stat) for the whole session. Uploads to object storage elsewhere (Hetzner, nbg1), to a bucket made for the run and deleted after it.",
+   "drive_minutes": [
+    {
+     "at": 1796814351,
+     "reads": 177632,
+     "writes": 8351,
+     "read_await_ms": 0.185,
+     "write_await_ms": 1.722,
+     "read_mb": 22569,
+     "write_mb": 943,
+     "discard_mb": 35702
+    },
+    {
+     "at": 1796814411,
+     "reads": 453687,
+     "writes": 2650,
+     "read_await_ms": 0.203,
+     "write_await_ms": 0.271,
+     "read_mb": 59425,
+     "write_mb": 312,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796814471,
+     "reads": 416707,
+     "writes": 528,
+     "read_await_ms": 0.192,
+     "write_await_ms": 0.231,
+     "read_mb": 54584,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796814531,
+     "reads": 417587,
+     "writes": 239,
+     "read_await_ms": 0.188,
+     "write_await_ms": 0.05,
+     "read_mb": 54700,
+     "write_mb": 1,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796814591,
+     "reads": 418987,
+     "writes": 384,
+     "read_await_ms": 0.185,
+     "write_await_ms": 0.128,
+     "read_mb": 54883,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796814651,
+     "reads": 415454,
+     "writes": 660,
+     "read_await_ms": 0.188,
+     "write_await_ms": 0.095,
+     "read_mb": 54408,
+     "write_mb": 7,
+     "discard_mb": 68719
+    },
+    {
+     "at": 1796814712,
+     "reads": 417488,
+     "writes": 723,
+     "read_await_ms": 0.192,
+     "write_await_ms": 0.098,
+     "read_mb": 54687,
+     "write_mb": 6,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796814772,
+     "reads": 417327,
+     "writes": 294,
+     "read_await_ms": 0.188,
+     "write_await_ms": 0.058,
+     "read_mb": 54665,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796814832,
+     "reads": 416558,
+     "writes": 362,
+     "read_await_ms": 0.191,
+     "write_await_ms": 0.124,
+     "read_mb": 54565,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796814892,
+     "reads": 418702,
+     "writes": 247,
+     "read_await_ms": 0.188,
+     "write_await_ms": 0.049,
+     "read_mb": 54846,
+     "write_mb": 1,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796814952,
+     "reads": 416598,
+     "writes": 434,
+     "read_await_ms": 0.189,
+     "write_await_ms": 0.175,
+     "read_mb": 54558,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796815012,
+     "reads": 416420,
+     "writes": 244,
+     "read_await_ms": 0.185,
+     "write_await_ms": 0.049,
+     "read_mb": 54547,
+     "write_mb": 1,
+     "discard_mb": 68719
+    },
+    {
+     "at": 1796815072,
+     "reads": 418646,
+     "writes": 383,
+     "read_await_ms": 0.184,
+     "write_await_ms": 0.117,
+     "read_mb": 54838,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796815132,
+     "reads": 418907,
+     "writes": 247,
+     "read_await_ms": 0.185,
+     "write_await_ms": 0.045,
+     "read_mb": 54871,
+     "write_mb": 1,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796815192,
+     "reads": 418527,
+     "writes": 371,
+     "read_await_ms": 0.188,
+     "write_await_ms": 0.059,
+     "read_mb": 54821,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796815252,
+     "reads": 417139,
+     "writes": 353,
+     "read_await_ms": 0.187,
+     "write_await_ms": 0.108,
+     "read_mb": 54639,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796815312,
+     "reads": 406330,
+     "writes": 381,
+     "read_await_ms": 0.194,
+     "write_await_ms": 0.147,
+     "read_mb": 53210,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796815372,
+     "reads": 195443,
+     "writes": 329277,
+     "read_await_ms": 0.636,
+     "write_await_ms": 1.255,
+     "read_mb": 21577,
+     "write_mb": 39591,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796815432,
+     "reads": 158118,
+     "writes": 18657,
+     "read_await_ms": 0.461,
+     "write_await_ms": 2.71,
+     "read_mb": 20642,
+     "write_mb": 2333,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796815492,
+     "reads": 156893,
+     "writes": 39598,
+     "read_await_ms": 0.572,
+     "write_await_ms": 1.088,
+     "read_mb": 20442,
+     "write_mb": 5082,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796815552,
+     "reads": 52429,
+     "writes": 574,
+     "read_await_ms": 0.331,
+     "write_await_ms": 0.061,
+     "read_mb": 6872,
+     "write_mb": 3,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796815612,
+     "reads": 164638,
+     "writes": 13011,
+     "read_await_ms": 0.267,
+     "write_await_ms": 0.249,
+     "read_mb": 20020,
+     "write_mb": 1209,
+     "discard_mb": 21492
+    },
+    {
+     "at": 1796815672,
+     "reads": 145949,
+     "writes": 453426,
+     "read_await_ms": 0.297,
+     "write_await_ms": 0.265,
+     "read_mb": 17586,
+     "write_mb": 4074,
+     "discard_mb": 10737
+    },
+    {
+     "at": 1796815732,
+     "reads": 91798,
+     "writes": 517472,
+     "read_await_ms": 0.651,
+     "write_await_ms": 0.445,
+     "read_mb": 11535,
+     "write_mb": 7059,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796815792,
+     "reads": 103632,
+     "writes": 526826,
+     "read_await_ms": 0.718,
+     "write_await_ms": 0.58,
+     "read_mb": 12872,
+     "write_mb": 8012,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796815852,
+     "reads": 129068,
+     "writes": 547281,
+     "read_await_ms": 0.776,
+     "write_await_ms": 0.664,
+     "read_mb": 15137,
+     "write_mb": 9827,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796815912,
+     "reads": 139799,
+     "writes": 549251,
+     "read_await_ms": 0.582,
+     "write_await_ms": 0.099,
+     "read_mb": 17702,
+     "write_mb": 10856,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796815972,
+     "reads": 144280,
+     "writes": 551511,
+     "read_await_ms": 0.606,
+     "write_await_ms": 0.103,
+     "read_mb": 18284,
+     "write_mb": 11185,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816032,
+     "reads": 135156,
+     "writes": 543139,
+     "read_await_ms": 0.787,
+     "write_await_ms": 0.59,
+     "read_mb": 16275,
+     "write_mb": 9490,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816092,
+     "reads": 135375,
+     "writes": 548196,
+     "read_await_ms": 0.993,
+     "write_await_ms": 0.935,
+     "read_mb": 16748,
+     "write_mb": 10899,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816152,
+     "reads": 155988,
+     "writes": 555605,
+     "read_await_ms": 0.783,
+     "write_await_ms": 0.53,
+     "read_mb": 18761,
+     "write_mb": 10902,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816212,
+     "reads": 173427,
+     "writes": 568376,
+     "read_await_ms": 0.662,
+     "write_await_ms": 0.118,
+     "read_mb": 21933,
+     "write_mb": 13157,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816272,
+     "reads": 164451,
+     "writes": 561446,
+     "read_await_ms": 0.846,
+     "write_await_ms": 0.619,
+     "read_mb": 19984,
+     "write_mb": 11935,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816332,
+     "reads": 142108,
+     "writes": 544801,
+     "read_await_ms": 1.023,
+     "write_await_ms": 0.969,
+     "read_mb": 17598,
+     "write_mb": 10493,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816392,
+     "reads": 175708,
+     "writes": 567965,
+     "read_await_ms": 0.908,
+     "write_await_ms": 0.739,
+     "read_mb": 21104,
+     "write_mb": 12534,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816452,
+     "reads": 168973,
+     "writes": 568669,
+     "read_await_ms": 0.959,
+     "write_await_ms": 0.754,
+     "read_mb": 21071,
+     "write_mb": 13167,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816512,
+     "reads": 170382,
+     "writes": 558174,
+     "read_await_ms": 0.862,
+     "write_await_ms": 0.665,
+     "read_mb": 20564,
+     "write_mb": 11325,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816572,
+     "reads": 170642,
+     "writes": 564918,
+     "read_await_ms": 1.035,
+     "write_await_ms": 0.955,
+     "read_mb": 21196,
+     "write_mb": 12761,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816632,
+     "reads": 185567,
+     "writes": 574310,
+     "read_await_ms": 0.998,
+     "write_await_ms": 0.969,
+     "read_mb": 22189,
+     "write_mb": 13170,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816692,
+     "reads": 169052,
+     "writes": 556820,
+     "read_await_ms": 1.162,
+     "write_await_ms": 1.179,
+     "read_mb": 21111,
+     "write_mb": 12753,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816752,
+     "reads": 193482,
+     "writes": 579897,
+     "read_await_ms": 1.034,
+     "write_await_ms": 1.076,
+     "read_mb": 23005,
+     "write_mb": 13567,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816812,
+     "reads": 164105,
+     "writes": 547832,
+     "read_await_ms": 1.069,
+     "write_await_ms": 1.08,
+     "read_mb": 20445,
+     "write_mb": 11199,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816873,
+     "reads": 200128,
+     "writes": 579929,
+     "read_await_ms": 1.149,
+     "write_await_ms": 1.284,
+     "read_mb": 24099,
+     "write_mb": 14756,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816933,
+     "reads": 197195,
+     "writes": 576506,
+     "read_await_ms": 1.13,
+     "write_await_ms": 1.271,
+     "read_mb": 23404,
+     "write_mb": 13543,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796816993,
+     "reads": 183704,
+     "writes": 562059,
+     "read_await_ms": 1.154,
+     "write_await_ms": 1.283,
+     "read_mb": 22745,
+     "write_mb": 13120,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817053,
+     "reads": 196967,
+     "writes": 570818,
+     "read_await_ms": 1.078,
+     "write_await_ms": 1.241,
+     "read_mb": 23617,
+     "write_mb": 13159,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817113,
+     "reads": 191510,
+     "writes": 567736,
+     "read_await_ms": 1.167,
+     "write_await_ms": 1.352,
+     "read_mb": 23760,
+     "write_mb": 13998,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817173,
+     "reads": 208353,
+     "writes": 581338,
+     "read_await_ms": 1.159,
+     "write_await_ms": 1.407,
+     "read_mb": 24867,
+     "write_mb": 14557,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817233,
+     "reads": 205359,
+     "writes": 574775,
+     "read_await_ms": 1.146,
+     "write_await_ms": 1.356,
+     "read_mb": 24721,
+     "write_mb": 14042,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817293,
+     "reads": 203010,
+     "writes": 576397,
+     "read_await_ms": 1.173,
+     "write_await_ms": 1.414,
+     "read_mb": 25019,
+     "write_mb": 14530,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817353,
+     "reads": 212331,
+     "writes": 579492,
+     "read_await_ms": 1.199,
+     "write_await_ms": 1.505,
+     "read_mb": 25613,
+     "write_mb": 15130,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817413,
+     "reads": 202364,
+     "writes": 569823,
+     "read_await_ms": 1.118,
+     "write_await_ms": 1.299,
+     "read_mb": 24931,
+     "write_mb": 13450,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817473,
+     "reads": 219386,
+     "writes": 586821,
+     "read_await_ms": 1.176,
+     "write_await_ms": 1.488,
+     "read_mb": 26276,
+     "write_mb": 15410,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817533,
+     "reads": 217512,
+     "writes": 585561,
+     "read_await_ms": 1.208,
+     "write_await_ms": 1.502,
+     "read_mb": 26055,
+     "write_mb": 15403,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817593,
+     "reads": 211443,
+     "writes": 574769,
+     "read_await_ms": 1.212,
+     "write_await_ms": 1.482,
+     "read_mb": 26364,
+     "write_mb": 15091,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817653,
+     "reads": 216688,
+     "writes": 580259,
+     "read_await_ms": 1.132,
+     "write_await_ms": 1.386,
+     "read_mb": 25981,
+     "write_mb": 14373,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817713,
+     "reads": 224666,
+     "writes": 586040,
+     "read_await_ms": 1.165,
+     "write_await_ms": 1.51,
+     "read_mb": 26942,
+     "write_mb": 15279,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817773,
+     "reads": 218033,
+     "writes": 577485,
+     "read_await_ms": 1.227,
+     "write_await_ms": 1.553,
+     "read_mb": 26965,
+     "write_mb": 15330,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817833,
+     "reads": 229395,
+     "writes": 588796,
+     "read_await_ms": 1.19,
+     "write_await_ms": 1.532,
+     "read_mb": 27641,
+     "write_mb": 16011,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817893,
+     "reads": 229982,
+     "writes": 587510,
+     "read_await_ms": 1.193,
+     "write_await_ms": 1.598,
+     "read_mb": 27659,
+     "write_mb": 15980,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796817953,
+     "reads": 225410,
+     "writes": 587245,
+     "read_await_ms": 1.214,
+     "write_await_ms": 1.495,
+     "read_mb": 27712,
+     "write_mb": 15860,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796818013,
+     "reads": 228863,
+     "writes": 584723,
+     "read_await_ms": 1.159,
+     "write_await_ms": 1.516,
+     "read_mb": 27599,
+     "write_mb": 15409,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796818073,
+     "reads": 228453,
+     "writes": 585063,
+     "read_await_ms": 1.167,
+     "write_await_ms": 1.506,
+     "read_mb": 27538,
+     "write_mb": 15419,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796818133,
+     "reads": 221665,
+     "writes": 578193,
+     "read_await_ms": 1.205,
+     "write_await_ms": 1.558,
+     "read_mb": 27445,
+     "write_mb": 15434,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796818193,
+     "reads": 228865,
+     "writes": 589842,
+     "read_await_ms": 1.157,
+     "write_await_ms": 1.478,
+     "read_mb": 27363,
+     "write_mb": 15442,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796818253,
+     "reads": 227548,
+     "writes": 584696,
+     "read_await_ms": 1.165,
+     "write_await_ms": 1.528,
+     "read_mb": 27395,
+     "write_mb": 15424,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796818313,
+     "reads": 146543,
+     "writes": 539740,
+     "read_await_ms": 1.225,
+     "write_await_ms": 1.136,
+     "read_mb": 18114,
+     "write_mb": 10925,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796818373,
+     "reads": 688,
+     "writes": 464543,
+     "read_await_ms": 0.244,
+     "write_await_ms": 0.068,
+     "read_mb": 90,
+     "write_mb": 1904,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796818433,
+     "reads": 696,
+     "writes": 463193,
+     "read_await_ms": 0.249,
+     "write_await_ms": 0.067,
+     "read_mb": 91,
+     "write_mb": 1899,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796818493,
+     "reads": 687,
+     "writes": 462926,
+     "read_await_ms": 0.245,
+     "write_await_ms": 0.068,
+     "read_mb": 90,
+     "write_mb": 1897,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796818553,
+     "reads": 693,
+     "writes": 464596,
+     "read_await_ms": 0.245,
+     "write_await_ms": 0.067,
+     "read_mb": 91,
+     "write_mb": 1905,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796818613,
+     "reads": 138827,
+     "writes": 441103,
+     "read_await_ms": 2.612,
+     "write_await_ms": 0.845,
+     "read_mb": 16551,
+     "write_mb": 3990,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796818673,
+     "reads": 289962,
+     "writes": 213716,
+     "read_await_ms": 1.325,
+     "write_await_ms": 1.877,
+     "read_mb": 36245,
+     "write_mb": 5247,
+     "discard_mb": 229798
+    }
+   ],
+   "run": {
+    "arm": "a",
+    "valid": true,
+    "window": [
+     1796815859.8,
+     1796818260.6
+    ],
+    "window_secs": 2401,
+    "light": {
+     "saves": 395,
+     "converged_share": 1.0,
+     "outcomes": {
+      "saved": 395
+     },
+     "pause_ms": {
+      "n": 395,
+      "p50": 5,
+      "p99": 23,
+      "max": 126
+     },
+     "restore_point_age_secs": {
+      "n": 8109,
+      "p50": 63,
+      "p99": 152,
+      "max": 197
+     },
+     "save_behind_share": 0.059,
+     "write_iops_mean": 300.0,
+     "write_latency_us": {
+      "latency_us_mean_of_means": 1435.5,
+      "latency_us_p50_pooled": 222,
+      "latency_us_p99_pooled": 10238,
+      "latency_us_p99_worst_writer": 12286,
+      "latency_us_max": 124872
+     }
+    },
+    "heavy": {
+     "saves": 23,
+     "converged_share": 1.0,
+     "outcomes": {
+      "saved": 23
+     },
+     "pause_ms": {
+      "n": 23,
+      "p50": 11,
+      "p99": 18,
+      "max": 18
+     },
+     "restore_point_age_secs": {
+      "n": 477,
+      "p50": 61,
+      "p99": 140,
+      "max": 154
+     },
+     "save_behind_share": 0.038,
+     "write_iops_mean": 2688.7,
+     "write_latency_us": {
+      "latency_us_mean_of_means": 2974.1,
+      "latency_us_p50_pooled": 126,
+      "latency_us_p99_pooled": 114686,
+      "latency_us_p99_worst_writer": 114686,
+      "latency_us_max": 108770
+     }
+    },
+    "heavy_rate_with_saves_over_autosave_off": 1.0326,
+    "heavy_iops": {
+     "with_saves": 2688.7,
+     "autosave_off": 2603.9
+    },
+    "cut_hold_us": {
+     "count": 1272,
+     "p50_us": 3070,
+     "p99_us": 16382,
+     "max_us": 126603.3
+    },
+    "last_copy_us": {
+     "count": 418,
+     "p50_us": 1534,
+     "p99_us": 24574,
+     "max_us": 126220.1
+    },
+    "overruns": 0,
+    "last_copies": null,
+    "drive": {
+     "write_mb_per_s": 227.7,
+     "write_iops": 9523,
+     "read_mb_per_s": 391.9,
+     "read_iops": 3219,
+     "discard_mb": 0.0,
+     "read_await_ms": 1.082,
+     "write_await_ms": 1.162
+    },
+    "node_cpu_cores": 2.452,
+    "light_saves_by_quarter": [
+     {
+      "saves": 80,
+      "uploaded_mb_mean": 714.7,
+      "upload_ms_mean": 11954.7,
+      "queued_ms_mean": 28421.1
+     },
+     {
+      "saves": 94,
+      "uploaded_mb_mean": 492.2,
+      "upload_ms_mean": 9010.3,
+      "queued_ms_mean": 23754.1
+     },
+     {
+      "saves": 106,
+      "uploaded_mb_mean": 381.0,
+      "upload_ms_mean": 7240.4,
+      "queued_ms_mean": 21036.7
+     },
+     {
+      "saves": 115,
+      "uploaded_mb_mean": 325.2,
+      "upload_ms_mean": 6413.0,
+      "queued_ms_mean": 19374.9
+     }
+    ]
+   },
+   "result": "No slow state: the drive's write await was 0.1-0.3 ms in the minutes after the prepare, rose to 1.1-1.6 ms while the saves ran (about 230 MB/s of writes and 390 MB/s of reads), and was 0.067 ms with autosave off at the end; nothing like fresh-2's 5-7 ms of guests' writes after a take."
+  },
+  "arms": {
+   "method": "measured, bm-c, the drive's normal state: one take, then g1h18 for 40 minutes and 5 with autosave off with arm a, then the same with arm d2 (run order a, d2; one run each); uploads to object storage elsewhere as above. The node's lab build counts its cuts (hold, last copy, overruns); d2 also logs every last copy (its estimate, budget, time, and whether the cutter stopped waiting), counted for the window.",
+   "lab_build": {
+    "a": "local-disks-final at 14bda478 (the 2 GB/s copy pace) with the lab patch",
+    "d2": "save-io-bursts at 7badcedb with the lab patch: per-drive turns at D = 2 MiB, held last copies first (a held copy's thread then kept its turn between its I/Os), the drive-time estimate, last copies logged. Later commits (registration of a save's drives instead of kept turns, review rounds 7-10) change who gets a turn during a hold, not the depth, and were not measured here; the last of them (the held flag set only for a last copy with work) changes empty last cuts alone, by at most 50 ms of other I/O's waiting for a turn, so runs made before it (this one, and the release's final chain at 75144f8f) stand for it."
+   },
+   "drive_minutes": [
+    {
+     "at": 1796818972,
+     "reads": 178195,
+     "writes": 7368,
+     "read_await_ms": 0.187,
+     "write_await_ms": 3.885,
+     "read_mb": 22643,
+     "write_mb": 798,
+     "discard_mb": 35702
+    },
+    {
+     "at": 1796819033,
+     "reads": 454662,
+     "writes": 3720,
+     "read_await_ms": 0.199,
+     "write_await_ms": 0.272,
+     "read_mb": 59553,
+     "write_mb": 449,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819093,
+     "reads": 417851,
+     "writes": 379,
+     "read_await_ms": 0.193,
+     "write_await_ms": 0.121,
+     "read_mb": 54734,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819153,
+     "reads": 419976,
+     "writes": 289,
+     "read_await_ms": 0.185,
+     "write_await_ms": 0.066,
+     "read_mb": 55013,
+     "write_mb": 1,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819213,
+     "reads": 419142,
+     "writes": 378,
+     "read_await_ms": 0.176,
+     "write_await_ms": 0.095,
+     "read_mb": 54892,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819273,
+     "reads": 418059,
+     "writes": 633,
+     "read_await_ms": 0.183,
+     "write_await_ms": 0.079,
+     "read_mb": 54761,
+     "write_mb": 7,
+     "discard_mb": 68719
+    },
+    {
+     "at": 1796819333,
+     "reads": 417136,
+     "writes": 741,
+     "read_await_ms": 0.191,
+     "write_await_ms": 0.134,
+     "read_mb": 54640,
+     "write_mb": 6,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819393,
+     "reads": 416915,
+     "writes": 300,
+     "read_await_ms": 0.186,
+     "write_await_ms": 0.063,
+     "read_mb": 54611,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819453,
+     "reads": 416788,
+     "writes": 447,
+     "read_await_ms": 0.188,
+     "write_await_ms": 0.13,
+     "read_mb": 54595,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819513,
+     "reads": 418467,
+     "writes": 294,
+     "read_await_ms": 0.186,
+     "write_await_ms": 0.054,
+     "read_mb": 54815,
+     "write_mb": 1,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819573,
+     "reads": 414803,
+     "writes": 445,
+     "read_await_ms": 0.187,
+     "write_await_ms": 0.099,
+     "read_mb": 54323,
+     "write_mb": 3,
+     "discard_mb": 68719
+    },
+    {
+     "at": 1796819633,
+     "reads": 416570,
+     "writes": 305,
+     "read_await_ms": 0.186,
+     "write_await_ms": 0.052,
+     "read_mb": 54566,
+     "write_mb": 1,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819693,
+     "reads": 415699,
+     "writes": 413,
+     "read_await_ms": 0.189,
+     "write_await_ms": 0.15,
+     "read_mb": 54451,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819753,
+     "reads": 415173,
+     "writes": 352,
+     "read_await_ms": 0.191,
+     "write_await_ms": 0.068,
+     "read_mb": 54381,
+     "write_mb": 1,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819813,
+     "reads": 414995,
+     "writes": 424,
+     "read_await_ms": 0.19,
+     "write_await_ms": 0.125,
+     "read_mb": 54358,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819873,
+     "reads": 415879,
+     "writes": 347,
+     "read_await_ms": 0.193,
+     "write_await_ms": 0.052,
+     "read_mb": 54474,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819933,
+     "reads": 412394,
+     "writes": 416,
+     "read_await_ms": 0.185,
+     "write_await_ms": 0.07,
+     "read_mb": 54005,
+     "write_mb": 2,
+     "discard_mb": 51540
+    },
+    {
+     "at": 1796819993,
+     "reads": 195470,
+     "writes": 329499,
+     "read_await_ms": 0.65,
+     "write_await_ms": 1.27,
+     "read_mb": 21578,
+     "write_mb": 39589,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820053,
+     "reads": 158832,
+     "writes": 18867,
+     "read_await_ms": 0.463,
+     "write_await_ms": 2.449,
+     "read_mb": 20736,
+     "write_mb": 2337,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820113,
+     "reads": 152804,
+     "writes": 37226,
+     "read_await_ms": 0.569,
+     "write_await_ms": 2.031,
+     "read_mb": 19918,
+     "write_mb": 4781,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820173,
+     "reads": 52275,
+     "writes": 719,
+     "read_await_ms": 0.334,
+     "write_await_ms": 0.067,
+     "read_mb": 6852,
+     "write_mb": 4,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820233,
+     "reads": 239257,
+     "writes": 53437,
+     "read_await_ms": 0.233,
+     "write_await_ms": 0.123,
+     "read_mb": 28504,
+     "write_mb": 1426,
+     "discard_mb": 32229
+    },
+    {
+     "at": 1796820293,
+     "reads": 66255,
+     "writes": 489125,
+     "read_await_ms": 0.433,
+     "write_await_ms": 0.249,
+     "read_mb": 8433,
+     "write_mb": 4168,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820353,
+     "reads": 105312,
+     "writes": 531424,
+     "read_await_ms": 0.693,
+     "write_await_ms": 0.59,
+     "read_mb": 13095,
+     "write_mb": 8640,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820413,
+     "reads": 107758,
+     "writes": 532263,
+     "read_await_ms": 0.754,
+     "write_await_ms": 0.639,
+     "read_mb": 13385,
+     "write_mb": 8671,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820473,
+     "reads": 134346,
+     "writes": 547648,
+     "read_await_ms": 0.715,
+     "write_await_ms": 0.496,
+     "read_mb": 15950,
+     "write_mb": 9816,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820533,
+     "reads": 138901,
+     "writes": 549243,
+     "read_await_ms": 0.587,
+     "write_await_ms": 0.1,
+     "read_mb": 17585,
+     "write_mb": 10867,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820593,
+     "reads": 161842,
+     "writes": 564440,
+     "read_await_ms": 0.623,
+     "write_await_ms": 0.156,
+     "read_mb": 19789,
+     "write_mb": 12046,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820653,
+     "reads": 120028,
+     "writes": 532196,
+     "read_await_ms": 0.718,
+     "write_await_ms": 0.358,
+     "read_mb": 15154,
+     "write_mb": 8634,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820713,
+     "reads": 135578,
+     "writes": 547089,
+     "read_await_ms": 1.026,
+     "write_await_ms": 0.895,
+     "read_mb": 16794,
+     "write_mb": 10895,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820773,
+     "reads": 170190,
+     "writes": 566517,
+     "read_await_ms": 0.726,
+     "write_await_ms": 0.327,
+     "read_mb": 20638,
+     "write_mb": 12181,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820833,
+     "reads": 166635,
+     "writes": 561214,
+     "read_await_ms": 0.652,
+     "write_await_ms": 0.114,
+     "read_mb": 21120,
+     "write_mb": 12276,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820893,
+     "reads": 164069,
+     "writes": 564347,
+     "read_await_ms": 0.745,
+     "write_await_ms": 0.321,
+     "read_mb": 19763,
+     "write_mb": 11835,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796820953,
+     "reads": 182568,
+     "writes": 572497,
+     "read_await_ms": 0.695,
+     "write_await_ms": 0.126,
+     "read_mb": 23130,
+     "write_mb": 13679,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821014,
+     "reads": 193084,
+     "writes": 577570,
+     "read_await_ms": 0.67,
+     "write_await_ms": 0.128,
+     "read_mb": 23736,
+     "write_mb": 13563,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821074,
+     "reads": 201922,
+     "writes": 586711,
+     "read_await_ms": 0.698,
+     "write_await_ms": 0.134,
+     "read_mb": 24888,
+     "write_mb": 14759,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821134,
+     "reads": 172902,
+     "writes": 563980,
+     "read_await_ms": 0.83,
+     "write_await_ms": 0.446,
+     "read_mb": 21821,
+     "write_mb": 12716,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821194,
+     "reads": 179037,
+     "writes": 568096,
+     "read_await_ms": 0.952,
+     "write_await_ms": 0.8,
+     "read_mb": 21399,
+     "write_mb": 12092,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821254,
+     "reads": 172754,
+     "writes": 564658,
+     "read_await_ms": 1.152,
+     "write_await_ms": 1.136,
+     "read_mb": 21383,
+     "write_mb": 13093,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821314,
+     "reads": 186863,
+     "writes": 572282,
+     "read_await_ms": 1.045,
+     "write_await_ms": 1.008,
+     "read_mb": 22437,
+     "write_mb": 13157,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821374,
+     "reads": 175406,
+     "writes": 563858,
+     "read_await_ms": 1.2,
+     "write_await_ms": 1.254,
+     "read_mb": 21677,
+     "write_mb": 13159,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821434,
+     "reads": 189412,
+     "writes": 570888,
+     "read_await_ms": 1.118,
+     "write_await_ms": 1.169,
+     "read_mb": 22652,
+     "write_mb": 13145,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821494,
+     "reads": 188132,
+     "writes": 571185,
+     "read_await_ms": 1.154,
+     "write_await_ms": 1.235,
+     "read_mb": 22433,
+     "write_mb": 13189,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821554,
+     "reads": 187756,
+     "writes": 566363,
+     "read_await_ms": 1.116,
+     "write_await_ms": 1.129,
+     "read_mb": 23337,
+     "write_mb": 13139,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821614,
+     "reads": 195945,
+     "writes": 572024,
+     "read_await_ms": 1.137,
+     "write_await_ms": 1.259,
+     "read_mb": 23335,
+     "write_mb": 13199,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821674,
+     "reads": 186746,
+     "writes": 565806,
+     "read_await_ms": 1.197,
+     "write_await_ms": 1.292,
+     "read_mb": 23130,
+     "write_mb": 13481,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821734,
+     "reads": 209721,
+     "writes": 585531,
+     "read_await_ms": 1.216,
+     "write_await_ms": 1.435,
+     "read_mb": 24972,
+     "write_mb": 15045,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821794,
+     "reads": 191610,
+     "writes": 562774,
+     "read_await_ms": 1.173,
+     "write_await_ms": 1.299,
+     "read_mb": 23774,
+     "write_mb": 13163,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821854,
+     "reads": 198577,
+     "writes": 581259,
+     "read_await_ms": 1.016,
+     "write_await_ms": 0.872,
+     "read_mb": 23873,
+     "write_mb": 14286,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821914,
+     "reads": 210439,
+     "writes": 578640,
+     "read_await_ms": 1.197,
+     "write_await_ms": 1.374,
+     "read_mb": 25381,
+     "write_mb": 14668,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796821974,
+     "reads": 202309,
+     "writes": 572932,
+     "read_await_ms": 1.183,
+     "write_await_ms": 1.338,
+     "read_mb": 24926,
+     "write_mb": 13919,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822034,
+     "reads": 216767,
+     "writes": 586680,
+     "read_await_ms": 1.244,
+     "write_await_ms": 1.495,
+     "read_mb": 25943,
+     "write_mb": 15404,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822094,
+     "reads": 204322,
+     "writes": 573316,
+     "read_await_ms": 1.088,
+     "write_await_ms": 1.023,
+     "read_mb": 25615,
+     "write_mb": 14567,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822154,
+     "reads": 216994,
+     "writes": 580768,
+     "read_await_ms": 1.145,
+     "write_await_ms": 1.375,
+     "read_mb": 25939,
+     "write_mb": 14339,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822214,
+     "reads": 221988,
+     "writes": 583828,
+     "read_await_ms": 1.21,
+     "write_await_ms": 1.478,
+     "read_mb": 26670,
+     "write_mb": 15086,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822274,
+     "reads": 216519,
+     "writes": 580818,
+     "read_await_ms": 1.221,
+     "write_await_ms": 1.468,
+     "read_mb": 26788,
+     "write_mb": 15428,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822334,
+     "reads": 224317,
+     "writes": 584837,
+     "read_await_ms": 1.221,
+     "write_await_ms": 1.521,
+     "read_mb": 26941,
+     "write_mb": 15410,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822394,
+     "reads": 225724,
+     "writes": 584598,
+     "read_await_ms": 1.214,
+     "write_await_ms": 1.512,
+     "read_mb": 27158,
+     "write_mb": 15409,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822454,
+     "reads": 220253,
+     "writes": 578132,
+     "read_await_ms": 1.243,
+     "write_await_ms": 1.555,
+     "read_mb": 27250,
+     "write_mb": 15423,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822514,
+     "reads": 227387,
+     "writes": 586021,
+     "read_await_ms": 1.227,
+     "write_await_ms": 1.517,
+     "read_mb": 27334,
+     "write_mb": 15553,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822574,
+     "reads": 229149,
+     "writes": 589054,
+     "read_await_ms": 1.213,
+     "write_await_ms": 1.506,
+     "read_mb": 27656,
+     "write_mb": 16026,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822634,
+     "reads": 222255,
+     "writes": 579792,
+     "read_await_ms": 1.297,
+     "write_await_ms": 1.608,
+     "read_mb": 27510,
+     "write_mb": 15829,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822694,
+     "reads": 228068,
+     "writes": 585644,
+     "read_await_ms": 1.262,
+     "write_await_ms": 1.609,
+     "read_mb": 27454,
+     "write_mb": 15806,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822754,
+     "reads": 232620,
+     "writes": 593870,
+     "read_await_ms": 1.232,
+     "write_await_ms": 1.576,
+     "read_mb": 27774,
+     "write_mb": 16117,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822814,
+     "reads": 229049,
+     "writes": 584418,
+     "read_await_ms": 1.228,
+     "write_await_ms": 1.569,
+     "read_mb": 27551,
+     "write_mb": 15461,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822874,
+     "reads": 221279,
+     "writes": 578414,
+     "read_await_ms": 1.268,
+     "write_await_ms": 1.582,
+     "read_mb": 27365,
+     "write_mb": 15397,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822934,
+     "reads": 84178,
+     "writes": 507428,
+     "read_await_ms": 0.917,
+     "write_await_ms": 0.356,
+     "read_mb": 10587,
+     "write_mb": 6437,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796822994,
+     "reads": 687,
+     "writes": 463982,
+     "read_await_ms": 0.247,
+     "write_await_ms": 0.067,
+     "read_mb": 90,
+     "write_mb": 1902,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823055,
+     "reads": 693,
+     "writes": 462740,
+     "read_await_ms": 0.254,
+     "write_await_ms": 0.068,
+     "read_mb": 91,
+     "write_mb": 1896,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823115,
+     "reads": 687,
+     "writes": 463071,
+     "read_await_ms": 0.246,
+     "write_await_ms": 0.068,
+     "read_mb": 90,
+     "write_mb": 1898,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823175,
+     "reads": 693,
+     "writes": 464293,
+     "read_await_ms": 0.25,
+     "write_await_ms": 0.068,
+     "read_mb": 91,
+     "write_mb": 1904,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823235,
+     "reads": 195421,
+     "writes": 431554,
+     "read_await_ms": 2.356,
+     "write_await_ms": 1.129,
+     "read_mb": 23806,
+     "write_mb": 6056,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823295,
+     "reads": 326379,
+     "writes": 145320,
+     "read_await_ms": 0.88,
+     "write_await_ms": 1.777,
+     "read_mb": 40135,
+     "write_mb": 3618,
+     "discard_mb": 21492
+    },
+    {
+     "at": 1796823355,
+     "reads": 172087,
+     "writes": 443876,
+     "read_await_ms": 0.277,
+     "write_await_ms": 0.128,
+     "read_mb": 20423,
+     "write_mb": 4038,
+     "discard_mb": 10737
+    },
+    {
+     "at": 1796823415,
+     "reads": 200299,
+     "writes": 570733,
+     "read_await_ms": 0.664,
+     "write_await_ms": 0.265,
+     "read_mb": 24938,
+     "write_mb": 13289,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823475,
+     "reads": 228124,
+     "writes": 600258,
+     "read_await_ms": 0.67,
+     "write_await_ms": 0.327,
+     "read_mb": 27113,
+     "write_mb": 15550,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823535,
+     "reads": 231770,
+     "writes": 600939,
+     "read_await_ms": 0.671,
+     "write_await_ms": 0.351,
+     "read_mb": 27613,
+     "write_mb": 15805,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823595,
+     "reads": 220148,
+     "writes": 591095,
+     "read_await_ms": 0.699,
+     "write_await_ms": 0.31,
+     "read_mb": 27341,
+     "write_mb": 15659,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823655,
+     "reads": 234080,
+     "writes": 604856,
+     "read_await_ms": 0.682,
+     "write_await_ms": 0.343,
+     "read_mb": 27979,
+     "write_mb": 16308,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823715,
+     "reads": 234301,
+     "writes": 604771,
+     "read_await_ms": 0.675,
+     "write_await_ms": 0.356,
+     "read_mb": 27929,
+     "write_mb": 16203,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823775,
+     "reads": 229188,
+     "writes": 596707,
+     "read_await_ms": 0.695,
+     "write_await_ms": 0.32,
+     "read_mb": 28261,
+     "write_mb": 16099,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823835,
+     "reads": 230017,
+     "writes": 599866,
+     "read_await_ms": 0.665,
+     "write_await_ms": 0.345,
+     "read_mb": 27354,
+     "write_mb": 15562,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823895,
+     "reads": 232075,
+     "writes": 599355,
+     "read_await_ms": 0.67,
+     "write_await_ms": 0.333,
+     "read_mb": 27683,
+     "write_mb": 15561,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796823955,
+     "reads": 223788,
+     "writes": 591168,
+     "read_await_ms": 0.684,
+     "write_await_ms": 0.344,
+     "read_mb": 27709,
+     "write_mb": 15577,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824015,
+     "reads": 232104,
+     "writes": 599407,
+     "read_await_ms": 0.665,
+     "write_await_ms": 0.328,
+     "read_mb": 27689,
+     "write_mb": 15569,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824075,
+     "reads": 229025,
+     "writes": 602674,
+     "read_await_ms": 0.708,
+     "write_await_ms": 0.427,
+     "read_mb": 26825,
+     "write_mb": 15588,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824135,
+     "reads": 227711,
+     "writes": 592406,
+     "read_await_ms": 0.695,
+     "write_await_ms": 0.298,
+     "read_mb": 28355,
+     "write_mb": 15800,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824195,
+     "reads": 232044,
+     "writes": 602847,
+     "read_await_ms": 0.677,
+     "write_await_ms": 0.348,
+     "read_mb": 27659,
+     "write_mb": 15972,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824255,
+     "reads": 234919,
+     "writes": 606369,
+     "read_await_ms": 0.681,
+     "write_await_ms": 0.341,
+     "read_mb": 27995,
+     "write_mb": 16308,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824315,
+     "reads": 230850,
+     "writes": 599952,
+     "read_await_ms": 0.705,
+     "write_await_ms": 0.327,
+     "read_mb": 28475,
+     "write_mb": 16518,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824375,
+     "reads": 233184,
+     "writes": 598981,
+     "read_await_ms": 0.67,
+     "write_await_ms": 0.308,
+     "read_mb": 27981,
+     "write_mb": 15582,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824435,
+     "reads": 231465,
+     "writes": 599552,
+     "read_await_ms": 0.667,
+     "write_await_ms": 0.343,
+     "read_mb": 27609,
+     "write_mb": 15582,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824495,
+     "reads": 223102,
+     "writes": 591702,
+     "read_await_ms": 0.686,
+     "write_await_ms": 0.357,
+     "read_mb": 27595,
+     "write_mb": 15602,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824555,
+     "reads": 231062,
+     "writes": 599680,
+     "read_await_ms": 0.665,
+     "write_await_ms": 0.349,
+     "read_mb": 27518,
+     "write_mb": 15586,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824615,
+     "reads": 231189,
+     "writes": 599179,
+     "read_await_ms": 0.663,
+     "write_await_ms": 0.349,
+     "read_mb": 27571,
+     "write_mb": 15580,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824675,
+     "reads": 222530,
+     "writes": 591556,
+     "read_await_ms": 0.685,
+     "write_await_ms": 0.363,
+     "read_mb": 27499,
+     "write_mb": 15604,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824735,
+     "reads": 232605,
+     "writes": 602787,
+     "read_await_ms": 0.674,
+     "write_await_ms": 0.344,
+     "read_mb": 27749,
+     "write_mb": 15970,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824795,
+     "reads": 235460,
+     "writes": 606002,
+     "read_await_ms": 0.678,
+     "write_await_ms": 0.35,
+     "read_mb": 28128,
+     "write_mb": 16419,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824855,
+     "reads": 224445,
+     "writes": 594351,
+     "read_await_ms": 0.695,
+     "write_await_ms": 0.359,
+     "read_mb": 27791,
+     "write_mb": 16024,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824915,
+     "reads": 231038,
+     "writes": 600944,
+     "read_await_ms": 0.673,
+     "write_await_ms": 0.348,
+     "read_mb": 27501,
+     "write_mb": 15786,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796824975,
+     "reads": 235757,
+     "writes": 606128,
+     "read_await_ms": 0.677,
+     "write_await_ms": 0.334,
+     "read_mb": 27893,
+     "write_mb": 16095,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825035,
+     "reads": 230902,
+     "writes": 600232,
+     "read_await_ms": 0.669,
+     "write_await_ms": 0.351,
+     "read_mb": 27476,
+     "write_mb": 15652,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825095,
+     "reads": 225836,
+     "writes": 590943,
+     "read_await_ms": 0.692,
+     "write_await_ms": 0.305,
+     "read_mb": 28073,
+     "write_mb": 15565,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825155,
+     "reads": 230654,
+     "writes": 600172,
+     "read_await_ms": 0.669,
+     "write_await_ms": 0.346,
+     "read_mb": 27448,
+     "write_mb": 15605,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825215,
+     "reads": 231603,
+     "writes": 600583,
+     "read_await_ms": 0.67,
+     "write_await_ms": 0.348,
+     "read_mb": 27583,
+     "write_mb": 15664,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825276,
+     "reads": 223477,
+     "writes": 591236,
+     "read_await_ms": 0.691,
+     "write_await_ms": 0.343,
+     "read_mb": 27684,
+     "write_mb": 15577,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825336,
+     "reads": 233285,
+     "writes": 599751,
+     "read_await_ms": 0.672,
+     "write_await_ms": 0.315,
+     "read_mb": 27888,
+     "write_mb": 15604,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825396,
+     "reads": 227632,
+     "writes": 600204,
+     "read_await_ms": 0.675,
+     "write_await_ms": 0.326,
+     "read_mb": 27171,
+     "write_mb": 15687,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825456,
+     "reads": 230757,
+     "writes": 598989,
+     "read_await_ms": 0.711,
+     "write_await_ms": 0.306,
+     "read_mb": 28747,
+     "write_mb": 16648,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825516,
+     "reads": 242308,
+     "writes": 609281,
+     "read_await_ms": 0.696,
+     "write_await_ms": 0.274,
+     "read_mb": 29122,
+     "write_mb": 16820,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825576,
+     "reads": 230390,
+     "writes": 603236,
+     "read_await_ms": 0.718,
+     "write_await_ms": 0.423,
+     "read_mb": 27065,
+     "write_mb": 15635,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825636,
+     "reads": 198476,
+     "writes": 571401,
+     "read_await_ms": 0.675,
+     "write_await_ms": 0.271,
+     "read_mb": 24738,
+     "write_mb": 13354,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825696,
+     "reads": 235680,
+     "writes": 604957,
+     "read_await_ms": 0.681,
+     "write_await_ms": 0.328,
+     "read_mb": 28177,
+     "write_mb": 16314,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825756,
+     "reads": 239468,
+     "writes": 609697,
+     "read_await_ms": 0.695,
+     "write_await_ms": 0.331,
+     "read_mb": 28750,
+     "write_mb": 16962,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825816,
+     "reads": 226456,
+     "writes": 595826,
+     "read_await_ms": 0.688,
+     "write_await_ms": 0.352,
+     "read_mb": 27790,
+     "write_mb": 15881,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825876,
+     "reads": 231968,
+     "writes": 600210,
+     "read_await_ms": 0.667,
+     "write_await_ms": 0.342,
+     "read_mb": 27677,
+     "write_mb": 15628,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825936,
+     "reads": 232097,
+     "writes": 600309,
+     "read_await_ms": 0.662,
+     "write_await_ms": 0.351,
+     "read_mb": 27616,
+     "write_mb": 15634,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796825996,
+     "reads": 160340,
+     "writes": 551008,
+     "read_await_ms": 0.665,
+     "write_await_ms": 0.268,
+     "read_mb": 19888,
+     "write_mb": 11081,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796826056,
+     "reads": 688,
+     "writes": 465410,
+     "read_await_ms": 0.251,
+     "write_await_ms": 0.068,
+     "read_mb": 90,
+     "write_mb": 1931,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796826116,
+     "reads": 693,
+     "writes": 465752,
+     "read_await_ms": 0.251,
+     "write_await_ms": 0.068,
+     "read_mb": 91,
+     "write_mb": 1909,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796826176,
+     "reads": 687,
+     "writes": 464857,
+     "read_await_ms": 0.25,
+     "write_await_ms": 0.068,
+     "read_mb": 90,
+     "write_mb": 1930,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796826236,
+     "reads": 694,
+     "writes": 462355,
+     "read_await_ms": 0.255,
+     "write_await_ms": 0.067,
+     "read_mb": 91,
+     "write_mb": 1895,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796826296,
+     "reads": 105615,
+     "writes": 447563,
+     "read_await_ms": 2.095,
+     "write_await_ms": 0.827,
+     "read_mb": 12978,
+     "write_mb": 4043,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796826356,
+     "reads": 270604,
+     "writes": 264387,
+     "read_await_ms": 1.146,
+     "write_await_ms": 0.725,
+     "read_mb": 32859,
+     "write_mb": 3432,
+     "discard_mb": 0
+    },
+    {
+     "at": 1796826416,
+     "reads": 46971,
+     "writes": 637,
+     "read_await_ms": 0.443,
+     "write_await_ms": 0.116,
+     "read_mb": 6116,
+     "write_mb": 5,
+     "discard_mb": 229798
+    }
+   ],
+   "runs": [
+    {
+     "arm": "a",
+     "valid": true,
+     "window": [
+      1796820471.4,
+      1796822872.4
+     ],
+     "window_secs": 2401,
+     "light": {
+      "saves": 401,
+      "converged_share": 1.0,
+      "outcomes": {
+       "saved": 401
+      },
+      "pause_ms": {
+       "n": 401,
+       "p50": 5,
+       "p99": 26,
+       "max": 40
+      },
+      "restore_point_age_secs": {
+       "n": 8109,
+       "p50": 63,
+       "p99": 148,
+       "max": 193
+      },
+      "save_behind_share": 0.047,
+      "write_iops_mean": 300.0,
+      "write_latency_us": {
+       "latency_us_mean_of_means": 1331.2,
+       "latency_us_p50_pooled": 222,
+       "latency_us_p99_pooled": 10238,
+       "latency_us_p99_worst_writer": 12286,
+       "latency_us_max": 29930
+      }
+     },
+     "heavy": {
+      "saves": 23,
+      "converged_share": 1.0,
+      "outcomes": {
+       "saved": 23
+      },
+      "pause_ms": {
+       "n": 23,
+       "p50": 11,
+       "p99": 16,
+       "max": 16
+      },
+      "restore_point_age_secs": {
+       "n": 477,
+       "p50": 61,
+       "p99": 136,
+       "max": 146
+      },
+      "save_behind_share": 0.034,
+      "write_iops_mean": 2699.1,
+      "write_latency_us": {
+       "latency_us_mean_of_means": 2962.7,
+       "latency_us_p50_pooled": 126,
+       "latency_us_p99_pooled": 114686,
+       "latency_us_p99_worst_writer": 114686,
+       "latency_us_max": 110855
+      }
+     },
+     "heavy_rate_with_saves_over_autosave_off": 1.0352,
+     "heavy_iops": {
+      "with_saves": 2699.1,
+      "autosave_off": 2607.4
+     },
+     "cut_hold_us": {
+      "count": 1295,
+      "p50_us": 3070,
+      "p99_us": 16382,
+      "max_us": 40842.8
+     },
+     "last_copy_us": {
+      "count": 425,
+      "p50_us": 1534,
+      "p99_us": 24574,
+      "max_us": 40508.6
+     },
+     "overruns": 0,
+     "last_copies": null,
+     "drive": {
+      "write_mb_per_s": 230.4,
+      "write_iops": 9548,
+      "read_mb_per_s": 397.1,
+      "read_iops": 3254,
+      "discard_mb": 0.0,
+      "read_await_ms": 1.076,
+      "write_await_ms": 1.059
+     },
+     "node_cpu_cores": 2.49,
+     "light_saves_by_quarter": [
+      {
+       "saves": 85,
+       "uploaded_mb_mean": 708.2,
+       "upload_ms_mean": 11400.1,
+       "queued_ms_mean": 26911.4
+      },
+      {
+       "saves": 94,
+       "uploaded_mb_mean": 492.9,
+       "upload_ms_mean": 8975.9,
+       "queued_ms_mean": 23563.2
+      },
+      {
+       "saves": 107,
+       "uploaded_mb_mean": 380.7,
+       "upload_ms_mean": 7341.6,
+       "queued_ms_mean": 20650.1
+      },
+      {
+       "saves": 115,
+       "uploaded_mb_mean": 324.9,
+       "upload_ms_mean": 6406.8,
+       "queued_ms_mean": 19481.2
+      }
+     ]
+    },
+    {
+     "arm": "d2",
+     "valid": true,
+     "window": [
+      1796823544.0,
+      1796825944.9
+     ],
+     "window_secs": 2401,
+     "light": {
+      "saves": 461,
+      "converged_share": 1.0,
+      "outcomes": {
+       "saved": 461
+      },
+      "pause_ms": {
+       "n": 461,
+       "p50": 5,
+       "p99": 9,
+       "max": 10
+      },
+      "restore_point_age_secs": {
+       "n": 8109,
+       "p50": 54,
+       "p99": 98,
+       "max": 105
+      },
+      "save_behind_share": 0.0,
+      "write_iops_mean": 300.0,
+      "write_latency_us": {
+       "latency_us_mean_of_means": 521.4,
+       "latency_us_p50_pooled": 222,
+       "latency_us_p99_pooled": 3582,
+       "latency_us_p99_worst_writer": 3582,
+       "latency_us_max": 17991
+      }
+     },
+     "heavy": {
+      "saves": 27,
+      "converged_share": 1.0,
+      "outcomes": {
+       "saved": 27
+      },
+      "pause_ms": {
+       "n": 27,
+       "p50": 10,
+       "p99": 14,
+       "max": 14
+      },
+      "restore_point_age_secs": {
+       "n": 477,
+       "p50": 54,
+       "p99": 98,
+       "max": 101
+      },
+      "save_behind_share": 0.0,
+      "write_iops_mean": 2799.2,
+      "write_latency_us": {
+       "latency_us_mean_of_means": 2856.7,
+       "latency_us_p50_pooled": 158,
+       "latency_us_p99_pooled": 114686,
+       "latency_us_p99_worst_writer": 114686,
+       "latency_us_max": 113155
+      }
+     },
+     "heavy_rate_with_saves_over_autosave_off": 1.0699,
+     "heavy_iops": {
+      "with_saves": 2799.2,
+      "autosave_off": 2616.3
+     },
+     "cut_hold_us": {
+      "count": 1492,
+      "p50_us": 3582,
+      "p99_us": 10238,
+      "max_us": 14946.2
+     },
+     "last_copy_us": {
+      "count": 488,
+      "p50_us": 1534,
+      "p99_us": 10238,
+      "max_us": 14249.5
+     },
+     "overruns": 0,
+     "last_copies": {
+      "admitted": 488,
+      "over_budget": 0,
+      "over_budget_ms": null,
+      "capped": 0,
+      "took_over_estimate": {
+       "n": 488,
+       "p50": 0.4,
+       "p99": 1.1,
+       "max": 2.46
+      },
+      "copy_ms": {
+       "n": 488,
+       "p50": 1.3,
+       "p99": 9.5,
+       "max": 14.2
+      },
+      "early_rounds": 488
+     },
+     "drive": {
+      "write_mb_per_s": 263.7,
+      "write_iops": 9980,
+      "read_mb_per_s": 461.9,
+      "read_iops": 3829,
+      "discard_mb": 0.0,
+      "read_await_ms": 0.682,
+      "write_await_ms": 0.339
+     },
+     "node_cpu_cores": 2.694,
+     "light_saves_by_quarter": [
+      {
+       "saves": 116,
+       "uploaded_mb_mean": 294.6,
+       "upload_ms_mean": 6364.6,
+       "queued_ms_mean": 19410.3
+      },
+      {
+       "saves": 115,
+       "uploaded_mb_mean": 294.4,
+       "upload_ms_mean": 6337.7,
+       "queued_ms_mean": 19396.3
+      },
+      {
+       "saves": 115,
+       "uploaded_mb_mean": 294.3,
+       "upload_ms_mean": 6351.6,
+       "queued_ms_mean": 19467.5
+      },
+      {
+       "saves": 115,
+       "uploaded_mb_mean": 294.4,
+       "upload_ms_mean": 6516.9,
+       "queued_ms_mean": 19460.4
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "skipped": {
+  "bm-b slow-state check": "not run: the node's take did not produce the slow state on bm-c's PM983, and the fio and emulation runs already measure how bm-b's consumer drive treats depth, which is what the turns' depth acts on; the take check on bm-b would have held the shared lab lock for about an hour (decided by the coordinator, 2026-12-09).",
+  "repeat of the winner": "not run: the release's final chain runs the G1 sandwich again on the final candidate (decided by the coordinator, 2026-12-09)."
+ },
+ "images": "the base image and kernel 6.8.0-151 were the pinned archives, built through a retrying proxy on another lab host and copied here with their SHA-256 checked; nothing was built from another mirror.",
+ "conclusion": {
+  "depth": "measured, PM983 (bm-c): beside the guests' writes, copies moved 605 MiB/s at D = 1, 737-741 at 2, 837-838 at 3, 827 at 4; the guests' write p99 was 0.32, 0.82-0.86, 2.4-2.5 and 4.2 ms (1.0-1.3 ms at D = 2 beside an upload or a second save). Beside an upload's reads at 115 MB/s: 665-695 MiB/s at D = 2, 802-806 at D = 3. The drive copies about 840 MiB/s at most: two saves at D = 2 got 410-416 MiB/s each, at D = 3 419. A write costing 2 MiB (writes alone at D = 2) moved 581-665 MiB/s. MZVL2 (bm-b, shared host): 579 MiB/s at D = 1 with a guests' p99 of 0.77 ms, 696-726 at D = 2 with 1.96-1.97 ms, 723-785 at D = 3 with 2.1 ms; 661 at D = 2 beside an upload, 693 at D = 3, 370 each for two saves at D = 2.",
+  "deadline": "arithmetic from the measured rates, inferred for the node: a 50 GiB disk rewritten whole with data that does not compress needs its staging at 687 MiB/s to meet 540 s with nothing else in it (110 MiB/s upload, 465.5 s); D = 2 leaves about 5 s on the PM983 and 1-4 s on the MZVL2, and can miss beside an upload (661-695 MiB/s: 539-543 s); ADR 0027's 30 s allowance needs 1,149 MiB/s, which no depth gave on either drive measured (the PM983 copies about 840 MiB/s at most).",
+  "slow_state": "measured on bm-c only: not produced by the node's take (see take_check).",
+  "arms": "measured, one run each, fixed order a then d2, bm-c, normal state, over each 40-minute window: the light writers' write latency p99 was 10.24 ms with a and 3.58 ms with d2 (worst writer 12.3 against 3.6 ms, mean of means 1.33 against 0.52 ms); pauses p99 26 against 9 ms; cut holds p99/max 16.4/40.8 against 10.2/14.9 ms; no overrun and no not_converged in either; the heavy writer kept its rate in both (with saves over autosave off 1.035 and 1.070; 2,699 and 2,799 IOPS) and its p99 was 114.7 ms in both. d2's last copies: 488 admitted, all in early rounds, none over its 15 ms budget, none at the cap; their time over their estimate p50 0.4, p99 1.1, max 2.46.",
+  "confound": "measured: the two windows did not carry the same uploads. a ran first, on writer files still holding the random fill made at preparation, which its saves uploaded as the writers overwrote them with compressible blocks: its light saves uploaded 708, 493, 381 and 325 MB each on average in its four quarters, d2's 294-295 in all four (light_saves_by_quarter). So a's fewer saves (401 against 461; heavy 23 against 27) and older restore points (63/148/193 against 54/98/105 s at p50/p99/max) are not shown to come from d2's build: in a's last quarter its light saves were as many as d2's in a quarter (115 against 115-116), their uploads still about 10% larger (325 against 294 MB), and their upload and lane wait about the same (6.4 against 6.3-6.5 s, 19.5 against 19.4-19.5 s). The pauses (p99 26 against 9 ms) and cut holds (p99/max 16.4/40.8 against 10.2/14.9 ms) are over the whole windows too.",
+  "latency_attribution": "The light writers' latency was recorded over the whole window only (per writer: mean, p50, p99, max; no time series), so a's latency in its last quarter, with uploads like d2's, is not known: that d2's build causes the lower p99 is inferred from the drive's await alone: in a's last ten minutes the drive moved about what it moved under d2 (26.9-27.8 GB of reads and 15.4-16.1 GB of writes a minute, against 24.7-29.1 and 13.4-17.0 over d2's window) with a write await of 1.51-1.61 ms against 0.27-0.43 ms (drive_minutes whose minute, ending at `at`, lies wholly inside the run's `window`). Earlier in a's window, with its larger uploads, the drive did 15.2-26.8 GB of reads a minute at a write await of 0.10-1.50 ms. The drive's await is that of all its writes (the guests' and the copies'), not the guests' latency.",
+  "caveats": "One run per arm, always a first: order effects (a ran right after the take's wipe of the group, d2 after a) are not excluded. a's first quarters carried larger uploads (see confound), and what was recorded per quarter does not include the writers' latency (see latency_attribution). d2 differs from a in three ways at once (turns at D = 2, held last copies first, the drive-time estimate): a difference between them is d2's build's, not shown to come from one of the three. The arms ran on one drive (bm-c's PM983), in its normal state; whether the MZVL2 has a slow state after a take was not tried. d2 is a build before the registration rewrite (see arms.lab_build). The emulation is not the node. bm-b was shared with other workers."
+ }
+}

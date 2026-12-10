@@ -1,0 +1,12 @@
+{
+  "experiment": "exp12a_host_docker0_and_container_isolation",
+  "timestamp": "2026-11-30T22:43:23Z",
+  "host_docker0_ip": "172.17.0.1",
+  "host_container_ip": "172.17.0.2",
+  "positive_control_host_docker0": true,
+  "positive_control_host_container": true,
+  "vm_blocked_from_host_docker0_19999": true,
+  "vm_blocked_from_host_container_19998": true,
+  "vm_outbound_https_ok": true,
+  "passed": true
+}

@@ -1,0 +1,4044 @@
+{
+ "about": {
+  "experiment": "exp27: qemu-storage-daemon (QSD) over vhost-user-blk as the disk of a Cloud Hypervisor VM, its dirty bitmap as the change tracker, copy-before-write + snapshot-access as the capture",
+  "date": "2026-12-03",
+  "host": "fresh-1: EPYC 8024P 8c/16t, 62 GiB, PM9A3 960 GB (power-loss protected, queue write_cache 'write through'), Ubuntu 24.04, kernel 6.8.0-146 until the first reboot (q1, day0, q6 kill V/N/U), then 6.8.0-151; guest kernel 6.8.0-146",
+  "software": {
+   "qemu-utils": "1:8.2.2+ds-0ubuntu1.18 (unpatched package)",
+   "cloud-hypervisor": "v55.0",
+   "thin-provisioning-tools": "0.9.0"
+  },
+  "scripts": "spike/exp27_*; no product code; the node is replaced by a python harness (its QMP/NBD client time is in the numbers)",
+  "arms": "D: CH opens the volume itself (today). Dshm: D with shared memory. V: QSD vhost-user-blk with the config space preset to wce=1. V0: V without the preset. Vwt: export writethrough=on. N: QSD NBD + nbd-client. U: QSD VDUSE.",
+  "scope_changes": "The coordinator cut the scope twice during the run: NBD, VDUSE and fallocated files were dropped after their kill tests; the rest was run on thick linear volumes (perf, pause, ram, build, boot, saves, side_full, race, hung, discard, upload, jail, oom, bindsto, guest_reboot, full_compare). day0/floods, cache_type_toggle, failures_thin and crash_rounds_thin ran on a thin pool.",
+  "disks_used": "perf, build, boot, saves, side_full and the rest: root and data disks on linear volumes. pause and ram_48: data disks linear, root disks thin clones. 48-VM runs use 1 GiB guests (48 x 2 GiB does not fit the host).",
+  "graph": "host_device(O_DIRECT, io_uring) 'disk' with a 1 MiB in-memory dirty bitmap <- raw 'root' <- throttle filter (3,000 IOPS, 150 MiB/s) <- vhost-user-blk export. Capture: vm.pause, transaction(new point bitmap = live, clear live), blockdev-add copy-before-write, blockdev-reopen root onto it, vm.resume, snapshot-access + read-only NBD export. Side store: qcow2 on a linear volume whose size is the cap.",
+  "crash_consistency_note": "Writes that the guest had in flight at vm.pause may land on either side of the cut (vm.pause does not drain a vhost-user ring); no completed write can. Outside review called that unsound; it is what any power cut does to in-flight writes, and the paused semantic run checks it. The exact saves prove the cut was still by finding the new live bitmap empty after the oracle copy.",
+  "harness_mistakes": [
+   "The first save batches were stopped: one leaked 63 GiB in the harness's NBD client (its process was OOM-killed at 103 exact saves, no mismatch), one counted a failing guest command as a full side store; both were rerun.",
+   "The first hung-side run did not block the guest (nothing dirty); rerun with a whole-disk filter. fio's 2 s ramp hides stalls in its first 2 s, so the wrapped timeouts (T=5 -> 0.7 s, T=10 -> 1.4 s by the source) show no stall.",
+   "The first 120 side-full rounds broke at 0.6 s, inside fio's ramp, and rewrote every granule of the point; side_full is the rerun without a ramp and with 3/4 of the point left alone. In perf, 'full' without a limit also breaks inside the ramp; at the limit it breaks about 5 s in and is measured.",
+   "crash_rounds_thin cannot fail for the wce=0 control: the record sequence (step 40503 modulo 60000, gcd 3) visits only 20,000 chunks and every fast arm had wrapped, so no new mapping was open at the reboot. The durability evidence for wce is flush_calls.",
+   "exact saves: 'reader_drop' ends the reader cleanly half way, and the qmp_dies injections reuse the harness's knowledge of the names; a real node process death with durable records was not tested. 'acked_missing' of the semantic runs is not computed (failures go to 'bad').",
+   "oom: fio's buffers were page aligned, so QSD's bounce buffers were not exercised; systemd's Result was read after --collect had dropped the unit, the kernel log shows the memcg OOM kill of qemu-storage-daemon.",
+   "floods: the guest never wrote in the flush flood, so QEMU skipped the host's fsync; the rates are guest operation rates. discard: pool_before/after are of a pool the disk is not in.",
+   "CPU per I/O of perf can be off by about 10% (systemctl show is spawned around the measurement); max values can include CPU-quota throttling of the 2-vCPU slice (16-30 ms) in every arm.",
+   "Host shared-memory THP: the image's default is shmem_enabled=never; thp_and_random_access set it and left 'advise' for everything after it (perf, ram, build, boot, saves). memory_charging states it per run."
+  ]
+ },
+ "conclusions": {
+  "C1_verdict": "Works with stock packages once the node presets wce. Data-safety tests found no loss in the tested cases. It stays a fallback candidate. That the kernel-marker design is preferred is a judgment: exp27 did not measure it.",
+  "C2_performance": "At the limit (1 VM): V reaches 2,992-3,000 IOPS and 150 MiB/s; QD32 4k p50 10.7 / p99 11-12 ms, smoother than D (p50 0.9, p99 101 ms, 2,911-2,923 IOPS) but with a p50 12 times higher; QD1 p50 +16-18 us, p99 1.2 ms against 0.13-0.18 ms; 1 MiB QD4 p50 27 ms against 1.2-2.9. No limit: QD1 write and fdatasync medians within 5%, QD1 read -5%, QD32 4k 52-76% faster, 1 MiB read +13%, 1 MiB write equal. Held (whole-disk filter, worst case): QD1 write p50 281 us against 63, 1 MiB write 527 against 1,441 MiB/s, fdatasync at the limit 2,608 against 3,000 IOPS. ripgrep build +3.1% (36.55 against 35.46 s, ranges do not overlap). Boot to agent equal, activation to agent +24 ms.",
+  "C3_cpu_ram": "48 VMs at 3,000 IOPS QD32 4k: host 11.0-11.2 of 16 threads against 5.0-5.1; QSD itself 3.6-3.8. At saturation (fdatasync, 1 MiB write) 1.0-1.1 times. One VM at the limit, QD32 4k: 88-114 us of host CPU per I/O against 44-64, held 135-191 (1 MiB QD4: 1,223-1,260 against 728-1,008, held 2,001; QD1 and fdatasync: 195-374 against 224-446, held 195-434). RAM: 3.4-4.0 MiB per QSD idle and after the 48-VM load, 8 MiB observed peak under 1 MiB QD128 without a point, 55 MiB observed peak under a held whole-disk point with 4k-1 MiB requests at QD128; by the source up to 128 MiB of copy buffers per held point. Guest RAM: charged to whoever touches a page first. Ubuntu guests zero pages at allocation, so CH is charged; a guest booted with init_on_alloc=0 got 1,466-1,641 MiB charged to QSD, and a 256 MiB limit on QSD's own unit then killed QSD. A limit on a slice over both units (guest RAM + 160 MiB) held with no event while no point was held (the slice reached 2,067 of 2,208 MiB); under a held point it was not tested. Shared memory kept huge pages with shmem_enabled=advise and always; with never, the host's default, it had none and random memory access is 13% slower (172 against 153 ns). With advise only pages CH touches first are huge (QSD maps without madvise): with init_on_alloc=0 in the guest 554 of 2,046 MiB were.",
+  "C4_pause": "1 VM at the limit: take p50 7.1 / max 12.1 ms, drop p50 15 / max 29 ms. 48 VMs at the same instant: idle p50 25 / max 62 ms; 300 IOPS each p50 54 / p99 168 / max 215; at the limit p50 53 / p99 251 / max 347, drop p50 369 / max 755.",
+  "C5_correctness": "560 exact saves byte-identical (cut proven still), 313 other attempts with injected failures (42 of them QSD kills, with 39 full saves after them), 3 Finals, 200 semantic saves with 40 mount+e2fsck, 0 failures; controls caught a left-out granule and a bypassing write. Forced race: 10/10 point reads wrong without the trailing probe, 10/10 caught by it. Not covered: a node process dying with durable records, a node dying between upload, Control's commit and release.",
+  "C6_side_store": "Full 100/100 (no ramp): 0 guest errors, guest write max 16.9 ms (the throttle's own spread), every save failed, the bits of granules the guest did not rewrite came back every time. A hung side device stalls a guest write for cbw-timeout (2.0 and 4.0 s measured; above 4 s the 32-bit nanoseconds wrap; 0, the default, is no bound), and any graph change while it hangs, release included, stops all guest I/O until the device answers.",
+  "C7_discard": "fstrim and blkdiscard under a held point reach neither disk nor bitmap nor side store (default discard=ignore). Write-zeroes are writes: 1 GiB of them fills a side store and breaks the save.",
+  "C8_failures": "Stock export: the guest sends no flushes (0 of 2,000). Preset by one vhost-user SET_CONFIG before CH; survives a guest reboot. Any guest write to cache_type, even of the same value, makes QSD drop the connection: with I/O in flight that I/O never completes; idle, 'write through' silently turns the guest's flushes off. QSD dead: guest I/O freezes without errors, a new QSD on the socket does not bring it back; BindsTo= ended CH in 1.5 s without a node. QSD hung but alive: nothing ends it by itself. Bitmap lost with QSD: full compare (20 GiB read + sha256 offline 4.5 s on 8 threads, 21.9 s on 1). Persistent bitmaps are refused on raw.",
+  "C9_limits": "Flushes are not throttled by QSD, and with discard=ignore discards are answered before the throttle; only the slice's CPU quota bounds them. Guest operation rates from one VM: 91k fsync/s, 20k discards/s (D: 16.6k, 0). The two read-only images of a VM would need exports in the same throttle group or stay on CH's separate limiter.",
+  "C10_security": "QSD ran with uid, no capability, seccomp, no network, an empty root plus /usr and its volumes, sharing the VM's uid; the side volume was bound at start. Not shown: separate uid, the 16-file/64 KiB run directory, side volumes attached later (QSD 8.2.2 has no add-fd), the node's parsing of QMP and NBD from a hostile QSD, scrubbing of a reused side volume or of a thick disk before another tenant gets it.",
+  "C11_removed_variants": "VDUSE: after a QSD kill `vdpa dev del` and lvs stayed in D until a reboot. NBD: guest writes fail with EIO. Fallocated files with no space left: ext4 (avail 0) EIO on 2-65 of 2M first writes per disk, XFS on 69-78% of writes.",
+  "C12_code": "Estimate, not measured: about 1,700-2,200 lines in the node (the sibling's fleece, QMP and NBD clients are 1,440) plus hardening of two parsers, against removal of the thin compare and its metadata-snapshot lock."
+ },
+ "not_tested": [
+  "the competitor (pre-copy with a kernel write marker)",
+  "a node process dying with durable records; dying between upload, Control's commit and release",
+  "save progress with realistic side caps and slow uploads; concurrent saves with uploads on 48 VMs",
+  "a slice memory limit and its OOM victim while a point is held; misaligned guest buffers (QSD bounce buffers); shmem_enabled=always with a guest that does not zero pages",
+  "resize of a disk with a bitmap or a held point",
+  "the product's three-disk layout (two read-only images beside the disk) under one limit",
+  "zeroing a thick disk or a side volume before another tenant gets it, and what it costs at create",
+  "the jail with a separate uid, the bounded run directory, and side volumes attached after the start",
+  "a hostile QSD against the node's QMP and NBD clients; fuzzing of the vhost-user rings",
+  "guests other than Ubuntu 24.04 with its 6.8 kernel",
+  "power loss (sysrq-b keeps the drive powered) and a drive with a volatile cache",
+  "more than one vhost queue; QSD iothreads; QEMU newer than 8.2.2"
+ ],
+ "perf": {
+  "median_of_rounds": {
+   "at_limit": {
+    "randread_4k_q1": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 2104,
+      "mib_s": 8.2,
+      "p50_us": 129.5,
+      "p50_us_range": [
+       125.4,
+       130.6
+      ],
+      "iops_range": [
+       2093,
+       2129
+      ],
+      "p99_us": 183.3,
+      "max_us_worst": 100694,
+      "units_cpu_us_per_io": 319.9,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 328.8
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 2999,
+      "mib_s": 11.7,
+      "p50_us": 146.4,
+      "p50_us_range": [
+       144.4,
+       148.5
+      ],
+      "iops_range": [
+       2999,
+       2999
+      ],
+      "p99_us": 1204.2,
+      "max_us_worst": 3295,
+      "units_cpu_us_per_io": 245.6,
+      "qsd_cpu_us_per_io": 48.1,
+      "host_cpu_us_per_io": 267.3
+     }
+    },
+    "randread_4k_q32": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 2911,
+      "mib_s": 11.4,
+      "p50_us": 921.6,
+      "p50_us_range": [
+       823.3,
+       962.6
+      ],
+      "iops_range": [
+       2895,
+       2918
+      ],
+      "p99_us": 101187.6,
+      "max_us_worst": 102861,
+      "units_cpu_us_per_io": 43.7,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 63.9
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 2998,
+      "mib_s": 11.7,
+      "p50_us": 10682.4,
+      "p50_us_range": [
+       10682.4,
+       10682.4
+      ],
+      "iops_range": [
+       2997,
+       2998
+      ],
+      "p99_us": 11206.7,
+      "max_us_worst": 21553,
+      "units_cpu_us_per_io": 101.0,
+      "qsd_cpu_us_per_io": 35.6,
+      "host_cpu_us_per_io": 87.6
+     },
+     "V_held": {
+      "rounds": 3,
+      "iops": 2996,
+      "mib_s": 11.7,
+      "p50_us": 10682.4,
+      "p50_us_range": [
+       10682.4,
+       10682.4
+      ],
+      "iops_range": [
+       2996,
+       2997
+      ],
+      "p99_us": 11599.9,
+      "max_us_worst": 21625,
+      "units_cpu_us_per_io": 124.4,
+      "qsd_cpu_us_per_io": 32.1,
+      "host_cpu_us_per_io": 134.8,
+      "point_broken_rounds": 0
+     },
+     "V_full": {
+      "rounds": 3,
+      "iops": 2996,
+      "mib_s": 11.7,
+      "p50_us": 10682.4,
+      "p50_us_range": [
+       10682.4,
+       10682.4
+      ],
+      "iops_range": [
+       2996,
+       2996
+      ],
+      "p99_us": 11468.8,
+      "max_us_worst": 21475,
+      "units_cpu_us_per_io": 135.2,
+      "qsd_cpu_us_per_io": 40.7,
+      "host_cpu_us_per_io": 162.4,
+      "point_broken_rounds": 0
+     }
+    },
+    "randwrite_4k_q1": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 2362,
+      "mib_s": 9.2,
+      "p50_us": 78.3,
+      "p50_us_range": [
+       73.2,
+       81.4
+      ],
+      "iops_range": [
+       2319,
+       2397
+      ],
+      "p99_us": 129.5,
+      "max_us_worst": 100641,
+      "units_cpu_us_per_io": 204.3,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 223.5
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 2995,
+      "mib_s": 11.7,
+      "p50_us": 95.7,
+      "p50_us_range": [
+       88.6,
+       97.8
+      ],
+      "iops_range": [
+       2994,
+       2995
+      ],
+      "p99_us": 1155.1,
+      "max_us_worst": 2873,
+      "units_cpu_us_per_io": 188.5,
+      "qsd_cpu_us_per_io": 47.2,
+      "host_cpu_us_per_io": 194.5
+     },
+     "V_held": {
+      "rounds": 3,
+      "iops": 3000,
+      "mib_s": 11.7,
+      "p50_us": 292.9,
+      "p50_us_range": [
+       284.7,
+       301.1
+      ],
+      "iops_range": [
+       3000,
+       3006
+      ],
+      "p99_us": 1351.7,
+      "max_us_worst": 2034,
+      "units_cpu_us_per_io": 214.0,
+      "qsd_cpu_us_per_io": 112.2,
+      "host_cpu_us_per_io": 195.2,
+      "point_broken_rounds": 0
+     },
+     "V_full": {
+      "rounds": 3,
+      "iops": 3000,
+      "mib_s": 11.7,
+      "p50_us": 106.0,
+      "p50_us_range": [
+       106.0,
+       110.1
+      ],
+      "iops_range": [
+       3000,
+       3007
+      ],
+      "p99_us": 1220.6,
+      "max_us_worst": 3443,
+      "units_cpu_us_per_io": 205.5,
+      "qsd_cpu_us_per_io": 81.2,
+      "host_cpu_us_per_io": 180.7,
+      "point_broken_rounds": 3
+     }
+    },
+    "randwrite_4k_q32": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 2923,
+      "mib_s": 11.4,
+      "p50_us": 864.3,
+      "p50_us_range": [
+       831.5,
+       897.0
+      ],
+      "iops_range": [
+       2893,
+       2928
+      ],
+      "p99_us": 101187.6,
+      "max_us_worst": 104039,
+      "units_cpu_us_per_io": 39.8,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 44.4
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 2998,
+      "mib_s": 11.7,
+      "p50_us": 10813.4,
+      "p50_us_range": [
+       10682.4,
+       10813.4
+      ],
+      "iops_range": [
+       2997,
+       2998
+      ],
+      "p99_us": 11468.8,
+      "max_us_worst": 20941,
+      "units_cpu_us_per_io": 92.9,
+      "qsd_cpu_us_per_io": 31.0,
+      "host_cpu_us_per_io": 114.2
+     },
+     "V_held": {
+      "rounds": 3,
+      "iops": 2992,
+      "mib_s": 11.7,
+      "p50_us": 10682.4,
+      "p50_us_range": [
+       10682.4,
+       10682.4
+      ],
+      "iops_range": [
+       2992,
+       2993
+      ],
+      "p99_us": 11862.0,
+      "max_us_worst": 20931,
+      "units_cpu_us_per_io": 196.9,
+      "qsd_cpu_us_per_io": 102.8,
+      "host_cpu_us_per_io": 190.8,
+      "point_broken_rounds": 0
+     },
+     "V_full": {
+      "rounds": 3,
+      "iops": 2993,
+      "mib_s": 11.7,
+      "p50_us": 10813.4,
+      "p50_us_range": [
+       10813.4,
+       10813.4
+      ],
+      "iops_range": [
+       2992,
+       2993
+      ],
+      "p99_us": 11730.9,
+      "max_us_worst": 21068,
+      "units_cpu_us_per_io": 134.0,
+      "qsd_cpu_us_per_io": 65.4,
+      "host_cpu_us_per_io": 110.5,
+      "point_broken_rounds": 3
+     }
+    },
+    "seqread_1m_q4": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 150,
+      "mib_s": 150.2,
+      "p50_us": 1204.2,
+      "p50_us_range": [
+       1171.5,
+       1450.0
+      ],
+      "iops_range": [
+       150,
+       150
+      ],
+      "p99_us": 101187.6,
+      "max_us_worst": 102603,
+      "units_cpu_us_per_io": 636.3,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 1008.4
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 150,
+      "mib_s": 150.0,
+      "p50_us": 26607.6,
+      "p50_us_range": [
+       26607.6,
+       26869.8
+      ],
+      "iops_range": [
+       150,
+       150
+      ],
+      "p99_us": 27394.0,
+      "max_us_worst": 39964,
+      "units_cpu_us_per_io": 1031.4,
+      "qsd_cpu_us_per_io": 462.0,
+      "host_cpu_us_per_io": 1259.9
+     }
+    },
+    "seqwrite_1m_q4": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 150,
+      "mib_s": 150.2,
+      "p50_us": 2900.0,
+      "p50_us_range": [
+       2900.0,
+       2900.0
+      ],
+      "iops_range": [
+       150,
+       150
+      ],
+      "p99_us": 102236.2,
+      "max_us_worst": 103161,
+      "units_cpu_us_per_io": 673.1,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 727.7
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 150,
+      "mib_s": 150.0,
+      "p50_us": 26607.6,
+      "p50_us_range": [
+       26607.6,
+       26607.6
+      ],
+      "iops_range": [
+       150,
+       150
+      ],
+      "p99_us": 27131.9,
+      "max_us_worst": 40109,
+      "units_cpu_us_per_io": 1012.3,
+      "qsd_cpu_us_per_io": 450.4,
+      "host_cpu_us_per_io": 1222.8
+     },
+     "V_held": {
+      "rounds": 3,
+      "iops": 150,
+      "mib_s": 150.0,
+      "p50_us": 26607.6,
+      "p50_us_range": [
+       26607.6,
+       26607.6
+      ],
+      "iops_range": [
+       150,
+       150
+      ],
+      "p99_us": 27394.0,
+      "max_us_worst": 39925,
+      "units_cpu_us_per_io": 1670.6,
+      "qsd_cpu_us_per_io": 1112.1,
+      "host_cpu_us_per_io": 2001.3,
+      "point_broken_rounds": 0
+     },
+     "V_full": {
+      "rounds": 3,
+      "iops": 150,
+      "mib_s": 150.0,
+      "p50_us": 26607.6,
+      "p50_us_range": [
+       26607.6,
+       26607.6
+      ],
+      "iops_range": [
+       150,
+       150
+      ],
+      "p99_us": 27394.0,
+      "max_us_worst": 40010,
+      "units_cpu_us_per_io": 1335.6,
+      "qsd_cpu_us_per_io": 779.7,
+      "host_cpu_us_per_io": 2090.6,
+      "point_broken_rounds": 3
+     }
+    },
+    "write_4k_fdatasync": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 1195,
+      "mib_s": 4.7,
+      "p50_us": 82.4,
+      "p50_us_range": [
+       77.3,
+       82.4
+      ],
+      "iops_range": [
+       1187,
+       1207
+      ],
+      "p99_us": 136.2,
+      "max_us_worst": 100618,
+      "units_cpu_us_per_io": 437.0,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 446.2
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 3000,
+      "mib_s": 11.7,
+      "p50_us": 82.4,
+      "p50_us_range": [
+       81.4,
+       97.8
+      ],
+      "iops_range": [
+       3000,
+       3000
+      ],
+      "p99_us": 1138.7,
+      "max_us_worst": 3531,
+      "units_cpu_us_per_io": 360.3,
+      "qsd_cpu_us_per_io": 92.7,
+      "host_cpu_us_per_io": 374.0
+     },
+     "V_held": {
+      "rounds": 3,
+      "iops": 2608,
+      "mib_s": 10.2,
+      "p50_us": 301.1,
+      "p50_us_range": [
+       297.0,
+       301.1
+      ],
+      "iops_range": [
+       2604,
+       2626
+      ],
+      "p99_us": 399.4,
+      "max_us_worst": 2362,
+      "units_cpu_us_per_io": 389.7,
+      "qsd_cpu_us_per_io": 166.7,
+      "host_cpu_us_per_io": 434.4,
+      "point_broken_rounds": 0
+     },
+     "V_full": {
+      "rounds": 3,
+      "iops": 2851,
+      "mib_s": 11.1,
+      "p50_us": 100.9,
+      "p50_us_range": [
+       96.8,
+       101.9
+      ],
+      "iops_range": [
+       2800,
+       2884
+      ],
+      "p99_us": 1138.7,
+      "max_us_worst": 15527,
+      "units_cpu_us_per_io": 369.8,
+      "qsd_cpu_us_per_io": 129.7,
+      "host_cpu_us_per_io": 334.6,
+      "point_broken_rounds": 3
+     }
+    }
+   },
+   "no_limit": {
+    "randread_4k_q1": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 7680,
+      "mib_s": 30.0,
+      "p50_us": 113.2,
+      "p50_us_range": [
+       113.2,
+       114.2
+      ],
+      "iops_range": [
+       7347,
+       7981
+      ],
+      "p99_us": 142.3,
+      "max_us_worst": 16855,
+      "units_cpu_us_per_io": 244.9,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 245.4
+     },
+     "Dshm_idle": {
+      "rounds": 3,
+      "iops": 7799,
+      "mib_s": 30.5,
+      "p50_us": 114.2,
+      "p50_us_range": [
+       108.0,
+       114.2
+      ],
+      "iops_range": [
+       7523,
+       8240
+      ],
+      "p99_us": 150.5,
+      "max_us_worst": 16764,
+      "units_cpu_us_per_io": 224.0,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 225.3
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 7268,
+      "mib_s": 28.4,
+      "p50_us": 114.2,
+      "p50_us_range": [
+       113.2,
+       115.2
+      ],
+      "iops_range": [
+       7101,
+       7783
+      ],
+      "p99_us": 138.2,
+      "max_us_worst": 18552,
+      "units_cpu_us_per_io": 256.8,
+      "qsd_cpu_us_per_io": 41.2,
+      "host_cpu_us_per_io": 263.7
+     }
+    },
+    "randread_4k_q32": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 37260,
+      "mib_s": 145.6,
+      "p50_us": 847.9,
+      "p50_us_range": [
+       839.7,
+       929.8
+      ],
+      "iops_range": [
+       34492,
+       38057
+      ],
+      "p99_us": 1220.6,
+      "max_us_worst": 32094,
+      "units_cpu_us_per_io": 29.8,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 29.9
+     },
+     "Dshm_idle": {
+      "rounds": 3,
+      "iops": 38282,
+      "mib_s": 149.5,
+      "p50_us": 831.5,
+      "p50_us_range": [
+       823.3,
+       913.4
+      ],
+      "iops_range": [
+       35464,
+       38869
+      ],
+      "p99_us": 1220.6,
+      "max_us_worst": 31765,
+      "units_cpu_us_per_io": 29.9,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 29.5
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 65627,
+      "mib_s": 256.4,
+      "p50_us": 415.7,
+      "p50_us_range": [
+       411.6,
+       419.8
+      ],
+      "iops_range": [
+       61630,
+       68345
+      ],
+      "p99_us": 757.8,
+      "max_us_worst": 26794,
+      "units_cpu_us_per_io": 29.9,
+      "qsd_cpu_us_per_io": 9.2,
+      "host_cpu_us_per_io": 30.7
+     },
+     "V_held": {
+      "rounds": 3,
+      "iops": 64013,
+      "mib_s": 250.1,
+      "p50_us": 419.8,
+      "p50_us_range": [
+       411.6,
+       428.0
+      ],
+      "iops_range": [
+       63364,
+       65718
+      ],
+      "p99_us": 790.5,
+      "max_us_worst": 31451,
+      "units_cpu_us_per_io": 30.6,
+      "qsd_cpu_us_per_io": 9.8,
+      "host_cpu_us_per_io": 31.3,
+      "point_broken_rounds": 0
+     },
+     "V_full": {
+      "rounds": 3,
+      "iops": 62638,
+      "mib_s": 244.7,
+      "p50_us": 415.7,
+      "p50_us_range": [
+       411.6,
+       432.1
+      ],
+      "iops_range": [
+       55262,
+       68969
+      ],
+      "p99_us": 774.1,
+      "max_us_worst": 34205,
+      "units_cpu_us_per_io": 31.7,
+      "qsd_cpu_us_per_io": 10.0,
+      "host_cpu_us_per_io": 32.6,
+      "point_broken_rounds": 0
+     }
+    },
+    "randwrite_4k_q1": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 13234,
+      "mib_s": 51.7,
+      "p50_us": 62.7,
+      "p50_us_range": [
+       60.7,
+       64.3
+      ],
+      "iops_range": [
+       12619,
+       13747
+      ],
+      "p99_us": 85.5,
+      "max_us_worst": 24311,
+      "units_cpu_us_per_io": 136.8,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 137.9
+     },
+     "Dshm_idle": {
+      "rounds": 3,
+      "iops": 12976,
+      "mib_s": 50.7,
+      "p50_us": 63.7,
+      "p50_us_range": [
+       62.7,
+       63.7
+      ],
+      "iops_range": [
+       12256,
+       13147
+      ],
+      "p99_us": 86.5,
+      "max_us_worst": 24206,
+      "units_cpu_us_per_io": 140.3,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 138.7
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 13380,
+      "mib_s": 52.3,
+      "p50_us": 61.2,
+      "p50_us_range": [
+       60.2,
+       63.2
+      ],
+      "iops_range": [
+       12036,
+       14231
+      ],
+      "p99_us": 80.4,
+      "max_us_worst": 25591,
+      "units_cpu_us_per_io": 137.4,
+      "qsd_cpu_us_per_io": 38.0,
+      "host_cpu_us_per_io": 136.2
+     },
+     "V_held": {
+      "rounds": 3,
+      "iops": 3719,
+      "mib_s": 14.5,
+      "p50_us": 280.6,
+      "p50_us_range": [
+       276.5,
+       288.8
+      ],
+      "iops_range": [
+       3654,
+       3802
+      ],
+      "p99_us": 391.2,
+      "max_us_worst": 2773,
+      "units_cpu_us_per_io": 212.3,
+      "qsd_cpu_us_per_io": 111.8,
+      "host_cpu_us_per_io": 211.4,
+      "point_broken_rounds": 0
+     },
+     "V_full": {
+      "rounds": 3,
+      "iops": 10302,
+      "mib_s": 40.2,
+      "p50_us": 64.8,
+      "p50_us_range": [
+       63.7,
+       66.0
+      ],
+      "iops_range": [
+       10004,
+       11102
+      ],
+      "p99_us": 342.0,
+      "max_us_worst": 26390,
+      "units_cpu_us_per_io": 134.5,
+      "qsd_cpu_us_per_io": 47.7,
+      "host_cpu_us_per_io": 128.7,
+      "point_broken_rounds": 3
+     }
+    },
+    "randwrite_4k_q32": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 42709,
+      "mib_s": 166.8,
+      "p50_us": 741.4,
+      "p50_us_range": [
+       700.4,
+       749.6
+      ],
+      "iops_range": [
+       42221,
+       43567
+      ],
+      "p99_us": 1105.9,
+      "max_us_worst": 10942,
+      "units_cpu_us_per_io": 26.6,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 24.6
+     },
+     "Dshm_idle": {
+      "rounds": 3,
+      "iops": 41171,
+      "mib_s": 160.8,
+      "p50_us": 782.3,
+      "p50_us_range": [
+       634.9,
+       806.9
+      ],
+      "iops_range": [
+       40123,
+       49546
+      ],
+      "p99_us": 1138.7,
+      "max_us_worst": 5330,
+      "units_cpu_us_per_io": 27.8,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 25.9
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 65152,
+      "mib_s": 254.5,
+      "p50_us": 395.3,
+      "p50_us_range": [
+       387.1,
+       403.5
+      ],
+      "iops_range": [
+       64900,
+       68730
+      ],
+      "p99_us": 815.1,
+      "max_us_worst": 27407,
+      "units_cpu_us_per_io": 29.8,
+      "qsd_cpu_us_per_io": 9.7,
+      "host_cpu_us_per_io": 29.8
+     },
+     "V_held": {
+      "rounds": 3,
+      "iops": 44502,
+      "mib_s": 173.8,
+      "p50_us": 493.6,
+      "p50_us_range": [
+       489.5,
+       505.9
+      ],
+      "iops_range": [
+       43373,
+       44905
+      ],
+      "p99_us": 2867.2,
+      "max_us_worst": 30240,
+      "units_cpu_us_per_io": 38.6,
+      "qsd_cpu_us_per_io": 15.8,
+      "host_cpu_us_per_io": 38.7,
+      "point_broken_rounds": 0
+     },
+     "V_full": {
+      "rounds": 3,
+      "iops": 61799,
+      "mib_s": 241.4,
+      "p50_us": 415.7,
+      "p50_us_range": [
+       407.6,
+       419.8
+      ],
+      "iops_range": [
+       60740,
+       63094
+      ],
+      "p99_us": 815.1,
+      "max_us_worst": 27798,
+      "units_cpu_us_per_io": 30.8,
+      "qsd_cpu_us_per_io": 10.3,
+      "host_cpu_us_per_io": 31.2,
+      "point_broken_rounds": 3
+     }
+    },
+    "seqread_1m_q4": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 2311,
+      "mib_s": 2311.8,
+      "p50_us": 1613.8,
+      "p50_us_range": [
+       1368.1,
+       1613.8
+      ],
+      "iops_range": [
+       2307,
+       2729
+      ],
+      "p99_us": 2605.1,
+      "max_us_worst": 3823,
+      "units_cpu_us_per_io": 321.5,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 313.8
+     },
+     "Dshm_idle": {
+      "rounds": 3,
+      "iops": 2065,
+      "mib_s": 2065.7,
+      "p50_us": 1843.2,
+      "p50_us_range": [
+       1466.4,
+       1974.3
+      ],
+      "iops_range": [
+       1976,
+       2517
+      ],
+      "p99_us": 2703.4,
+      "max_us_worst": 4102,
+      "units_cpu_us_per_io": 279.7,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 277.2
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 2623,
+      "mib_s": 2623.1,
+      "p50_us": 1466.4,
+      "p50_us_range": [
+       1450.0,
+       1482.8
+      ],
+      "iops_range": [
+       2615,
+       2652
+      ],
+      "p99_us": 2007.0,
+      "max_us_worst": 5459,
+      "units_cpu_us_per_io": 657.8,
+      "qsd_cpu_us_per_io": 356.6,
+      "host_cpu_us_per_io": 644.5
+     }
+    },
+    "seqwrite_1m_q4": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 1441,
+      "mib_s": 1440.9,
+      "p50_us": 2900.0,
+      "p50_us_range": [
+       2867.2,
+       2900.0
+      ],
+      "iops_range": [
+       1441,
+       1441
+      ],
+      "p99_us": 3063.8,
+      "max_us_worst": 5598,
+      "units_cpu_us_per_io": 523.6,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 773.1
+     },
+     "Dshm_idle": {
+      "rounds": 3,
+      "iops": 1441,
+      "mib_s": 1441.0,
+      "p50_us": 2932.7,
+      "p50_us_range": [
+       2900.0,
+       2932.7
+      ],
+      "iops_range": [
+       1441,
+       1441
+      ],
+      "p99_us": 3031.0,
+      "max_us_worst": 4859,
+      "units_cpu_us_per_io": 418.1,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 405.7
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 1441,
+      "mib_s": 1441.0,
+      "p50_us": 2900.0,
+      "p50_us_range": [
+       2900.0,
+       2900.0
+      ],
+      "iops_range": [
+       1441,
+       1441
+      ],
+      "p99_us": 3031.0,
+      "max_us_worst": 3931,
+      "units_cpu_us_per_io": 567.8,
+      "qsd_cpu_us_per_io": 339.9,
+      "host_cpu_us_per_io": 943.8
+     },
+     "V_held": {
+      "rounds": 3,
+      "iops": 527,
+      "mib_s": 526.9,
+      "p50_us": 7634.9,
+      "p50_us_range": [
+       7634.9,
+       7766.0
+      ],
+      "iops_range": [
+       524,
+       529
+      ],
+      "p99_us": 9240.6,
+      "max_us_worst": 15395,
+      "units_cpu_us_per_io": 1391.9,
+      "qsd_cpu_us_per_io": 1095.7,
+      "host_cpu_us_per_io": 1379.1,
+      "point_broken_rounds": 0
+     },
+     "V_full": {
+      "rounds": 3,
+      "iops": 1441,
+      "mib_s": 1440.8,
+      "p50_us": 2900.0,
+      "p50_us_range": [
+       2900.0,
+       2900.0
+      ],
+      "iops_range": [
+       1439,
+       1441
+      ],
+      "p99_us": 3031.0,
+      "max_us_worst": 8384,
+      "units_cpu_us_per_io": 579.8,
+      "qsd_cpu_us_per_io": 374.5,
+      "host_cpu_us_per_io": 664.4,
+      "point_broken_rounds": 3
+     }
+    },
+    "write_4k_fdatasync": {
+     "D_idle": {
+      "rounds": 3,
+      "iops": 6440,
+      "mib_s": 25.2,
+      "p50_us": 64.8,
+      "p50_us_range": [
+       62.2,
+       64.8
+      ],
+      "iops_range": [
+       6397,
+       7559
+      ],
+      "p99_us": 89.6,
+      "max_us_worst": 26456,
+      "units_cpu_us_per_io": 298.9,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 298.0
+     },
+     "Dshm_idle": {
+      "rounds": 3,
+      "iops": 7303,
+      "mib_s": 28.5,
+      "p50_us": 63.2,
+      "p50_us_range": [
+       61.7,
+       64.8
+      ],
+      "iops_range": [
+       6827,
+       7578
+      ],
+      "p99_us": 90.6,
+      "max_us_worst": 27594,
+      "units_cpu_us_per_io": 253.1,
+      "qsd_cpu_us_per_io": 0.0,
+      "host_cpu_us_per_io": 252.2
+     },
+     "V_idle": {
+      "rounds": 3,
+      "iops": 6768,
+      "mib_s": 26.4,
+      "p50_us": 63.2,
+      "p50_us_range": [
+       60.7,
+       63.2
+      ],
+      "iops_range": [
+       6631,
+       7988
+      ],
+      "p99_us": 82.4,
+      "max_us_worst": 29487,
+      "units_cpu_us_per_io": 280.2,
+      "qsd_cpu_us_per_io": 79.0,
+      "host_cpu_us_per_io": 272.3
+     },
+     "V_held": {
+      "rounds": 3,
+      "iops": 2912,
+      "mib_s": 11.4,
+      "p50_us": 276.5,
+      "p50_us_range": [
+       272.4,
+       280.6
+      ],
+      "iops_range": [
+       2787,
+       2980
+      ],
+      "p99_us": 378.9,
+      "max_us_worst": 1950,
+      "units_cpu_us_per_io": 367.9,
+      "qsd_cpu_us_per_io": 160.7,
+      "host_cpu_us_per_io": 324.3,
+      "point_broken_rounds": 0
+     },
+     "V_full": {
+      "rounds": 3,
+      "iops": 5400,
+      "mib_s": 21.1,
+      "p50_us": 67.1,
+      "p50_us_range": [
+       66.0,
+       67.1
+      ],
+      "iops_range": [
+       4807,
+       5411
+      ],
+      "p99_us": 325.6,
+      "max_us_worst": 29681,
+      "units_cpu_us_per_io": 275.7,
+      "qsd_cpu_us_per_io": 102.7,
+      "host_cpu_us_per_io": 269.0,
+      "point_broken_rounds": 3
+     }
+    }
+   }
+  },
+  "errors": []
+ },
+ "pause": {
+  "1vms_idle": {
+   "take_window_ms": {
+    "p50": 6.92,
+    "p99": 10.97,
+    "max": 10.97,
+    "n": 100
+   },
+   "steps_ms": {
+    "pause": {
+     "p50": 1.39,
+     "p99": 2.09,
+     "max": 2.09,
+     "n": 100
+    },
+    "bits_filter": {
+     "p50": 3.55,
+     "p99": 6.19,
+     "max": 6.19,
+     "n": 100
+    },
+    "reopen": {
+     "p50": 0.72,
+     "p99": 1.21,
+     "max": 1.21,
+     "n": 100
+    },
+    "resume": {
+     "p50": 1.24,
+     "p99": 2.53,
+     "max": 2.53,
+     "n": 100
+    },
+    "window": {
+     "p50": 6.92,
+     "p99": 10.97,
+     "max": 10.97,
+     "n": 100
+    }
+   },
+   "drop_ms": {
+    "p50": 5.2,
+    "p99": 9.66,
+    "max": 9.66,
+    "n": 100
+   }
+  },
+  "1vms_randrw4k_at_300_iops": {
+   "take_window_ms": {
+    "p50": 6.99,
+    "p99": 10.87,
+    "max": 10.87,
+    "n": 100
+   },
+   "steps_ms": {
+    "pause": {
+     "p50": 1.37,
+     "p99": 1.52,
+     "max": 1.52,
+     "n": 100
+    },
+    "bits_filter": {
+     "p50": 3.59,
+     "p99": 6.74,
+     "max": 6.74,
+     "n": 100
+    },
+    "reopen": {
+     "p50": 0.75,
+     "p99": 1.43,
+     "max": 1.43,
+     "n": 100
+    },
+    "resume": {
+     "p50": 1.23,
+     "p99": 1.33,
+     "max": 1.33,
+     "n": 100
+    },
+    "window": {
+     "p50": 6.99,
+     "p99": 10.87,
+     "max": 10.87,
+     "n": 100
+    }
+   },
+   "drop_ms": {
+    "p50": 5.57,
+    "p99": 9.98,
+    "max": 9.98,
+    "n": 100
+   }
+  },
+  "1vms_randwrite4k_q32_at_limit": {
+   "take_window_ms": {
+    "p50": 7.07,
+    "p99": 12.08,
+    "max": 12.08,
+    "n": 100
+   },
+   "steps_ms": {
+    "pause": {
+     "p50": 1.38,
+     "p99": 1.6,
+     "max": 1.6,
+     "n": 100
+    },
+    "bits_filter": {
+     "p50": 3.75,
+     "p99": 8.02,
+     "max": 8.02,
+     "n": 100
+    },
+    "reopen": {
+     "p50": 0.74,
+     "p99": 1.44,
+     "max": 1.44,
+     "n": 100
+    },
+    "resume": {
+     "p50": 1.22,
+     "p99": 1.35,
+     "max": 1.35,
+     "n": 100
+    },
+    "window": {
+     "p50": 7.07,
+     "p99": 12.08,
+     "max": 12.08,
+     "n": 100
+    }
+   },
+   "drop_ms": {
+    "p50": 15.2,
+    "p99": 28.78,
+    "max": 28.78,
+    "n": 100
+   }
+  },
+  "48vms_idle": {
+   "take_window_ms": {
+    "p50": 25.12,
+    "p99": 54.12,
+    "max": 62.48,
+    "n": 480
+   },
+   "steps_ms": {
+    "pause": {
+     "p50": 4.92,
+     "p99": 33.26,
+     "max": 41.78,
+     "n": 480
+    },
+    "bits_filter": {
+     "p50": 9.25,
+     "p99": 28.36,
+     "max": 35.33,
+     "n": 480
+    },
+    "reopen": {
+     "p50": 1.82,
+     "p99": 15.79,
+     "max": 17.88,
+     "n": 480
+    },
+    "resume": {
+     "p50": 4.53,
+     "p99": 22.36,
+     "max": 28.32,
+     "n": 480
+    },
+    "window": {
+     "p50": 25.12,
+     "p99": 54.12,
+     "max": 62.48,
+     "n": 480
+    }
+   },
+   "drop_ms": {
+    "p50": 13.34,
+    "p99": 62.49,
+    "max": 86.82,
+    "n": 480
+   }
+  },
+  "48vms_randrw4k_at_300_iops": {
+   "take_window_ms": {
+    "p50": 53.79,
+    "p99": 167.56,
+    "max": 215.22,
+    "n": 480
+   },
+   "steps_ms": {
+    "pause": {
+     "p50": 9.67,
+     "p99": 45.78,
+     "max": 98.94,
+     "n": 480
+    },
+    "bits_filter": {
+     "p50": 20.36,
+     "p99": 71.45,
+     "max": 110.15,
+     "n": 480
+    },
+    "reopen": {
+     "p50": 5.7,
+     "p99": 41.86,
+     "max": 61.09,
+     "n": 480
+    },
+    "resume": {
+     "p50": 11.54,
+     "p99": 70.61,
+     "max": 96.59,
+     "n": 480
+    },
+    "window": {
+     "p50": 53.79,
+     "p99": 167.56,
+     "max": 215.22,
+     "n": 480
+    }
+   },
+   "drop_ms": {
+    "p50": 94.03,
+    "p99": 259.94,
+    "max": 325.34,
+    "n": 480
+   }
+  },
+  "48vms_randwrite4k_q32_at_limit": {
+   "take_window_ms": {
+    "p50": 53.28,
+    "p99": 251.09,
+    "max": 347.26,
+    "n": 480
+   },
+   "steps_ms": {
+    "pause": {
+     "p50": 13.84,
+     "p99": 86.54,
+     "max": 138.56,
+     "n": 480
+    },
+    "bits_filter": {
+     "p50": 24.81,
+     "p99": 122.25,
+     "max": 188.42,
+     "n": 480
+    },
+    "reopen": {
+     "p50": 4.83,
+     "p99": 40.29,
+     "max": 64.29,
+     "n": 480
+    },
+    "resume": {
+     "p50": 5.05,
+     "p99": 61.33,
+     "max": 88.58,
+     "n": 480
+    },
+    "window": {
+     "p50": 53.28,
+     "p99": 251.09,
+     "max": 347.26,
+     "n": 480
+    }
+   },
+   "drop_ms": {
+    "p50": 368.71,
+    "p99": 634.34,
+    "max": 754.66,
+    "n": 480
+   }
+  }
+ },
+ "ram_48": {
+  "D": {
+   "up_s": 17.3,
+   "idle_cpu_pct_per_vm": 0.36,
+   "idle": {
+    "mem_available_used_mib_per_vm": 414.8,
+    "ch": {
+     "cgroup_mib_mean": 417.2,
+     "cgroup_mib_max": 425.7,
+     "anon": 414.6,
+     "shmem": 0.0,
+     "file": 0.0,
+     "kernel": 2.55,
+     "anon_thp": 413.46,
+     "shmem_thp": 0.0,
+     "pss_anon_mib": 414.6,
+     "pss_file_mib": 0.16,
+     "threads": 14.229166666666666
+    }
+   },
+   "randread_4k_q32": {
+    "vms_ok": 48,
+    "iops_total": 138270,
+    "iops_min": 2848,
+    "p50_us_median": 872.4,
+    "p99_us_median": 102236.2,
+    "p99_us_worst": 102236.2,
+    "max_us_worst": 111650,
+    "units_cpu_us_per_io": 36.8,
+    "host_cpu_pct": 499,
+    "host_cpu_us_per_io": 36.1,
+    "qsd_cpu_pct_total": 0
+   },
+   "randwrite_4k_q32": {
+    "vms_ok": 48,
+    "iops_total": 138263,
+    "iops_min": 2861,
+    "p50_us_median": 839.7,
+    "p99_us_median": 102236.2,
+    "p99_us_worst": 102236.2,
+    "max_us_worst": 108794,
+    "units_cpu_us_per_io": 37.6,
+    "host_cpu_pct": 513,
+    "host_cpu_us_per_io": 37.1,
+    "qsd_cpu_pct_total": 0
+   },
+   "write_4k_fdatasync": {
+    "vms_ok": 48,
+    "iops_total": 18955,
+    "iops_min": 376,
+    "p50_us_median": 1089.5,
+    "p99_us_median": 2736.1,
+    "p99_us_worst": 2965.5,
+    "max_us_worst": 12948,
+    "units_cpu_us_per_io": 536.2,
+    "host_cpu_pct": 1017,
+    "host_cpu_us_per_io": 536.6,
+    "qsd_cpu_pct_total": 0
+   },
+   "seqwrite_1m_q4": {
+    "vms_ok": 48,
+    "iops_total": 1445,
+    "iops_min": 21,
+    "p50_us_median": 95944.7,
+    "p99_us_median": 446693.4,
+    "p99_us_worst": 517996.5,
+    "max_us_worst": 573981,
+    "units_cpu_us_per_io": 1883.2,
+    "host_cpu_pct": 300,
+    "host_cpu_us_per_io": 2074.4,
+    "qsd_cpu_pct_total": 0
+   },
+   "after_load": {
+    "mem_available_used_mib_per_vm": 464.3,
+    "ch": {
+     "cgroup_mib_mean": 466.1,
+     "cgroup_mib_max": 477.8,
+     "anon": 463.42,
+     "shmem": 0.0,
+     "file": 0.0,
+     "kernel": 2.65,
+     "anon_thp": 462.21,
+     "shmem_thp": 0.0,
+     "pss_anon_mib": 463.42,
+     "pss_file_mib": 0.16,
+     "threads": 14.020833333333334
+    }
+   }
+  },
+  "V": {
+   "up_s": 16.8,
+   "idle_cpu_pct_per_vm": 0.33,
+   "idle": {
+    "mem_available_used_mib_per_vm": 374.5,
+    "ch": {
+     "cgroup_mib_mean": 370.7,
+     "cgroup_mib_max": 378.6,
+     "anon": 1.01,
+     "shmem": 368.05,
+     "file": 368.05,
+     "kernel": 1.63,
+     "anon_thp": 0.0,
+     "shmem_thp": 368.04,
+     "pss_anon_mib": 1.01,
+     "pss_file_mib": 0.13,
+     "threads": 11.0
+    },
+    "qsd": {
+     "cgroup_mib_mean": 3.4,
+     "cgroup_mib_max": 3.9,
+     "anon": 2.89,
+     "shmem": 0.0,
+     "file": 0.0,
+     "kernel": 0.51,
+     "anon_thp": 0.0,
+     "shmem_thp": 0.0,
+     "pss_anon_mib": 2.89,
+     "pss_file_mib": 0.17,
+     "threads": 4.0
+    }
+   },
+   "randread_4k_q32": {
+    "vms_ok": 48,
+    "iops_total": 143957,
+    "iops_min": 2998,
+    "p50_us_median": 10420.2,
+    "p99_us_median": 20054.0,
+    "p99_us_worst": 21364.7,
+    "max_us_worst": 44932,
+    "units_cpu_us_per_io": 77.3,
+    "host_cpu_pct": 1118,
+    "host_cpu_us_per_io": 77.7,
+    "qsd_cpu_pct_total": 378
+   },
+   "randwrite_4k_q32": {
+    "vms_ok": 48,
+    "iops_total": 143951,
+    "iops_min": 2998,
+    "p50_us_median": 10420.2,
+    "p99_us_median": 18481.2,
+    "p99_us_worst": 19529.7,
+    "max_us_worst": 43098,
+    "units_cpu_us_per_io": 75.8,
+    "host_cpu_pct": 1095,
+    "host_cpu_us_per_io": 76.1,
+    "qsd_cpu_pct_total": 356
+   },
+   "write_4k_fdatasync": {
+    "vms_ok": 48,
+    "iops_total": 18167,
+    "iops_min": 351,
+    "p50_us_median": 1138.7,
+    "p99_us_median": 2768.9,
+    "p99_us_worst": 3162.1,
+    "max_us_worst": 13792,
+    "units_cpu_us_per_io": 560.6,
+    "host_cpu_pct": 1014,
+    "host_cpu_us_per_io": 558.3,
+    "qsd_cpu_pct_total": 275
+   },
+   "seqwrite_1m_q4": {
+    "vms_ok": 48,
+    "iops_total": 1451,
+    "iops_min": 26,
+    "p50_us_median": 123207.7,
+    "p99_us_median": 295698.4,
+    "p99_us_worst": 312475.6,
+    "max_us_worst": 404606,
+    "units_cpu_us_per_io": 2228.4,
+    "host_cpu_pct": 332,
+    "host_cpu_us_per_io": 2285.5,
+    "qsd_cpu_pct_total": 96
+   },
+   "after_load": {
+    "mem_available_used_mib_per_vm": 434.4,
+    "ch": {
+     "cgroup_mib_mean": 430.1,
+     "cgroup_mib_max": 438.6,
+     "anon": 1.03,
+     "shmem": 427.42,
+     "file": 427.42,
+     "kernel": 1.63,
+     "anon_thp": 0.0,
+     "shmem_thp": 427.42,
+     "pss_anon_mib": 1.03,
+     "pss_file_mib": 0.13,
+     "threads": 11.0
+    },
+    "qsd": {
+     "cgroup_mib_mean": 3.8,
+     "cgroup_mib_max": 4.0,
+     "anon": 3.27,
+     "shmem": 0.0,
+     "file": 0.0,
+     "kernel": 0.57,
+     "anon_thp": 0.0,
+     "shmem_thp": 0.0,
+     "pss_anon_mib": 3.27,
+     "pss_file_mib": 0.17,
+     "threads": 4.458333333333333
+    }
+   }
+  }
+ },
+ "build_wall_s": {
+  "D": {
+   "n": 5,
+   "median": 35.46,
+   "min": 35.35,
+   "max": 35.6
+  },
+  "Dshm": {
+   "n": 5,
+   "median": 35.39,
+   "min": 35.36,
+   "max": 35.48
+  },
+  "V": {
+   "n": 5,
+   "median": 36.55,
+   "min": 35.85,
+   "max": 36.64
+  }
+ },
+ "build_cpu_s": {
+  "D": {
+   "n": 5,
+   "median": 68.9,
+   "min": 68.7,
+   "max": 69.1
+  },
+  "Dshm": {
+   "n": 5,
+   "median": 68.8,
+   "min": 68.7,
+   "max": 68.9
+  },
+  "V": {
+   "n": 5,
+   "median": 69.1,
+   "min": 69.0,
+   "max": 69.2
+  }
+ },
+ "boot_to_agent_s": {
+  "D": {
+   "n": 8,
+   "median": 1.038,
+   "min": 0.974,
+   "max": 1.079
+  },
+  "Dshm": {
+   "n": 8,
+   "median": 1.026,
+   "min": 1.007,
+   "max": 1.052
+  },
+  "V": {
+   "n": 8,
+   "median": 1.027,
+   "min": 0.993,
+   "max": 1.054
+  }
+ },
+ "activation_to_agent_s": {
+  "D": {
+   "n": 8,
+   "median": 1.095,
+   "min": 1.025,
+   "max": 1.131
+  },
+  "Dshm": {
+   "n": 8,
+   "median": 1.079,
+   "min": 1.066,
+   "max": 1.107
+  },
+  "V": {
+   "n": 8,
+   "median": 1.119,
+   "min": 1.071,
+   "max": 1.144
+  }
+ },
+ "memory_charging": [
+  {
+   "arm": "D",
+   "guest_init_on_alloc": true,
+   "host_shmem_enabled": "advise",
+   "qsd_memory_max_mib": null,
+   "slice_memory_max_mib": null,
+   "after_boot": {
+    "ch": 242,
+    "qsd": 0,
+    "slice": 244
+   },
+   "after_1500_mib_buffered_read": {
+    "ch": 1943,
+    "qsd": 0,
+    "slice": 1943
+   },
+   "qsd_state": null,
+   "qsd_events": null,
+   "after_guest_fills_ram": {
+    "ch": 2055,
+    "qsd": 0,
+    "slice": 2055
+   },
+   "slice_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "ch_smaps_mib": {
+    "Rss": 2054,
+    "Pss_Anon": 2049,
+    "Pss_Shmem": 0,
+    "AnonHugePages": 2048,
+    "ShmemPmdMapped": 0
+   },
+   "states": [
+    "active",
+    null
+   ],
+   "kernel_oom": "[14870.634486] Memory cgroup out of memory: Killed process 213143 (qemu-storage-da) total-vm:4670580kB, anon-rss:44220kB, file-rss:7936kB, shmem-rss:624640kB, UID:0 pgtables:664kB oom_score_adj:0\n[14870.839709] Memory cgroup out of memory: OOM victim 213143 (qemu-storage-da) is already exiting. Skip killing the task"
+  },
+  {
+   "arm": "Dshm",
+   "guest_init_on_alloc": true,
+   "host_shmem_enabled": "advise",
+   "qsd_memory_max_mib": null,
+   "slice_memory_max_mib": null,
+   "after_boot": {
+    "ch": 242,
+    "qsd": 0,
+    "slice": 246
+   },
+   "after_1500_mib_buffered_read": {
+    "ch": 1938,
+    "qsd": 0,
+    "slice": 1938
+   },
+   "qsd_state": null,
+   "qsd_events": null,
+   "after_guest_fills_ram": {
+    "ch": 2052,
+    "qsd": 0,
+    "slice": 2051
+   },
+   "slice_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "ch_smaps_mib": {
+    "Rss": 2054,
+    "Pss_Anon": 1,
+    "Pss_Shmem": 2048,
+    "AnonHugePages": 0,
+    "ShmemPmdMapped": 2048
+   },
+   "states": [
+    "active",
+    null
+   ],
+   "kernel_oom": "[14870.634486] Memory cgroup out of memory: Killed process 213143 (qemu-storage-da) total-vm:4670580kB, anon-rss:44220kB, file-rss:7936kB, shmem-rss:624640kB, UID:0 pgtables:664kB oom_score_adj:0\n[14870.839709] Memory cgroup out of memory: OOM victim 213143 (qemu-storage-da) is already exiting. Skip killing the task"
+  },
+  {
+   "arm": "V",
+   "guest_init_on_alloc": true,
+   "host_shmem_enabled": "advise",
+   "qsd_memory_max_mib": null,
+   "slice_memory_max_mib": null,
+   "after_boot": {
+    "ch": 229,
+    "qsd": 3,
+    "slice": 231
+   },
+   "after_1500_mib_buffered_read": {
+    "ch": 1912,
+    "qsd": 3,
+    "slice": 1915
+   },
+   "qsd_state": "active",
+   "qsd_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "after_guest_fills_ram": {
+    "ch": 2052,
+    "qsd": 3,
+    "slice": 2055
+   },
+   "slice_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "ch_smaps_mib": {
+    "Rss": 2054,
+    "Pss_Anon": 1,
+    "Pss_Shmem": 1127,
+    "AnonHugePages": 0,
+    "ShmemPmdMapped": 2048
+   },
+   "states": [
+    "active",
+    "active"
+   ],
+   "kernel_oom": "[14870.634486] Memory cgroup out of memory: Killed process 213143 (qemu-storage-da) total-vm:4670580kB, anon-rss:44220kB, file-rss:7936kB, shmem-rss:624640kB, UID:0 pgtables:664kB oom_score_adj:0\n[14870.839709] Memory cgroup out of memory: OOM victim 213143 (qemu-storage-da) is already exiting. Skip killing the task"
+  },
+  {
+   "arm": "V",
+   "guest_init_on_alloc": true,
+   "host_shmem_enabled": "advise",
+   "qsd_memory_max_mib": null,
+   "slice_memory_max_mib": 2208,
+   "after_boot": {
+    "ch": 228,
+    "qsd": 3,
+    "slice": 235
+   },
+   "after_1500_mib_buffered_read": {
+    "ch": 1919,
+    "qsd": 4,
+    "slice": 1923
+   },
+   "qsd_state": "active",
+   "qsd_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "after_guest_fills_ram": {
+    "ch": 2051,
+    "qsd": 3,
+    "slice": 2055
+   },
+   "slice_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "ch_smaps_mib": {
+    "Rss": 2054,
+    "Pss_Anon": 1,
+    "Pss_Shmem": 1134,
+    "AnonHugePages": 0,
+    "ShmemPmdMapped": 2048
+   },
+   "states": [
+    "active",
+    "active"
+   ],
+   "kernel_oom": "[14870.634486] Memory cgroup out of memory: Killed process 213143 (qemu-storage-da) total-vm:4670580kB, anon-rss:44220kB, file-rss:7936kB, shmem-rss:624640kB, UID:0 pgtables:664kB oom_score_adj:0\n[14870.839709] Memory cgroup out of memory: OOM victim 213143 (qemu-storage-da) is already exiting. Skip killing the task"
+  },
+  {
+   "arm": "D",
+   "guest_init_on_alloc": true,
+   "host_shmem_enabled": "advise",
+   "qsd_memory_max_mib": null,
+   "slice_memory_max_mib": 2208,
+   "after_boot": {
+    "ch": 246,
+    "qsd": 0,
+    "slice": 246
+   },
+   "after_1500_mib_buffered_read": {
+    "ch": 1947,
+    "qsd": 0,
+    "slice": 1947
+   },
+   "qsd_state": null,
+   "qsd_events": null,
+   "after_guest_fills_ram": {
+    "ch": 2055,
+    "qsd": 0,
+    "slice": 2055
+   },
+   "slice_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "ch_smaps_mib": {
+    "Rss": 2054,
+    "Pss_Anon": 2049,
+    "Pss_Shmem": 0,
+    "AnonHugePages": 2048,
+    "ShmemPmdMapped": 0
+   },
+   "states": [
+    "active",
+    null
+   ],
+   "kernel_oom": "[14870.634486] Memory cgroup out of memory: Killed process 213143 (qemu-storage-da) total-vm:4670580kB, anon-rss:44220kB, file-rss:7936kB, shmem-rss:624640kB, UID:0 pgtables:664kB oom_score_adj:0\n[14870.839709] Memory cgroup out of memory: OOM victim 213143 (qemu-storage-da) is already exiting. Skip killing the task"
+  },
+  {
+   "arm": "V",
+   "guest_init_on_alloc": false,
+   "host_shmem_enabled": "advise",
+   "qsd_memory_max_mib": null,
+   "slice_memory_max_mib": null,
+   "after_boot": {
+    "ch": 220,
+    "qsd": 16,
+    "slice": 237
+   },
+   "after_1500_mib_buffered_read": {
+    "ch": 458,
+    "qsd": 1466,
+    "slice": 1924
+   },
+   "qsd_state": "active",
+   "qsd_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "after_guest_fills_ram": {
+    "ch": 601,
+    "qsd": 1466,
+    "slice": 2067
+   },
+   "slice_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "ch_smaps_mib": {
+    "Rss": 2046,
+    "Pss_Anon": 1,
+    "Pss_Shmem": 1154,
+    "AnonHugePages": 0,
+    "ShmemPmdMapped": 554
+   },
+   "states": [
+    "active",
+    "active"
+   ],
+   "kernel_oom": "[14870.634486] Memory cgroup out of memory: Killed process 213143 (qemu-storage-da) total-vm:4670580kB, anon-rss:44220kB, file-rss:7936kB, shmem-rss:624640kB, UID:0 pgtables:664kB oom_score_adj:0\n[14870.839709] Memory cgroup out of memory: OOM victim 213143 (qemu-storage-da) is already exiting. Skip killing the task"
+  },
+  {
+   "arm": "V",
+   "guest_init_on_alloc": true,
+   "host_shmem_enabled": "never",
+   "qsd_memory_max_mib": null,
+   "slice_memory_max_mib": null,
+   "after_boot": {
+    "ch": 221,
+    "qsd": 3,
+    "slice": 226
+   },
+   "after_1500_mib_buffered_read": {
+    "ch": 1920,
+    "qsd": 7,
+    "slice": 1928
+   },
+   "qsd_state": "active",
+   "qsd_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "after_guest_fills_ram": {
+    "ch": 2061,
+    "qsd": 7,
+    "slice": 2068
+   },
+   "slice_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "ch_smaps_mib": {
+    "Rss": 2051,
+    "Pss_Anon": 1,
+    "Pss_Shmem": 1194,
+    "AnonHugePages": 0,
+    "ShmemPmdMapped": 0
+   },
+   "states": [
+    "active",
+    "active"
+   ],
+   "kernel_oom": "[14870.634486] Memory cgroup out of memory: Killed process 213143 (qemu-storage-da) total-vm:4670580kB, anon-rss:44220kB, file-rss:7936kB, shmem-rss:624640kB, UID:0 pgtables:664kB oom_score_adj:0\n[14870.839709] Memory cgroup out of memory: OOM victim 213143 (qemu-storage-da) is already exiting. Skip killing the task"
+  },
+  {
+   "arm": "V",
+   "guest_init_on_alloc": false,
+   "host_shmem_enabled": "never",
+   "qsd_memory_max_mib": null,
+   "slice_memory_max_mib": null,
+   "after_boot": {
+    "ch": 198,
+    "qsd": 30,
+    "slice": 229
+   },
+   "after_1500_mib_buffered_read": {
+    "ch": 279,
+    "qsd": 1641,
+    "slice": 1921
+   },
+   "qsd_state": "active",
+   "qsd_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "after_guest_fills_ram": {
+    "ch": 425,
+    "qsd": 1641,
+    "slice": 2067
+   },
+   "slice_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "ch_smaps_mib": {
+    "Rss": 2038,
+    "Pss_Anon": 1,
+    "Pss_Shmem": 1186,
+    "AnonHugePages": 0,
+    "ShmemPmdMapped": 0
+   },
+   "states": [
+    "active",
+    "active"
+   ],
+   "kernel_oom": "[14870.634486] Memory cgroup out of memory: Killed process 213143 (qemu-storage-da) total-vm:4670580kB, anon-rss:44220kB, file-rss:7936kB, shmem-rss:624640kB, UID:0 pgtables:664kB oom_score_adj:0\n[14870.839709] Memory cgroup out of memory: OOM victim 213143 (qemu-storage-da) is already exiting. Skip killing the task"
+  },
+  {
+   "arm": "V",
+   "guest_init_on_alloc": false,
+   "host_shmem_enabled": "never",
+   "qsd_memory_max_mib": 256,
+   "slice_memory_max_mib": null,
+   "after_boot": {
+    "ch": 196,
+    "qsd": 33,
+    "slice": 231
+   },
+   "guest_error": "TimeoutError('timed out')",
+   "after_1500_mib_buffered_read": {
+    "ch": 220,
+    "qsd": 0,
+    "slice": 473
+   },
+   "qsd_state": "inactive",
+   "qsd_events": "",
+   "after_guest_fills_ram": {
+    "ch": 1806,
+    "qsd": 0,
+    "slice": 2058
+   },
+   "slice_events": "low 0 high 0 max 19 oom 1 oom_kill 1 oom_group_kill 0 ",
+   "ch_smaps_mib": {
+    "Rss": 2035,
+    "Pss_Anon": 1,
+    "Pss_Shmem": 2029,
+    "AnonHugePages": 0,
+    "ShmemPmdMapped": 0
+   },
+   "states": [
+    "active",
+    "inactive"
+   ],
+   "kernel_oom": "[14870.839709] Memory cgroup out of memory: OOM victim 213143 (qemu-storage-da) is already exiting. Skip killing the task\n[18191.863711] Memory cgroup out of memory: Killed process 244205 (qemu-storage-da) total-vm:4431160kB, anon-rss:2432kB, file-rss:7808kB, shmem-rss:301056kB, UID:0 pgtables:1060kB oom_score_adj:0"
+  },
+  {
+   "arm": "V",
+   "guest_init_on_alloc": false,
+   "host_shmem_enabled": "never",
+   "qsd_memory_max_mib": null,
+   "slice_memory_max_mib": 2208,
+   "after_boot": {
+    "ch": 198,
+    "qsd": 29,
+    "slice": 228
+   },
+   "after_1500_mib_buffered_read": {
+    "ch": 285,
+    "qsd": 1635,
+    "slice": 1921
+   },
+   "qsd_state": "active",
+   "qsd_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "after_guest_fills_ram": {
+    "ch": 432,
+    "qsd": 1634,
+    "slice": 2067
+   },
+   "slice_events": "low 0 high 0 max 0 oom 0 oom_kill 0 oom_group_kill 0 ",
+   "ch_smaps_mib": {
+    "Rss": 2039,
+    "Pss_Anon": 1,
+    "Pss_Shmem": 1187,
+    "AnonHugePages": 0,
+    "ShmemPmdMapped": 0
+   },
+   "states": [
+    "active",
+    "active"
+   ],
+   "kernel_oom": "[14870.839709] Memory cgroup out of memory: OOM victim 213143 (qemu-storage-da) is already exiting. Skip killing the task\n[18191.863711] Memory cgroup out of memory: Killed process 244205 (qemu-storage-da) total-vm:4431160kB, anon-rss:2432kB, file-rss:7808kB, shmem-rss:301056kB, UID:0 pgtables:1060kB oom_score_adj:0"
+  }
+ ],
+ "thp_and_random_access": {
+  "shmem_enabled": "always within_size [advise] never deny force",
+  "thp": "always [madvise] never",
+  "D_shmem_never": {
+   "random_access_ns": [
+    154.4,
+    152.4,
+    153.9,
+    152.6,
+    152.9,
+    152.9,
+    152.6,
+    152.2,
+    151.9
+   ],
+   "AnonHugePages_mib": 970,
+   "ShmemPmdMapped_mib": 0,
+   "Rss_mib": 976
+  },
+  "Dshm_shmem_never": {
+   "random_access_ns": [
+    173.9,
+    174.0,
+    173.2,
+    171.8,
+    170.9,
+    170.7,
+    171.8,
+    172.3,
+    172.8
+   ],
+   "AnonHugePages_mib": 0,
+   "ShmemPmdMapped_mib": 0,
+   "Rss_mib": 979
+  },
+  "D_shmem_advise": {
+   "random_access_ns": [
+    156.7,
+    156.6,
+    157.3,
+    154.0,
+    154.3,
+    154.6,
+    155.4,
+    155.3,
+    156.5
+   ],
+   "AnonHugePages_mib": 970,
+   "ShmemPmdMapped_mib": 0,
+   "Rss_mib": 976
+  },
+  "Dshm_shmem_advise": {
+   "random_access_ns": [
+    152.1,
+    153.8,
+    156.0,
+    156.1,
+    152.2,
+    156.4,
+    155.3,
+    152.8,
+    155.9
+   ],
+   "AnonHugePages_mib": 0,
+   "ShmemPmdMapped_mib": 1020,
+   "Rss_mib": 1026
+  },
+  "Dshm_shmem_always": {
+   "random_access_ns": [
+    157.8,
+    153.0,
+    157.3,
+    154.5,
+    154.5,
+    156.2,
+    154.1,
+    153.9,
+    155.0
+   ],
+   "AnonHugePages_mib": 0,
+   "ShmemPmdMapped_mib": 982,
+   "Rss_mib": 988
+  }
+ },
+ "flush_calls": {
+  "D": {
+   "guest_write_cache": "write back",
+   "host_calls_for_2000_writes_with_fdatasync": [
+    "Attaching",
+    "2",
+    "probes...",
+    "@bio[R]:",
+    "104",
+    "@bio[WS]:",
+    "2000",
+    "@blkdev_fsync[iou-wrk-15593]:",
+    "47",
+    "@blkdev_fsync[iou-wrk-15594]:",
+    "1999"
+   ]
+  },
+  "V0": {
+   "guest_write_cache": "write through",
+   "host_calls_for_2000_writes_with_fdatasync": [
+    "Attaching",
+    "2",
+    "probes...",
+    "@bio[R]:",
+    "104",
+    "@bio[WS]:",
+    "2000"
+   ]
+  },
+  "V": {
+   "guest_write_cache": "write back",
+   "host_calls_for_2000_writes_with_fdatasync": [
+    "Attaching",
+    "2",
+    "probes...",
+    "@bio[R]:",
+    "104",
+    "@bio[WS]:",
+    "2000",
+    "@blkdev_fsync[iou-wrk-15759]:",
+    "2019"
+   ]
+  },
+  "Vwt": {
+   "guest_write_cache": "write through",
+   "host_calls_for_2000_writes_with_fdatasync": [
+    "Attaching",
+    "2",
+    "probes...",
+    "@bio[R]:",
+    "104",
+    "@bio[WS]:",
+    "2000",
+    "@blkdev_fsync[iou-wrk-15811]:",
+    "2057"
+   ]
+  }
+ },
+ "saves_exact": {
+  "q4_exact_1": {
+   "saves_ok": 300,
+   "mismatch": [],
+   "injected": {
+    "reader_drop": 12,
+    "side_full_broke": 23,
+    "qsd_kill": 20,
+    "qmp_dies_after_bits": 28,
+    "upload_error": 27,
+    "qmp_dies_after_insert": 26,
+    "qmp_dies_after_route": 25
+   },
+   "empty": 0,
+   "granules": 176367,
+   "pause_ms": {
+    "p50": 1070,
+    "max": 1206,
+    "note": "includes the drain wait and the oracle snapshot"
+   },
+   "side_used_max": 27262976,
+   "expected_fail_but_ok": 0,
+   "cut_exact": 300,
+   "guest_boot_after_kill_ok": 20,
+   "full_saves_after_kill": 20,
+   "final_same": true,
+   "final_cmp": "",
+   "final_slots": 472,
+   "attempts": 461
+  },
+  "q4_exact_2": {
+   "saves_ok": 200,
+   "mismatch": [],
+   "injected": {
+    "upload_error": 21,
+    "qsd_kill": 20,
+    "qmp_dies_after_insert": 9,
+    "reader_drop": 18,
+    "qmp_dies_after_bits": 16,
+    "qmp_dies_after_route": 16,
+    "side_full_broke": 14
+   },
+   "empty": 0,
+   "granules": 136267,
+   "pause_ms": {
+    "p50": 1082,
+    "max": 1226,
+    "note": "includes the drain wait and the oracle snapshot"
+   },
+   "side_used_max": 49610752,
+   "expected_fail_but_ok": 0,
+   "cut_exact": 200,
+   "guest_boot_after_kill_ok": 20,
+   "full_saves_after_kill": 17,
+   "final_same": true,
+   "final_cmp": "",
+   "final_slots": 621,
+   "attempts": 314
+  },
+  "q4_exact_3": {
+   "saves_ok": 60,
+   "mismatch": [],
+   "injected": {
+    "qmp_dies_after_route": 7,
+    "reader_drop": 4,
+    "qmp_dies_after_bits": 5,
+    "upload_error": 4,
+    "qmp_dies_after_insert": 10,
+    "side_full_broke": 6,
+    "qsd_kill": 2
+   },
+   "empty": 0,
+   "granules": 33931,
+   "pause_ms": {
+    "p50": 1055,
+    "max": 1116,
+    "note": "includes the drain wait and the oracle snapshot"
+   },
+   "side_used_max": 25100288,
+   "expected_fail_but_ok": 0,
+   "cut_exact": 60,
+   "guest_boot_after_kill_ok": 2,
+   "full_saves_after_kill": 2,
+   "final_same": true,
+   "final_cmp": "",
+   "final_slots": 551,
+   "attempts": 98
+  }
+ },
+ "saves_semantic": {
+  "paused": {
+   "mode": "paused",
+   "saves": 100,
+   "bad": [],
+   "acked_missing": 0,
+   "fsck_bad": 0,
+   "window_ms": {
+    "p50": 11.8,
+    "p99": 23.1,
+    "max": 23.1,
+    "note": "two disks captured in one window"
+   },
+   "records_max": 94592,
+   "retries": 0,
+   "fsck_runs": 20
+  },
+  "live": {
+   "mode": "live",
+   "saves": 100,
+   "bad": [],
+   "acked_missing": 0,
+   "fsck_bad": 0,
+   "window_ms": {
+    "p50": 16.1,
+    "p99": 41.5,
+    "max": 41.5,
+    "note": "two disks captured in one window"
+   },
+   "records_max": 91083,
+   "retries": 0,
+   "fsck_runs": 20
+  }
+ },
+ "negative_controls": {
+  "none": {
+   "slots": 50,
+   "same": true
+  },
+  "dropped_granule": {
+   "slots": 50,
+   "same": false
+  },
+  "bypass_write": {
+   "slots": 50,
+   "same": false
+  }
+ },
+ "side_full": {
+  "cap_mib": 64,
+  "rounds": 100,
+  "broke": 100,
+  "not_broke": 0,
+  "read_error_seen": 100,
+  "bits_lost": 0,
+  "guest_errors": 0,
+  "max_ms": {
+   "p50": 11.1,
+   "p99": 16.87,
+   "max": 16.87,
+   "n": 100
+  },
+  "p99_ms": {
+   "p50": 9.76,
+   "p99": 10.29,
+   "max": 10.29,
+   "n": 100
+  },
+  "time_to_break_s": {
+   "p50": 0.55,
+   "p99": 0.63,
+   "max": 0.63,
+   "n": 100
+  },
+  "guest_dmesg_errors": "0"
+ },
+ "forced_race": {
+  "rounds": 10,
+  "torn_without_probe": 10,
+  "probe_caught": 10,
+  "probe_missed": 0,
+  "read_errored": 0
+ },
+ "hung_side": {
+  "T2": {
+   "T": 2,
+   "guest": {
+    "write": {
+     "iops": 3025,
+     "mib_s": 11.8,
+     "p50_us": 1187.8,
+     "p99_us": 2375.7,
+     "p999_us": 2408.4,
+     "max_us": 2001648
+    },
+    "err": 0
+   },
+   "release_done_while_hung": false,
+   "guest_write_during_release_s": "stuck: TimeoutError('timed out')",
+   "after_resume": {
+    "release_s": 9.0
+   },
+   "guest_ok_after": true
+  },
+  "T4": {
+   "T": 4,
+   "guest": {
+    "write": {
+     "iops": 3024,
+     "mib_s": 11.8,
+     "p50_us": 1220.6,
+     "p99_us": 2375.7,
+     "p999_us": 2408.4,
+     "max_us": 4002988
+    },
+    "err": 0
+   },
+   "release_done_while_hung": false,
+   "guest_write_during_release_s": "stuck: TimeoutError('timed out')",
+   "after_resume": {
+    "release_s": 9.0
+   },
+   "guest_ok_after": true
+  },
+  "T5": {
+   "T": 5,
+   "guest": {
+    "write": {
+     "iops": 2998,
+     "mib_s": 11.7,
+     "p50_us": 1204.2,
+     "p99_us": 2375.7,
+     "p999_us": 2408.4,
+     "max_us": 3406
+    },
+    "err": 0
+   },
+   "release_done_while_hung": false,
+   "guest_write_during_release_s": "stuck: TimeoutError('timed out')",
+   "after_resume": {
+    "release_s": 9.0
+   },
+   "guest_ok_after": true
+  },
+  "T10": {
+   "T": 10,
+   "guest": {
+    "write": {
+     "iops": 2997,
+     "mib_s": 11.7,
+     "p50_us": 1220.6,
+     "p99_us": 2375.7,
+     "p999_us": 2408.4,
+     "max_us": 3629
+    },
+    "err": 0
+   },
+   "release_done_while_hung": false,
+   "guest_write_during_release_s": "stuck: TimeoutError('timed out')",
+   "after_resume": {
+    "release_s": 9.0
+   },
+   "guest_ok_after": true
+  }
+ },
+ "discard": {
+  "side_before_mib": 0.0,
+  "pool_before": 1.94,
+  "fstrim": "/m: 3.9 GiB (4143652864 bytes) trimmed\ndiscarded",
+  "side_after_discard_mib": 0.5,
+  "point_alive_after_discard": true,
+  "live_slots_after_discard": 2,
+  "zeroout": "zeroed",
+  "side_after_zeroout_mib": 513.5,
+  "point_alive_after_zeroout": "Error('nbd_pread: read: command failed: Invalid argument', 22)",
+  "live_slots_after_zeroout": 1025,
+  "pool_after": 1.94
+ },
+ "upload": {
+  "guest_idle": {
+   "slots": 8192,
+   "read": {
+    "granules": 8192,
+    "s": 5.728,
+    "mib_s": 1430.3
+   },
+   "guest_alone": null,
+   "guest_during": null,
+   "qsd_cpu_s": 7.3
+  },
+  "guest_randwrite4k_q32": {
+   "slots": 8192,
+   "read": {
+    "granules": 8192,
+    "s": 6.665,
+    "mib_s": 1229.1
+   },
+   "guest_alone": {
+    "write": {
+     "iops": 2998,
+     "mib_s": 11.7,
+     "p50_us": 10551.3,
+     "p99_us": 11599.9,
+     "p999_us": 11730.9,
+     "max_us": 20729
+    },
+    "err": 0
+   },
+   "guest_during": {
+    "write": {
+     "iops": 2988,
+     "mib_s": 11.7,
+     "p50_us": 10551.3,
+     "p99_us": 14876.7,
+     "p999_us": 18481.2,
+     "max_us": 23428
+    },
+    "err": 0
+   },
+   "qsd_cpu_s": 8.1
+  },
+  "guest_seqwrite": {
+   "slots": 8192,
+   "read": {
+    "granules": 8192,
+    "s": 5.96,
+    "mib_s": 1374.6
+   },
+   "guest_alone": {
+    "write": {
+     "iops": 150,
+     "mib_s": 150.0,
+     "p50_us": 26607.6,
+     "p99_us": 27131.9,
+     "p999_us": 27918.3,
+     "max_us": 39990
+    },
+    "err": 0
+   },
+   "guest_during": {
+    "write": {
+     "iops": 149,
+     "mib_s": 150.0,
+     "p50_us": 26607.6,
+     "p99_us": 30015.5,
+     "p999_us": 40108.0,
+     "max_us": 39860
+    },
+    "err": 0
+   },
+   "qsd_cpu_s": 8.0
+  },
+  "direct_lv_read_1m_q1_mib_s": 3442
+ },
+ "jail": {
+  "boot_s": 1.06,
+  "qsd_status": [
+   "Uid:\t70300\t70300\t70300\t70300",
+   "CapEff:\t0000000000000000",
+   "CapBnd:\t0000000000000000",
+   "NoNewPrivs:\t1",
+   "Seccomp:\t2"
+  ],
+  "qsd_fds": [
+   "/dev/null",
+   "socket:[891195]",
+   "socket:[891195]",
+   "socket:[891230]",
+   "anon_inode:[eventfd]",
+   "anon_inode:[signalfd]",
+   "anon_inode:[eventfd]",
+   "anon_inode:[eventfd]",
+   "/dev/x27vg/jlroot",
+   "anon_inode:[eventfd]",
+   "anon_inode:[eventfd]",
+   "anon_inode:[io_uring]",
+   "socket:[891233]",
+   "/dev/x27vg/jldata",
+   "socket:[891234]",
+   "socket:[884534]",
+   "socket:[894100]",
+   "socket:[894101]",
+   "anon_inode:[eventfd]",
+   "anon_inode:[eventfd]",
+   "socket:[890322]",
+   "anon_inode:[eventfd]",
+   "anon_inode:[eventfd]",
+   "socket:[890324]"
+  ],
+  "qsd_root": [
+   "dev",
+   "lib",
+   "lib64",
+   "proc",
+   "run",
+   "sys",
+   "usr"
+  ],
+  "qsd_dev": [
+   "char",
+   "core",
+   "fd",
+   "full",
+   "hugepages",
+   "log",
+   "mqueue",
+   "null",
+   "ptmx",
+   "pts",
+   "random",
+   "shm",
+   "stderr",
+   "stdin",
+   "stdout",
+   "tty",
+   "urandom",
+   "x27vg",
+   "zero"
+  ],
+  "fio": {
+   "write": {
+    "iops": 2992,
+    "mib_s": 11.7,
+    "p50_us": 10813.4,
+    "p99_us": 11599.9,
+    "p999_us": 15794.2,
+    "max_us": 20837
+   },
+   "err": 0
+  },
+  "fio_held": {
+   "write": {
+    "iops": 2996,
+    "mib_s": 11.7,
+    "p50_us": 9764.9,
+    "p99_us": 25296.9,
+    "p999_us": 28704.8,
+    "max_us": 34203
+   },
+   "err": 0
+  },
+  "read": {
+   "granules": 200,
+   "s": 0.372,
+   "mib_s": 537.1
+  },
+  "syscalls_under_load_and_capture": [
+   "accept4",
+   "bind",
+   "brk",
+   "close",
+   "detached",
+   "fcntl",
+   "fstat",
+   "fstatfs",
+   "futex",
+   "getpeername",
+   "getsockname",
+   "io_uring_enter",
+   "ioctl",
+   "listen",
+   "lseek",
+   "mmap",
+   "munmap",
+   "newfstatat",
+   "openat",
+   "poll",
+   "ppoll",
+   "pread64",
+   "pwrite64",
+   "read",
+   "recvmsg",
+   "restart_syscall",
+   "sendmsg",
+   "setsockopt",
+   "shutdown",
+   "socket",
+   "syscall",
+   "unlink",
+   "write"
+  ],
+  "ok": true
+ },
+ "bindsto": {
+  "round0": {
+   "ch_gone_after_s": 1.53,
+   "result": "success",
+   "state": "inactive"
+  },
+  "round1": {
+   "ch_gone_after_s": 1.53,
+   "result": "success",
+   "state": "inactive"
+  },
+  "round2": {
+   "ch_gone_after_s": 1.53,
+   "result": "success",
+   "state": "inactive"
+  },
+  "round3": {
+   "ch_gone_after_s": 1.54,
+   "result": "success",
+   "state": "inactive"
+  },
+  "round4": {
+   "ch_gone_after_s": 1.54,
+   "result": "success",
+   "state": "inactive"
+  }
+ },
+ "guest_reboot": {
+  "boot_id": "67e73240-bef9-4850-b089-835a35e8c563",
+  "wc0": "write back",
+  "boot_id_after": "3ef6a43f-a6f8-486c-950c-8bbc45d3e544",
+  "wc_after": "write back",
+  "fio_after": {
+   "write": {
+    "iops": 2993,
+    "mib_s": 11.7,
+    "p50_us": 10551.3,
+    "p99_us": 11599.9,
+    "p999_us": 16908.3,
+    "max_us": 20629
+   },
+   "err": 0
+  },
+  "units": [
+   "active",
+   "active"
+  ],
+  "journal": [
+   "Starting x27q-rb.service - /usr/bin/qemu-storage-daemon --chardev socket,id=c,path=/run/x27/rb/qmp.sock,server=on,wait=off --monitor chardev=c --object \"{\\\"qom-type\\\": \\\"throttle-group\\\", \\\"id\\\": \\\"tg",
+   "Started x27q-rb.service - /usr/bin/qemu-storage-daemon --chardev socket,id=c,path=/run/x27/rb/qmp.sock,server=on,wait=off --monitor chardev=c --object \"{\\\"qom-type\\\": \\\"throttle-group\\\", \\\"id\\\": \\\"tg\\",
+   "Starting x27ch-rb.service - /usr/local/bin/cloud-hypervisor --api-socket /run/x27/rb/api.sock --seccomp true...",
+   "Started x27ch-rb.service - /usr/local/bin/cloud-hypervisor --api-socket /run/x27/rb/api.sock --seccomp true."
+  ]
+ },
+ "oom": {
+  "peak_before_mib": 3,
+  "peak_after_1m_q128_mib": 8,
+  "peak_after_held_q128_mib": 55,
+  "after_memory_max_2m": {
+   "ch_gone_s": 1.54,
+   "qsd_result": "success",
+   "ch": "inactive"
+  }
+ },
+ "full_compare_20gib": {
+  "threads1": {
+   "s": 21.9,
+   "mib_s": 934,
+   "cpu_s": 16.8
+  },
+  "threads4": {
+   "s": 5.6,
+   "mib_s": 3684,
+   "cpu_s": 16.9
+  },
+  "threads8": {
+   "s": 4.5,
+   "mib_s": 4512,
+   "cpu_s": 19.8
+  }
+ },
+ "raw_bitmap": {
+  "persistent_bitmap_on_raw": "RuntimeError('block-dirty-bitmap-add: {\\'class\\': \\'GenericError\\', \\'desc\\': \"Can\\'t store persistent bitmaps to disk1: Operation not supported\"}')",
+  "live_granules_after_reconnect": [
+   7
+  ]
+ },
+ "floods": {
+  "D": {
+   "arm": "D",
+   "randwrite_4k": {
+    "write": {
+     "iops": 2735,
+     "mib_s": 10.7,
+     "p50_us": 1548.3,
+     "p99_us": 102236.2,
+     "p999_us": 103284.7,
+     "max_us": 104720
+    },
+    "err": 0
+   },
+   "randread_4k": {
+    "read": {
+     "iops": 2870,
+     "mib_s": 11.2,
+     "p50_us": 774.1,
+     "p99_us": 101187.6,
+     "p999_us": 101187.6,
+     "max_us": 102428
+    },
+    "err": 0
+   },
+   "seqwrite_1m": {
+    "write": {
+     "iops": 150,
+     "mib_s": 150.5,
+     "p50_us": 100139.0,
+     "p99_us": 103284.7,
+     "p999_us": 104333.3,
+     "max_us": 104808
+    },
+    "err": 0
+   },
+   "write_16m": {
+    "write": {
+     "iops": 9,
+     "mib_s": 150.1,
+     "p50_us": 202375.2,
+     "p99_us": 295698.4,
+     "p999_us": 295698.4,
+     "max_us": 293867
+    },
+    "err": 0
+   },
+   "flush_per_s": 16558.4,
+   "flush_unit_cpu_pct": 60.6,
+   "discard_per_s": 0.0,
+   "discard_unit_cpu_pct": 155.2,
+   "discard16m_per_s": 0.0,
+   "discard16m_unit_cpu_pct": 144.2,
+   "zeroes_per_s": 2432.2,
+   "zeroes_unit_cpu_pct": 50.0,
+   "zeroes16m_per_s": 92.0,
+   "zeroes16m_unit_cpu_pct": 46.2,
+   "pool_pct": 1.9
+  },
+  "V": {
+   "arm": "V",
+   "randwrite_4k": {
+    "write": {
+     "iops": 2989,
+     "mib_s": 11.7,
+     "p50_us": 10682.4,
+     "p99_us": 11862.0,
+     "p999_us": 13434.9,
+     "max_us": 20286
+    },
+    "err": 0
+   },
+   "randread_4k": {
+    "read": {
+     "iops": 2995,
+     "mib_s": 11.7,
+     "p50_us": 10682.4,
+     "p99_us": 11599.9,
+     "p999_us": 14614.5,
+     "max_us": 20975
+    },
+    "err": 0
+   },
+   "seqwrite_1m": {
+    "write": {
+     "iops": 149,
+     "mib_s": 150.0,
+     "p50_us": 53215.2,
+     "p99_us": 54263.8,
+     "p999_us": 86507.5,
+     "max_us": 93372
+    },
+    "err": 0
+   },
+   "write_16m": {
+    "write": {
+     "iops": 9,
+     "mib_s": 150.0,
+     "p50_us": 210763.8,
+     "p99_us": 212860.9,
+     "p999_us": 212860.9,
+     "max_us": 212963
+    },
+    "err": 0
+   },
+   "flush_per_s": 91446.0,
+   "flush_unit_cpu_pct": 197.9,
+   "flush_qsd_cpu_pct": 35.8,
+   "discard_per_s": 20429.6,
+   "discard_unit_cpu_pct": 197.4,
+   "discard_qsd_cpu_pct": 31.2,
+   "discard16m_per_s": 20497.6,
+   "discard16m_unit_cpu_pct": 197.8,
+   "discard16m_qsd_cpu_pct": 32.4,
+   "zeroes_per_s": 3039.1,
+   "zeroes_unit_cpu_pct": 80.2,
+   "zeroes_qsd_cpu_pct": 19.8,
+   "zeroes16m_per_s": 11.5,
+   "zeroes16m_unit_cpu_pct": 6.2,
+   "zeroes16m_qsd_cpu_pct": 4.6,
+   "pool_pct": 1.91
+  },
+  "Vwt": {
+   "arm": "Vwt",
+   "randwrite_4k": {
+    "write": {
+     "iops": 2987,
+     "mib_s": 11.7,
+     "p50_us": 10682.4,
+     "p99_us": 14614.5,
+     "p999_us": 23461.9,
+     "max_us": 27183
+    },
+    "err": 0
+   },
+   "randread_4k": {
+    "read": {
+     "iops": 2997,
+     "mib_s": 11.7,
+     "p50_us": 10682.4,
+     "p99_us": 11599.9,
+     "p999_us": 11862.0,
+     "max_us": 20021
+    },
+    "err": 0
+   },
+   "seqwrite_1m": {
+    "write": {
+     "iops": 149,
+     "mib_s": 150.0,
+     "p50_us": 53215.2,
+     "p99_us": 54263.8,
+     "p999_us": 86507.5,
+     "max_us": 92831
+    },
+    "err": 0
+   },
+   "write_16m": {
+    "write": {
+     "iops": 9,
+     "mib_s": 150.0,
+     "p50_us": 210763.8,
+     "p99_us": 212860.9,
+     "p999_us": 212860.9,
+     "max_us": 212447
+    },
+    "err": 0
+   },
+   "flush_per_s": 187308.1,
+   "flush_unit_cpu_pct": 187.3,
+   "flush_qsd_cpu_pct": 0.1,
+   "discard_per_s": 20932.8,
+   "discard_unit_cpu_pct": 197.8,
+   "discard_qsd_cpu_pct": 31.9,
+   "discard16m_per_s": 20975.2,
+   "discard16m_unit_cpu_pct": 198.0,
+   "discard16m_qsd_cpu_pct": 32.0,
+   "zeroes_per_s": 3038.8,
+   "zeroes_unit_cpu_pct": 117.3,
+   "zeroes_qsd_cpu_pct": 30.2,
+   "zeroes16m_per_s": 11.5,
+   "zeroes16m_unit_cpu_pct": 6.4,
+   "zeroes16m_qsd_cpu_pct": 4.7,
+   "pool_pct": 1.91
+  }
+ },
+ "cache_type_toggle": {
+  "V0": {
+   "arm": "V0",
+   "before": "write through",
+   "wce": null,
+   "0:write back": [
+    "write back",
+    "4096 bytes (4.1 kB, 4.0 KiB) copied, 0.000997156 s, 4.1 MB/s",
+    "[    2.532492] bridge: filtering via arp/ip/ip6tables is no longer available by default. Update your scripts to load br_netfilter if you need this.",
+    "[    2.735707] fbcon: Taking over console",
+    ""
+   ],
+   "0:fio": "2\nw: (g=0): rw=randwrite, bs=(R) 4096B-4096B, (W) 4096B-4096B, (T) 4096B-4096B, ioengine=libaio, iodepth=16\nfio-3.36\nStarting 1 process\n",
+   "1:write through": "TimeoutError('timed out')",
+   "1:fio": "4\nw: (g=0): rw=randwrite, bs=(R) 4096B-4096B, (W) 4096B-4096B, (T) 4096B-4096B, ioengine=libaio, iodepth=16\nfio-3.36\nStarting 1 process\n",
+   "2:write back": "TimeoutError('timed out')",
+   "2:fio": "6\nw: (g=0): rw=randwrite, bs=(R) 4096B-4096B, (W) 4096B-4096B, (T) 4096B-4096B, ioengine=libaio, iodepth=16\nfio-3.36\nStarting 1 process\n",
+   "journal": [
+    "Starting x27q-d0.service - /usr/bin/qemu-storage-daemon --chardev socket,id=c,path=/run/x27/d0/qmp.sock,server=on,wait=off --monitor chardev=c --object \"{\\\"qom-type\\\": \\\"throttle-group\\\", \\\"id\\\": \\\"tg",
+    "Starting x27ch-d0.service - /usr/local/bin/cloud-hypervisor --api-socket /run/x27/d0/api.sock --seccomp true...",
+    "qemu-storage-daemon: vu_panic: Set virtio configuration space failed",
+    "qemu-storage-daemon: vu_panic: Set virtio configuration space failed",
+    "qemu-storage-daemon: vu_panic: Set virtio configuration space failed"
+   ]
+  },
+  "V": {
+   "arm": "V",
+   "before": "write back",
+   "wce": 1,
+   "0:write back": "TimeoutError('timed out')",
+   "0:fio": "2\nw: (g=0): rw=randwrite, bs=(R) 4096B-4096B, (W) 4096B-4096B, (T) 4096B-4096B, ioengine=libaio, iodepth=16\nfio-3.36\nStarting 1 process\n",
+   "1:write through": "TimeoutError('timed out')",
+   "1:fio": "4\nw: (g=0): rw=randwrite, bs=(R) 4096B-4096B, (W) 4096B-4096B, (T) 4096B-4096B, ioengine=libaio, iodepth=16\nfio-3.36\nStarting 1 process\n",
+   "2:write back": "TimeoutError('timed out')",
+   "2:fio": "5\nw: (g=0): rw=randwrite, bs=(R) 4096B-4096B, (W) 4096B-4096B, (T) 4096B-4096B, ioengine=libaio, iodepth=16\nfio-3.36\nStarting 1 process\n",
+   "journal": [
+    "x27q-d0.service: Consumed 3.291s CPU time.",
+    "Starting x27q-d0.service - /usr/bin/qemu-storage-daemon --chardev socket,id=c,path=/run/x27/d0/qmp.sock,server=on,wait=off --monitor chardev=c --object \"{\\\"qom-type\\\": \\\"throttle-group\\\", \\\"id\\\": \\\"tg",
+    "Starting x27ch-d0.service - /usr/local/bin/cloud-hypervisor --api-socket /run/x27/d0/api.sock --seccomp true...",
+    "qemu-storage-daemon: vu_panic: Set virtio configuration space failed",
+    "qemu-storage-daemon: vu_panic: Set virtio configuration space failed",
+    "qemu-storage-daemon: vu_panic: Set virtio configuration space failed"
+   ]
+  }
+ },
+ "cache_type_idle_toggle": {
+  "before": {
+   "write_cache": "write back",
+   "host_fsync_calls": [
+    "Attaching",
+    "1",
+    "probe...",
+    "@blkdev_fsync[iou-wrk-237185]:",
+    "547"
+   ]
+  },
+  "after": {
+   "write_cache": "write through",
+   "host_fsync_calls": [
+    "Attaching",
+    "1",
+    "probe..."
+   ]
+  },
+  "journal": "qemu-storage-daemon: vu_panic: Set virtio configuration space failed"
+ },
+ "vduse_qsd_killed": {
+  "d_state_tasks_until_the_reboot": [
+   "273225 D          04:05 lvs             [lvs]",
+   "273460 D          03:35 vdpa            vdpa dev del q6d0",
+   "274323 D          01:47 vdpa            vdpa dev show"
+  ],
+  "vdpa_dev_del_stack_summarized_by_hand": "blk_mq_freeze_queue_wait <- del_gendisk <- virtblk_remove <- virtio_vdpa_remove <- vdpa_dev_del; lvs waited on the same device"
+ },
+ "nbd_qsd_killed": {
+  "cloud_hypervisor_log": "cloud-hypervisor: 100.834740s: <_disk1_q0> WARN:virtio-devices/src/block.rs:535 -- Request failed: Request { request_type: Out, sector: 7300, data_descriptors: [(GuestAddress(8612000), 1000)], writeback: true, start: Instant { tv_sec: d1b6, tv_nsec: 5f28b43 } } Os { code: 5, kind: Uncategorized, message: \"I/O error\" }",
+  "host_dmesg": "[53701.853316] I/O error, dev nbd3, sector 28032 op 0x1:(WRITE) flags 0xa08800 phys_seg 1 prio class 2"
+ },
+ "failures_thin": {
+  "q6_kill_V": [
+   {
+    "at": "before",
+    "ch": "active",
+    "qsd": "active",
+    "ch_state": "Running",
+    "guest_probe": [
+     "128",
+     "0",
+     "45 0.027 ok",
+     "127 0.012 ok"
+    ]
+   },
+   {
+    "at": "+2s",
+    "ch": "active",
+    "qsd": "inactive",
+    "ch_state": "Running",
+    "guest_probe": [
+     "130",
+     "0",
+     "45 0.027 ok",
+     "129 0.011 ok"
+    ]
+   },
+   {
+    "at": "+15s",
+    "ch": "active",
+    "qsd": "inactive",
+    "ch_state": "Running",
+    "guest_probe": [
+     "130",
+     "0",
+     "45 0.027 ok",
+     "129 0.011 ok"
+    ]
+   },
+   {
+    "at": "+65s",
+    "ch": "active",
+    "qsd": "inactive",
+    "ch_state": "Running",
+    "guest_probe": [
+     "130",
+     "0",
+     "45 0.027 ok",
+     "129 0.011 ok"
+    ]
+   },
+   {
+    "at": "+95s",
+    "ch": "active",
+    "qsd": "inactive",
+    "ch_state": "Running",
+    "guest_probe": [
+     "130",
+     "0",
+     "45 0.027 ok",
+     "129 0.011 ok"
+    ]
+   },
+   {
+    "teardown_s": 0.2,
+    "teardown_done": true,
+    "lv_free_again": "/dev/x27vg/q6root: LABEL=\"ortam-root\" UUID=\"6f727461-6d2d-626d-2d62-6173652d3031",
+    "d_state": ""
+   }
+  ],
+  "q6_kill_N": [
+   {
+    "at": "before",
+    "ch": "active",
+    "qsd": "active",
+    "ch_state": "Running",
+    "guest_probe": [
+     "53",
+     "0",
+     "27 0.106 ok",
+     "54 0.093 ok"
+    ]
+   },
+   {
+    "at": "+2s",
+    "ch": "active",
+    "qsd": "inactive",
+    "ch_state": "Running",
+    "guest_probe": [
+     ""
+    ]
+   },
+   {
+    "at": "+15s",
+    "ch": "active",
+    "qsd": "inactive",
+    "ch_state": "Running",
+    "guest_probe": [
+     ""
+    ]
+   },
+   {
+    "at": "+65s",
+    "ch": "active",
+    "qsd": "inactive",
+    "ch_state": "Running",
+    "guest_probe": [
+     ""
+    ]
+   },
+   {
+    "at": "+95s",
+    "ch": "active",
+    "qsd": "inactive",
+    "ch_state": "Running",
+    "guest_probe": [
+     ""
+    ]
+   },
+   {
+    "teardown_s": 0.6,
+    "teardown_done": true,
+    "lv_free_again": "/dev/x27vg/q6root: LABEL=\"ortam-root\" UUID=\"6f727461-6d2d-626d-2d62-6173652d3031",
+    "d_state": ""
+   }
+  ],
+  "q6_killrestart_V": [
+   {
+    "at": "before",
+    "ch": "active",
+    "qsd": "active",
+    "ch_state": "Running",
+    "guest_probe": [
+     "129",
+     "0",
+     "41 0.023 ok",
+     "128 0.011 ok"
+    ]
+   },
+   {
+    "at": "1s after restart",
+    "ch": "active",
+    "qsd": "active",
+    "ch_state": "FileNotFoundError(2, 'No such file or directory')",
+    "guest_probe": [
+     "131",
+     "0",
+     "41 0.023 ok",
+     "130 0.011 ok"
+    ]
+   },
+   {
+    "at": "+2s",
+    "ch": "active",
+    "qsd": "active",
+    "ch_state": "FileNotFoundError(2, 'No such file or directory')",
+    "guest_probe": [
+     "131",
+     "0",
+     "41 0.023 ok",
+     "130 0.011 ok"
+    ]
+   },
+   {
+    "at": "+15s",
+    "ch": "active",
+    "qsd": "active",
+    "ch_state": "FileNotFoundError(2, 'No such file or directory')",
+    "guest_probe": [
+     "131",
+     "0",
+     "41 0.023 ok",
+     "130 0.011 ok"
+    ]
+   },
+   {
+    "at": "+65s",
+    "ch": "active",
+    "qsd": "active",
+    "ch_state": "FileNotFoundError(2, 'No such file or directory')",
+    "guest_probe": [
+     "131",
+     "0",
+     "41 0.023 ok",
+     "130 0.011 ok"
+    ]
+   },
+   {
+    "at": "+95s",
+    "ch": "active",
+    "qsd": "active",
+    "ch_state": "FileNotFoundError(2, 'No such file or directory')",
+    "guest_probe": [
+     "131",
+     "0",
+     "41 0.023 ok",
+     "130 0.011 ok"
+    ]
+   },
+   {
+    "teardown_s": 0.2,
+    "teardown_done": true,
+    "lv_free_again": "/dev/x27vg/q6root: LABEL=\"ortam-root\" UUID=\"6f727461-6d2d-626d-2d62-6173652d3031",
+    "d_state": ""
+   }
+  ],
+  "q6_stop30_V": [
+   {
+    "at": "before",
+    "ch": "active",
+    "qsd": "active",
+    "ch_state": "Running",
+    "guest_probe": [
+     "127",
+     "0",
+     "22 0.021 ok",
+     "126 0.011 ok"
+    ]
+   },
+   {
+    "at": "hung",
+    "ch": "active",
+    "qsd": "active",
+    "ch_state": "Running",
+    "guest_probe": [
+     "129",
+     "0",
+     "22 0.021 ok",
+     "128 0.012 ok"
+    ]
+   },
+   {
+    "at": "+3s after CONT",
+    "ch": "active",
+    "qsd": "active",
+    "ch_state": "Running",
+    "guest_probe": [
+     "225",
+     "0",
+     "129 29.991 ok",
+     "224 0.011 ok"
+    ]
+   },
+   {
+    "fio_alive": "2"
+   },
+   {
+    "teardown_s": 0.2,
+    "teardown_done": true,
+    "lv_free_again": "/dev/x27vg/q6root: LABEL=\"ortam-root\" UUID=\"6f727461-6d2d-626d-2d62-6173652d3031",
+    "d_state": ""
+   }
+  ],
+  "q6_chkill_V": [
+   {
+    "at": "before",
+    "ch": "active",
+    "qsd": "active",
+    "ch_state": "Running",
+    "guest_probe": [
+     "129",
+     "0",
+     "22 0.026 ok",
+     "128 0.012 ok"
+    ]
+   },
+   {
+    "at": "+2s",
+    "ch": "inactive",
+    "qsd": "active",
+    "ch_state": "ConnectionRefusedError(111, 'Connection refused')",
+    "guest_probe": "ConnectionRefusedError(111, 'Connection refused')"
+   },
+   {
+    "second_boot_s": 1.45,
+    "fsck": "[    0.340471] EXT4-fs (vda): recovery complete\n[    0.340772] EXT4-fs (vda): mounted filesystem 6f727461-6d2d-626d-2d62-6173652d3031 r/w with ordered data mode. Quota mode: none.\n[    0.340821] VFS: Mounted root (ext4 filesystem) on device 253:0.\n[    0.761818] EXT4-fs (vda): re-mounted 6f727461-6d2d-626d-2d62-6173652d3031.\n"
+   },
+   {
+    "teardown_s": 0.1,
+    "teardown_done": true,
+    "lv_free_again": "/dev/x27vg/q6root: LABEL=\"ortam-root\" UUID=\"6f727461-6d2d-626d-2d62-6173652d3031",
+    "d_state": ""
+   }
+  ]
+ },
+ "fallocated_files_full_fs": {
+  "ext4m0": {
+   "filled": {
+    "free_mib": 16.0,
+    "avail_mib": 0.0
+   },
+   "even_random_order_fdatasync": {
+    "s": 13,
+    "vms": [
+     {
+      "iops": 22265,
+      "errors": 3,
+      "first_error": 5,
+      "error": 5,
+      "total": 262144,
+      "p99_us": 2802,
+      "max_ms": 204.3
+     },
+     {
+      "iops": 21521,
+      "errors": 4,
+      "first_error": 5,
+      "error": 5,
+      "total": 262144,
+      "p99_us": 2802,
+      "max_ms": 339.1
+     },
+     {
+      "iops": 21394,
+      "errors": 7,
+      "first_error": 5,
+      "error": 5,
+      "total": 262144,
+      "p99_us": 2834,
+      "max_ms": 228.0
+     },
+     {
+      "iops": 21285,
+      "errors": 8,
+      "first_error": 5,
+      "error": 5,
+      "total": 262144,
+      "p99_us": 2802,
+      "max_ms": 309.1
+     }
+    ],
+    "extents": [
+     67,
+     66,
+     66,
+     66
+    ],
+    "free": {
+     "free_mib": 0.0,
+     "avail_mib": 0.0
+    }
+   },
+   "every_other_4k": {
+    "s": 136,
+    "vms": [
+     {
+      "iops": 19799,
+      "errors": 14,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 16318,
+      "max_ms": 370.1
+     },
+     {
+      "iops": 15403,
+      "errors": 65,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 16712,
+      "max_ms": 375.4
+     },
+     {
+      "iops": 34532,
+      "errors": 2,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 5603,
+      "max_ms": 295.2
+     },
+     {
+      "iops": 28500,
+      "errors": 10,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 5931,
+      "max_ms": 370.5
+     }
+    ],
+    "extents": [
+     67,
+     66,
+     66,
+     66
+    ],
+    "free": {
+     "free_mib": 0.0,
+     "avail_mib": 0.0
+    }
+   },
+   "rest_random_once": {
+    "s": 63,
+    "vms": [
+     {
+      "iops": 33539,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 2097152,
+      "p99_us": 4358,
+      "max_ms": 19.9
+     },
+     {
+      "iops": 33816,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 2097152,
+      "p99_us": 4424,
+      "max_ms": 18.0
+     },
+     {
+      "iops": 33802,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 2097152,
+      "p99_us": 4424,
+      "max_ms": 18.6
+     },
+     {
+      "iops": 33955,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 2097152,
+      "p99_us": 4358,
+      "max_ms": 20.1
+     }
+    ],
+    "extents": [
+     67,
+     66,
+     66,
+     66
+    ],
+    "free": {
+     "free_mib": 0.0,
+     "avail_mib": 0.0
+    }
+   },
+   "rewrite_random_once": {
+    "s": 15,
+    "vms": [
+     {
+      "iops": 34606,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 524288,
+      "p99_us": 4358,
+      "max_ms": 14.9
+     },
+     {
+      "iops": 36073,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 524288,
+      "p99_us": 4227,
+      "max_ms": 26.0
+     },
+     {
+      "iops": 35208,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 524288,
+      "p99_us": 4293,
+      "max_ms": 18.1
+     },
+     {
+      "iops": 36434,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 524288,
+      "p99_us": 4293,
+      "max_ms": 14.8
+     }
+    ],
+    "extents": [
+     67,
+     66,
+     66,
+     66
+    ],
+    "free": {
+     "free_mib": 0.0,
+     "avail_mib": 0.0
+    }
+   },
+   "fsck": "Pass 4: Checking reference counts\nPass 5: Checking group summary information\n/dev/x27vg/fs: 345/2228224 files (0.3% non-contiguous), 8912896/8912896 blocks"
+  },
+  "ext4": {
+   "filled": {
+    "free_mib": 16.0,
+    "avail_mib": 0.0
+   },
+   "even_random_order_fdatasync": {
+    "s": 13,
+    "vms": [
+     {
+      "iops": 21697,
+      "errors": 3,
+      "first_error": 5,
+      "error": 5,
+      "total": 262144,
+      "p99_us": 3097,
+      "max_ms": 304.3
+     },
+     {
+      "iops": 20685,
+      "errors": 8,
+      "first_error": 5,
+      "error": 5,
+      "total": 262144,
+      "p99_us": 3162,
+      "max_ms": 435.9
+     },
+     {
+      "iops": 21800,
+      "errors": 3,
+      "first_error": 5,
+      "error": 5,
+      "total": 262144,
+      "p99_us": 3228,
+      "max_ms": 304.2
+     },
+     {
+      "iops": 21710,
+      "errors": 2,
+      "first_error": 5,
+      "error": 5,
+      "total": 262144,
+      "p99_us": 3228,
+      "max_ms": 410.8
+     }
+    ],
+    "extents": [
+     67,
+     66,
+     66,
+     66
+    ],
+    "free": {
+     "free_mib": 0.0,
+     "avail_mib": 0.0
+    }
+   },
+   "every_other_4k": {
+    "s": 153,
+    "vms": [
+     {
+      "iops": 24460,
+      "errors": 24,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 22151,
+      "max_ms": 235.2
+     },
+     {
+      "iops": 17687,
+      "errors": 27,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 22938,
+      "max_ms": 359.0
+     },
+     {
+      "iops": 21450,
+      "errors": 15,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 22413,
+      "max_ms": 359.9
+     },
+     {
+      "iops": 13768,
+      "errors": 62,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 22938,
+      "max_ms": 385.5
+     }
+    ],
+    "extents": [
+     67,
+     66,
+     66,
+     66
+    ],
+    "free": {
+     "free_mib": 0.0,
+     "avail_mib": 0.0
+    }
+   },
+   "rest_random_once": {
+    "s": 63,
+    "vms": [
+     {
+      "iops": 34140,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 2097152,
+      "p99_us": 4358,
+      "max_ms": 18.8
+     },
+     {
+      "iops": 34620,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 2097152,
+      "p99_us": 4358,
+      "max_ms": 20.0
+     },
+     {
+      "iops": 33697,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 2097152,
+      "p99_us": 4424,
+      "max_ms": 24.0
+     },
+     {
+      "iops": 34774,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 2097152,
+      "p99_us": 4293,
+      "max_ms": 22.8
+     }
+    ],
+    "extents": [
+     67,
+     66,
+     66,
+     66
+    ],
+    "free": {
+     "free_mib": 0.0,
+     "avail_mib": 0.0
+    }
+   },
+   "rewrite_random_once": {
+    "s": 15,
+    "vms": [
+     {
+      "iops": 35341,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 524288,
+      "p99_us": 4358,
+      "max_ms": 25.2
+     },
+     {
+      "iops": 39557,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 524288,
+      "p99_us": 4080,
+      "max_ms": 15.9
+     },
+     {
+      "iops": 40769,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 524288,
+      "p99_us": 4014,
+      "max_ms": 15.4
+     },
+     {
+      "iops": 36710,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 524288,
+      "p99_us": 4293,
+      "max_ms": 14.8
+     }
+    ],
+    "extents": [
+     67,
+     66,
+     66,
+     66
+    ],
+    "free": {
+     "free_mib": 0.0,
+     "avail_mib": 0.0
+    }
+   },
+   "fsck": "Pass 4: Checking reference counts\nPass 5: Checking group summary information\n/dev/x27vg/fs: 345/2228224 files (0.3% non-contiguous), 8912896/8912896 blocks"
+  },
+  "xfs": {
+   "filled": {
+    "free_mib": 0.05859375,
+    "avail_mib": 0.05859375
+   },
+   "even_random_order_fdatasync": {
+    "s": 25,
+    "vms": [
+     {
+      "iops": 10829,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 262144,
+      "p99_us": 4948,
+      "max_ms": 13.9
+     },
+     {
+      "iops": 10835,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 262144,
+      "p99_us": 4948,
+      "max_ms": 13.1
+     },
+     {
+      "iops": 11055,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 262144,
+      "p99_us": 4817,
+      "max_ms": 14.5
+     },
+     {
+      "iops": 10963,
+      "errors": 0,
+      "first_error": 0,
+      "error": 0,
+      "total": 262144,
+      "p99_us": 4948,
+      "max_ms": 13.3
+     }
+    ],
+    "extents": [
+     4,
+     4,
+     4,
+     4
+    ],
+    "free": {
+     "free_mib": 0.02734375,
+     "avail_mib": 0.02734375
+    }
+   },
+   "every_other_4k": {
+    "s": 65,
+    "vms": [
+     {
+      "iops": 32507,
+      "errors": 1454194,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 6259,
+      "max_ms": 26.1
+     },
+     {
+      "iops": 32989,
+      "errors": 1453174,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 6062,
+      "max_ms": 16.9
+     },
+     {
+      "iops": 33103,
+      "errors": 1458212,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 6259,
+      "max_ms": 20.4
+     },
+     {
+      "iops": 32613,
+      "errors": 1452004,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 6193,
+      "max_ms": 16.7
+     }
+    ],
+    "extents": [
+     4,
+     4,
+     4,
+     4
+    ],
+    "free": {
+     "free_mib": 0.02734375,
+     "avail_mib": 0.02734375
+    }
+   },
+   "rest_random_once": {
+    "s": 57,
+    "vms": [
+     {
+      "iops": 37261,
+      "errors": 1645061,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 3359,
+      "max_ms": 46.2
+     },
+     {
+      "iops": 37049,
+      "errors": 1644672,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 3391,
+      "max_ms": 30.8
+     },
+     {
+      "iops": 37332,
+      "errors": 1647172,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 3391,
+      "max_ms": 21.6
+     },
+     {
+      "iops": 37186,
+      "errors": 1644134,
+      "first_error": 5,
+      "error": 5,
+      "total": 2097152,
+      "p99_us": 3391,
+      "max_ms": 25.2
+     }
+    ],
+    "extents": [
+     4,
+     4,
+     4,
+     4
+    ],
+    "free": {
+     "free_mib": 0.02734375,
+     "avail_mib": 0.02734375
+    }
+   },
+   "rewrite_random_once": {
+    "s": 14,
+    "vms": [
+     {
+      "iops": 39129,
+      "errors": 411109,
+      "first_error": 5,
+      "error": 5,
+      "total": 524288,
+      "p99_us": 3228,
+      "max_ms": 24.7
+     },
+     {
+      "iops": 38747,
+      "errors": 411041,
+      "first_error": 5,
+      "error": 5,
+      "total": 524288,
+      "p99_us": 3228,
+      "max_ms": 17.9
+     },
+     {
+      "iops": 38308,
+      "errors": 411596,
+      "first_error": 5,
+      "error": 5,
+      "total": 524288,
+      "p99_us": 3260,
+      "max_ms": 21.6
+     },
+     {
+      "iops": 39620,
+      "errors": 410830,
+      "first_error": 5,
+      "error": 5,
+      "total": 524288,
+      "p99_us": 3228,
+      "max_ms": 14.4
+     }
+    ],
+    "extents": [
+     4,
+     4,
+     4,
+     4
+    ],
+    "free": {
+     "free_mib": 0.02734375,
+     "avail_mib": 0.02734375
+    }
+   },
+   "fsck": "Phase 7 - verify link counts...\n        - 16:03:48: verify and correct link counts - 16 of 16 allocation groups done\nNo modify flag set, skipping filesystem flush and exiting."
+  }
+ },
+ "crash_rounds_thin": [
+  {
+   "D": {
+    "acked": 22953,
+    "lost": 0,
+    "first_lost": null,
+    "last_acked": 22952
+   },
+   "V0": {
+    "acked": 69135,
+    "lost": 0,
+    "first_lost": null,
+    "last_acked": 69134
+   },
+   "V": {
+    "acked": 58918,
+    "lost": 0,
+    "first_lost": null,
+    "last_acked": 58917
+   },
+   "Vwt": {
+    "acked": 55836,
+    "lost": 0,
+    "first_lost": null,
+    "last_acked": 55835
+   },
+   "F": {
+    "acked": 66441,
+    "lost": 0,
+    "first_lost": null,
+    "last_acked": 66440
+   }
+  },
+  {
+   "D": {
+    "acked": 9655,
+    "lost": 0,
+    "first_lost": null,
+    "last_acked": 9654
+   },
+   "V0": {
+    "acked": 28379,
+    "lost": 0,
+    "first_lost": null,
+    "last_acked": 28378
+   },
+   "V": {
+    "acked": 18349,
+    "lost": 0,
+    "first_lost": null,
+    "last_acked": 18348
+   },
+   "Vwt": {
+    "acked": 16662,
+    "lost": 0,
+    "first_lost": null,
+    "last_acked": 16661
+   },
+   "F": {
+    "acked": 26465,
+    "lost": 0,
+    "first_lost": null,
+    "last_acked": 26464
+   }
+  }
+ ]
+}

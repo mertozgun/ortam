@@ -1,0 +1,11 @@
+# Written by `ortam ssh-config`. Changes are overwritten.
+# Connect to a Sandbox with: ssh <name>.ortam
+
+Match host "*.ortam,!*'*" exec "/usr/local/bin/ortam ssh-resolve --ssh-dir /home/u/.config/ortam/ssh --identity /home/u/.ssh/id_ed25519.pub '%n'"
+  Include /home/u/.config/ortam/ssh/hosts/*
+
+Host *.ortam
+  IdentityFile /home/u/.ssh/id_ed25519
+  IdentitiesOnly yes
+  UserKnownHostsFile /home/u/.config/ortam/ssh/known_hosts
+  StrictHostKeyChecking yes

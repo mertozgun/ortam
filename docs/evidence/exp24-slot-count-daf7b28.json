@@ -1,0 +1,110 @@
+{
+  "experiment": "exp24 slot count",
+  "host": "lab-1",
+  "kernel": "6.8.0-151-generic",
+  "threads": 16,
+  "nft": "nftables v1.0.9 (Old Doc Yak #3)",
+  "conntrack": "conntrack v1.4.8 (conntrack-tools)",
+  "commit": "daf7b28",
+  "runs": [
+    {
+      "caps_replace_ok": true,
+      "caps_replace_with_all_interfaces_ms": 4050,
+      "caps_rules": 120,
+      "caps_table_bytes": 7914,
+      "check_ms": [
+        66,
+        66,
+        69,
+        61,
+        61
+      ],
+      "connections_per_sandbox": 2184,
+      "conntrack_max": 262144,
+      "create_all_taps_ms": 40731,
+      "create_tap_ms_p50_max": [
+        691,
+        1244
+      ],
+      "install_ms": 1670,
+      "list_caps_table_ms": 8,
+      "list_main_table_ms": 15,
+      "main_table_bytes": 12847,
+      "slots": 60,
+      "sweep_again_ms": 641,
+      "sweep_again_ok": true,
+      "sweep_ms": 1464,
+      "sweep_ok": true,
+      "table_entries_filled": 129921,
+      "table_entries_after_sweep": 65540,
+      "table_entries_for_network_test": 129937,
+      "fill_secs": 93
+    },
+    {
+      "caps_replace_ok": true,
+      "caps_replace_with_all_interfaces_ms": 9971,
+      "caps_rules": 300,
+      "caps_table_bytes": 19374,
+      "check_ms": [
+        95,
+        92,
+        89,
+        94,
+        98
+      ],
+      "connections_per_sandbox": 873,
+      "conntrack_max": 262144,
+      "create_all_taps_ms": 101336,
+      "create_tap_ms_p50_max": [
+        685,
+        1255
+      ],
+      "install_ms": 1713,
+      "list_caps_table_ms": 12,
+      "list_main_table_ms": 21,
+      "main_table_bytes": 28219,
+      "slots": 150,
+      "sweep_again_ms": 630,
+      "sweep_again_ok": true,
+      "sweep_ms": 1461,
+      "sweep_ok": true,
+      "table_entries_filled": 129777,
+      "table_entries_after_sweep": 65425,
+      "table_entries_for_network_test": 129780,
+      "fill_secs": 93
+    },
+    {
+      "caps_replace_ok": true,
+      "caps_replace_with_all_interfaces_ms": 15936,
+      "caps_rules": 480,
+      "caps_table_bytes": 30654,
+      "check_ms": [
+        123,
+        141,
+        137,
+        139,
+        143
+      ],
+      "connections_per_sandbox": 546,
+      "conntrack_max": 262144,
+      "create_all_taps_ms": 162167,
+      "create_tap_ms_p50_max": [
+        682,
+        1270
+      ],
+      "install_ms": 1729,
+      "list_caps_table_ms": 16,
+      "list_main_table_ms": 27,
+      "main_table_bytes": 43483,
+      "slots": 240,
+      "sweep_again_ms": 630,
+      "sweep_again_ok": true,
+      "sweep_ms": 1466,
+      "sweep_ok": true,
+      "table_entries_filled": 129879,
+      "table_entries_after_sweep": 65555,
+      "table_entries_for_network_test": 129883,
+      "fill_secs": 93
+    }
+  ]
+}

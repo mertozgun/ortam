@@ -1,0 +1,336 @@
+{
+  "experiment": "install-layout1",
+  "what": "Layout 1 (one server runs Control, its database, a node and SSH) installed on a fresh machine by following docs/operations/install.md literally, then a Sandbox created, used over exec and SSH, stopped (saved), started, and the machine rebooted.",
+  "git_commit": "99f1affec57270290165636ed931f7138e9a69b7",
+  "release": "ortam-99f1affec572-x86_64-linux.tar.gz, built on the machine with deploy/build-release.sh",
+  "date": "2026-12-02",
+  "host": {
+    "label": "fresh-1",
+    "os": "Ubuntu 24.04.5 LTS, as delivered by the provider, first booted 2026-12-02T23:09:41Z",
+    "kernel": "6.8.0-146-generic",
+    "cpu": "AMD EPYC 8024P 8-Core Processor, 16 threads (first run of Ortam on this CPU model)",
+    "memory_gib": 62,
+    "pool_device": "the second NVMe disk's large partition (860.9 GiB), taken out of the delivered RAID 1 by hand before step 2 (commands below)"
+  },
+  "object_storage": "Hetzner Object Storage, fsn1, one empty bucket (cluster 1); the key pair that owns it, copied server to server",
+  "versions": {
+    "postgresql": "16.15",
+    "pgbackrest": "2.50",
+    "cloud_hypervisor": "v55.0",
+    "rust": "1.100.1"
+  },
+  "test_box_preparation": [
+    "sudo mdadm /dev/md1 --fail /dev/nvme1n1p3",
+    "sudo mdadm /dev/md1 --remove /dev/nvme1n1p3",
+    "sudo mdadm --zero-superblock /dev/nvme1n1p3"
+  ],
+  "steps": [
+    {
+      "step": "1. build a release",
+      "start": "23:13:47Z",
+      "end": "23:15:44Z",
+      "seconds": 117,
+      "parts": {
+        "apt build tools": 21,
+        "rustup": 8,
+        "clone": 1,
+        "cargo build --release --locked --workspace and pack": 87
+      }
+    },
+    {
+      "step": "2. host-prepare.sh --pool-device <partition>",
+      "end": "23:16:08Z",
+      "seconds": 13,
+      "result": "every check passed; installed conntrack, Cloud Hypervisor, users, 852 GiB thin pool"
+    },
+    {
+      "step": "(not part of an install) waiting for the test key host to answer, then copying the bucket key file server to server",
+      "start": "23:16:08Z",
+      "end": "23:20:32Z",
+      "seconds": 264
+    },
+    {
+      "step": "3. setup.sh control",
+      "start": "23:20:32Z",
+      "end": "23:56:46Z",
+      "seconds": 2174,
+      "parts": {
+        "packages, secrets, Master Key copy check, PostgreSQL, pgBackRest stanza, API certificate, bootstrap, services": 24,
+        "first full backup through ortam-backup@full.service": 30,
+        "base image build (debootstrap and about 300 MB of packages from snapshot.ubuntu.com, measured at about 0.27 MB/s) and register": 1761,
+        "kernel artifact build (145 MB of packages from the same snapshot) and register": 354,
+        "doctor": 3
+      },
+      "result": "doctor: every check passed (control)"
+    },
+    {
+      "step": "4. node-token and setup.sh node",
+      "end": "23:58:55Z",
+      "seconds": 10,
+      "result": "node-1 online; doctor: every check passed (node and control); the node fetched the default kernel in 1.4 s"
+    },
+    {
+      "step": "5. ortam login from the operator's computer (a Mac, over the internet) and ortam create dev",
+      "start": "23:59:04Z",
+      "end": "23:59:09Z",
+      "seconds": 5,
+      "result": "dev Running (create and start: 3.0 s)"
+    }
+  ],
+  "minutes_from_fresh_os_to_first_running_sandbox": {
+    "wall_clock_from_first_command": 45.4,
+    "without_the_key_host_wait": 41.0,
+    "dominated_by": "step 3's first image build: 35.2 of the 41 minutes, nearly all of it downloading packages from snapshot.ubuntu.com"
+  },
+  "sandbox": {
+    "exec": "uname -r inside: 6.8.0-151-generic (the registered kernel artifact; the host runs 6.8.0-146)",
+    "ssh": "ortam ssh dev from the Mac: a command ran as developer",
+    "stop": "1.8 s; save_status current, restore point 1 s old",
+    "start_again": "1.7 s; a file written before the stop was there"
+  },
+  "rerun": {
+    "setup control, no options": "27 s, exit 0; wrote nothing, showed no secret again ('confirmed on ...'), re-registered nothing new",
+    "setup node, no options": "3 s, exit 0; 'enrolled before'",
+    "setup control --s3-bucket <another>": "refused: differs from the recorded bucket"
+  },
+  "reboot": {
+    "issued": "23:59:31Z with a Sandbox running and a file written 5 s before",
+    "booted": "00:02:28Z (firmware about 2.5 minutes)",
+    "services": "PostgreSQL, ortam-control, ortam-node, ortam-ssh and both backup timers active by themselves",
+    "doctor": "at 00:03:0x one failure, 'the clock is synchronized' (systemd-timesyncd synchronized at 00:03:19); every check passed after that",
+    "sandbox": "Lost with recovery_state local_disk_intact and local_ahead_of_s3 true; a plain `ortam start dev` started it from its own disk, the file written before the reboot was there, SSH worked"
+  },
+  "doctor_mutations": {
+    "KSM on": [
+      "KSM is off"
+    ],
+    "master.key mode 0440": [
+      "/etc/ortam/control/master.key is ortam-control's alone (0400)",
+      "Control: master_key"
+    ],
+    "daily backup timer stopped": [
+      "the daily backup timer is enabled and waiting"
+    ],
+    "key copy marker altered": [
+      "an off-server copy of the Master Key and the backup passphrase was confirmed"
+    ],
+    "archive_command = 'false'": [
+      "Control: wal_archive"
+    ],
+    "ortam-ssh stopped": [
+      "ortam-ssh is enabled and running"
+    ],
+    "each put back": "every check passed again"
+  },
+  "install_md_fixes_from_this_run": [
+    "say that a server needs an empty disk or partition, and how to take one out of a delivered RAID 1",
+    "unpack: the tarball is under ortam/target on the build machine"
+  ],
+  "doctor_after_install": {
+    "ok": true,
+    "checks": [
+      {
+        "check": "kernel 6.8.0-146-generic is at least 6.8",
+        "ok": true
+      },
+      {
+        "check": "kernel 6.8.0-146-generic has CONFIG_TMPFS_QUOTA built in",
+        "ok": true
+      },
+      {
+        "check": "no XFS mount on a kernel before 6.8.0-147 (CVE-2026-64600)",
+        "ok": true
+      },
+      {
+        "check": "/dev/kvm is there, for the group kvm alone (root:kvm 0660)",
+        "ok": true
+      },
+      {
+        "check": "kernel modules loaded: dm_thin_pool nf_tables nf_conntrack",
+        "ok": true
+      },
+      {
+        "check": "KSM is off",
+        "ok": true
+      },
+      {
+        "check": "node tools: lvs lvcreate dmsetup thin_delta nft conntrack iptables ip debugfs systemd-run",
+        "ok": true
+      },
+      {
+        "check": "/usr/local/bin/cloud-hypervisor is Cloud Hypervisor v55.0 (SHA-256)",
+        "ok": true
+      },
+      {
+        "check": "ortam_vg/thinpool is a thin pool",
+        "ok": true
+      },
+      {
+        "check": "ortam_vg/thinpool has 64 KiB chunks",
+        "ok": true
+      },
+      {
+        "check": "ortam_vg/thinpool zeroes new chunks",
+        "ok": true
+      },
+      {
+        "check": "ortam_vg/thinpool metadata is at least 4 GiB per TiB of pool",
+        "ok": true
+      },
+      {
+        "check": "the user ortam-ssh exists",
+        "ok": true
+      },
+      {
+        "check": "the VM slots 170-229 have their users (ortam-vm<slot>, uid 70000 + slot)",
+        "ok": true
+      },
+      {
+        "check": "/run/ortam is root's and open to read (root:root 0755)",
+        "ok": true
+      },
+      {
+        "check": "/run/ortam-ssh is ortam-ssh's alone (ortam-ssh:ortam-ssh 0750)",
+        "ok": true
+      },
+      {
+        "check": "/var/lib/ortam is root's alone (root:root 0700)",
+        "ok": true
+      },
+      {
+        "check": "/var/lib/ortam-ssh is root's, readable by ortam-ssh (root:ortam-ssh 0750)",
+        "ok": true
+      },
+      {
+        "check": "ortam_vg/thinpool is on a disk, not a loop device",
+        "ok": true
+      },
+      {
+        "check": "ortam_vg/thinpool data and metadata are below 90% full",
+        "ok": true
+      },
+      {
+        "check": "the newest installed kernel is the one running",
+        "ok": true
+      },
+      {
+        "check": "the clock is synchronized (NTP)",
+        "ok": true
+      },
+      {
+        "check": "ortam-node is enabled and running",
+        "ok": true
+      },
+      {
+        "check": "ortam-ssh is enabled and running",
+        "ok": true
+      },
+      {
+        "check": "the node's nftables table inet ortam_170 is loaded",
+        "ok": true
+      },
+      {
+        "check": "the node's key and certificate are root's alone (0400)",
+        "ok": true
+      },
+      {
+        "check": "the cluster CA certificate the node trusts is root's alone (0400)",
+        "ok": true
+      },
+      {
+        "check": "the node's certificate is valid for 7 days more",
+        "ok": true
+      },
+      {
+        "check": "the SSH host key is ortam-ssh's alone (0400)",
+        "ok": true
+      },
+      {
+        "check": "the SSH host certificate is valid for 6 hours more",
+        "ok": true
+      },
+      {
+        "check": "PostgreSQL 16/main is running",
+        "ok": true
+      },
+      {
+        "check": "ortam-control is enabled and running",
+        "ok": true
+      },
+      {
+        "check": "the daily backup timer is enabled and waiting",
+        "ok": true
+      },
+      {
+        "check": "the weekly full backup timer is enabled and waiting",
+        "ok": true
+      },
+      {
+        "check": "/etc/ortam/control/database.url is ortam-control's alone (0400)",
+        "ok": true
+      },
+      {
+        "check": "/etc/ortam/control/master.key is ortam-control's alone (0400)",
+        "ok": true
+      },
+      {
+        "check": "/etc/ortam/control/s3.credentials is ortam-control's alone (0400)",
+        "ok": true
+      },
+      {
+        "check": "/etc/ortam/control/api.key is ortam-control's alone (0400)",
+        "ok": true
+      },
+      {
+        "check": "the API certificate /etc/ortam/api.crt is valid for 7 days more",
+        "ok": true
+      },
+      {
+        "check": "the API answers on its address with that certificate",
+        "ok": true
+      },
+      {
+        "check": "the database backups go to object storage (repo1-type=s3)",
+        "ok": true
+      },
+      {
+        "check": "the newest backup in the repository is less than 2 days old",
+        "ok": true
+      },
+      {
+        "check": "an off-server copy of the Master Key and the backup passphrase was confirmed",
+        "ok": true
+      },
+      {
+        "check": "Control: database",
+        "ok": true,
+        "detail": "reachable, schema current, bootstrapped"
+      },
+      {
+        "check": "Control: master_key",
+        "ok": true,
+        "detail": "opens the cluster CA and the SSH host CA"
+      },
+      {
+        "check": "Control: object_storage",
+        "ok": true,
+        "detail": "wrote, read, listed and deleted packs/.doctor/a89668cb-2d04-4327-a3b5-2c91d21facfb"
+      },
+      {
+        "check": "Control: wal_archive",
+        "ok": true,
+        "detail": "a new WAL segment was archived"
+      },
+      {
+        "check": "Control: backup",
+        "ok": true,
+        "detail": "last backup reported at 2026-12-02 23:21:27.589959 UTC"
+      },
+      {
+        "check": "Control: platform_artifacts",
+        "ok": true,
+        "detail": "default base image ubuntu-24.04-c88cc8eb6058, default kernel linux-6.8.0-151-generic-5b908c7e9c63"
+      }
+    ]
+  }
+}

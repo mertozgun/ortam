@@ -1,0 +1,484 @@
+{
+ "experiment": "exp29 stored format (ADR 0024)",
+ "script": "spike/exp29_stored_format.sh, crates/storage/examples/exp29_stored_format.rs",
+ "host": "lab-2",
+ "cpu": "AMD EPYC 7232P (8 cores, 16 threads)",
+ "kernel": "6.8.0-151-generic",
+ "object_store": "RustFS 1.0.7 on the same host, data on the first NVMe, links signed in the process with a 2 ms wait",
+ "restore_target": "a thin volume on the second NVMe",
+ "commits": {
+  "after": "1de8e05 (save-restore), the tree just before it (chunks)",
+  "before": "bdb7093 with the same program against its API"
+ },
+ "content": {
+  "base": "Ubuntu 24.04 minbase",
+  "apt": "compilers, PostgreSQL 16, Go, Node, git, Python added to it",
+  "node": "node_modules of next, react, typescript, eslint, webpack, vite, jest, mui, tailwind, playwright-core, aws-sdk",
+  "docker": "unpacked layers of node:22, python:3.12, postgres:17, redis:7",
+  "rust": "this repository with its debug target directory",
+  "mixed": "all of them, the Docker layers twice, in one ext4 image"
+ },
+ "notes": [
+  "cpu_s_per_gib is thread CPU time per GiB of disk (slots that are not all zeros), one thread; level 0 is no compression.",
+  "save cpu_s and restore cpu_s are the whole process: reading, hashing, HTTP and kernel time included.",
+  "Save wall time is bound by reading the image (about 330 to 350 MiB/s, cold page cache), not by the store or the CPU.",
+  "before's restore has no link requests because its links are in the Start request.",
+  "The mixed image of the 'chunks' run was completed with the second copy of the Docker layers before that run."
+ ],
+ "chunks": [
+  {
+   "image": "base.img",
+   "levels": [
+    {
+     "cpu_s_per_gib": {
+      "compress": 0.013,
+      "decompress": 0.0,
+      "open": 0.646,
+      "seal": 0.32
+     },
+     "level": 0,
+     "ratio": 1.0,
+     "stored_mib": 157,
+     "stored_raw_share": 1.0
+    },
+    {
+     "cpu_s_per_gib": {
+      "compress": 1.689,
+      "decompress": 0.587,
+      "open": 0.169,
+      "seal": 0.13
+     },
+     "level": 1,
+     "ratio": 2.517,
+     "stored_mib": 62,
+     "stored_raw_share": 0.064
+    },
+    {
+     "cpu_s_per_gib": {
+      "compress": 2.837,
+      "decompress": 0.652,
+      "open": 0.143,
+      "seal": 0.157
+     },
+     "level": 3,
+     "ratio": 2.662,
+     "stored_mib": 58,
+     "stored_raw_share": 0.057
+    }
+   ],
+   "written_mib": 157
+  },
+  {
+   "image": "apt.img",
+   "levels": [
+    {
+     "cpu_s_per_gib": {
+      "compress": 0.04,
+      "decompress": 0.036,
+      "open": 0.353,
+      "seal": 0.339
+     },
+     "level": 0,
+     "ratio": 1.0,
+     "stored_mib": 1890,
+     "stored_raw_share": 1.0
+    },
+    {
+     "cpu_s_per_gib": {
+      "compress": 2.156,
+      "decompress": 0.774,
+      "open": 0.159,
+      "seal": 0.122
+     },
+     "level": 1,
+     "ratio": 2.541,
+     "stored_mib": 743,
+     "stored_raw_share": 0.113
+    },
+    {
+     "cpu_s_per_gib": {
+      "compress": 3.507,
+      "decompress": 0.845,
+      "open": 0.138,
+      "seal": 0.14
+     },
+     "level": 3,
+     "ratio": 2.688,
+     "stored_mib": 703,
+     "stored_raw_share": 0.114
+    }
+   ],
+   "written_mib": 1890
+  },
+  {
+   "image": "node.img",
+   "levels": [
+    {
+     "cpu_s_per_gib": {
+      "compress": 0.037,
+      "decompress": 0.038,
+      "open": 0.347,
+      "seal": 0.349
+     },
+     "level": 0,
+     "ratio": 1.0,
+     "stored_mib": 1198,
+     "stored_raw_share": 1.0
+    },
+    {
+     "cpu_s_per_gib": {
+      "compress": 1.933,
+      "decompress": 0.67,
+      "open": 0.129,
+      "seal": 0.14
+     },
+     "level": 1,
+     "ratio": 2.732,
+     "stored_mib": 438,
+     "stored_raw_share": 0.131
+    },
+    {
+     "cpu_s_per_gib": {
+      "compress": 3.027,
+      "decompress": 0.703,
+      "open": 0.129,
+      "seal": 0.132
+     },
+     "level": 3,
+     "ratio": 2.858,
+     "stored_mib": 419,
+     "stored_raw_share": 0.131
+    }
+   ],
+   "written_mib": 1198
+  },
+  {
+   "image": "docker.img",
+   "levels": [
+    {
+     "cpu_s_per_gib": {
+      "compress": 0.036,
+      "decompress": 0.036,
+      "open": 0.348,
+      "seal": 0.346
+     },
+     "level": 0,
+     "ratio": 1.0,
+     "stored_mib": 2944,
+     "stored_raw_share": 1.0
+    },
+    {
+     "cpu_s_per_gib": {
+      "compress": 2.612,
+      "decompress": 0.946,
+      "open": 0.13,
+      "seal": 0.124
+     },
+     "level": 1,
+     "ratio": 2.906,
+     "stored_mib": 1012,
+     "stored_raw_share": 0.002
+    },
+    {
+     "cpu_s_per_gib": {
+      "compress": 4.312,
+      "decompress": 1.038,
+      "open": 0.118,
+      "seal": 0.117
+     },
+     "level": 3,
+     "ratio": 3.236,
+     "stored_mib": 909,
+     "stored_raw_share": 0.002
+    }
+   ],
+   "written_mib": 2944
+  },
+  {
+   "image": "rust.img",
+   "levels": [
+    {
+     "cpu_s_per_gib": {
+      "compress": 0.035,
+      "decompress": 0.037,
+      "open": 0.35,
+      "seal": 0.345
+     },
+     "level": 0,
+     "ratio": 1.0,
+     "stored_mib": 2381,
+     "stored_raw_share": 1.0
+    },
+    {
+     "cpu_s_per_gib": {
+      "compress": 2.448,
+      "decompress": 0.957,
+      "open": 0.098,
+      "seal": 0.096
+     },
+     "level": 1,
+     "ratio": 3.791,
+     "stored_mib": 628,
+     "stored_raw_share": 0.0
+    },
+    {
+     "cpu_s_per_gib": {
+      "compress": 3.681,
+      "decompress": 1.01,
+      "open": 0.099,
+      "seal": 0.1
+     },
+     "level": 3,
+     "ratio": 4.097,
+     "stored_mib": 581,
+     "stored_raw_share": 0.0
+    }
+   ],
+   "written_mib": 2381
+  },
+  {
+   "image": "mixed.img",
+   "levels": [
+    {
+     "cpu_s_per_gib": {
+      "compress": 0.044,
+      "decompress": 0.041,
+      "open": 0.355,
+      "seal": 0.356
+     },
+     "level": 0,
+     "ratio": 1.0,
+     "stored_mib": 11374,
+     "stored_raw_share": 1.0
+    },
+    {
+     "cpu_s_per_gib": {
+      "compress": 2.486,
+      "decompress": 0.898,
+      "open": 0.125,
+      "seal": 0.13
+     },
+     "level": 1,
+     "ratio": 2.917,
+     "stored_mib": 3899,
+     "stored_raw_share": 0.034
+    },
+    {
+     "cpu_s_per_gib": {
+      "compress": 4.385,
+      "decompress": 1.058,
+      "open": 0.129,
+      "seal": 0.138
+     },
+     "level": 3,
+     "ratio": 3.175,
+     "stored_mib": 3582,
+     "stored_raw_share": 0.033
+    }
+   ],
+   "written_mib": 11374
+  }
+ ],
+ "save_restore": [
+  {
+   "build": "before",
+   "run": 1,
+   "image": "mixed.img",
+   "manifest_bytes": 12465,
+   "objects": 256,
+   "ratio": 1.0,
+   "restore": {
+    "cpu_s": 9.87,
+    "disk_mib_per_s": 273.2,
+    "link_requests": 0,
+    "peak_rss_mib": 205,
+    "wall_s": 7.5
+   },
+   "save": {
+    "cpu_s": 13.01,
+    "disk_mib_per_s": 312.0,
+    "link_requests": 1,
+    "peak_rss_mib": 151,
+    "rss_before_mib": 4,
+    "wall_s": 6.56
+   },
+   "saved_mib": 2048,
+   "stored_mib": 2048
+  },
+  {
+   "build": "after",
+   "run": 1,
+   "image": "mixed.img",
+   "manifest_bytes": 15342,
+   "objects": 256,
+   "ratio": 2.135,
+   "restore": {
+    "cpu_s": 10.72,
+    "disk_mib_per_s": 298.2,
+    "link_requests": 8,
+    "peak_rss_mib": 289,
+    "wall_s": 6.87
+   },
+   "save": {
+    "cpu_s": 11.99,
+    "disk_mib_per_s": 324.4,
+    "link_requests": 32,
+    "peak_rss_mib": 159,
+    "rss_before_mib": 4,
+    "wall_s": 6.31
+   },
+   "saved_mib": 2048,
+   "stored_mib": 959
+  },
+  {
+   "build": "before",
+   "run": 1,
+   "image": "mixed.img",
+   "manifest_bytes": 62203,
+   "objects": 1280,
+   "ratio": 1.0,
+   "restore": {
+    "cpu_s": 46.36,
+    "disk_mib_per_s": 288.8,
+    "link_requests": 0,
+    "peak_rss_mib": 209,
+    "wall_s": 35.45
+   },
+   "save": {
+    "cpu_s": 64.46,
+    "disk_mib_per_s": 306.7,
+    "link_requests": 9,
+    "peak_rss_mib": 160,
+    "rss_before_mib": 4,
+    "wall_s": 33.39
+   },
+   "saved_mib": 10240,
+   "stored_mib": 10240
+  },
+  {
+   "build": "after",
+   "run": 1,
+   "image": "mixed.img",
+   "manifest_bytes": 81975,
+   "objects": 1280,
+   "ratio": 2.864,
+   "restore": {
+    "cpu_s": 50.43,
+    "disk_mib_per_s": 308.0,
+    "link_requests": 40,
+    "peak_rss_mib": 222,
+    "wall_s": 33.25
+   },
+   "save": {
+    "cpu_s": 52.04,
+    "disk_mib_per_s": 353.1,
+    "link_requests": 160,
+    "peak_rss_mib": 167,
+    "rss_before_mib": 4,
+    "wall_s": 29.0
+   },
+   "saved_mib": 10240,
+   "stored_mib": 3575
+  },
+  {
+   "build": "before",
+   "run": 2,
+   "image": "mixed.img",
+   "manifest_bytes": 12452,
+   "objects": 256,
+   "ratio": 1.0,
+   "restore": {
+    "cpu_s": 9.77,
+    "disk_mib_per_s": 274.0,
+    "link_requests": 0,
+    "peak_rss_mib": 198,
+    "wall_s": 7.47
+   },
+   "save": {
+    "cpu_s": 13.09,
+    "disk_mib_per_s": 322.7,
+    "link_requests": 1,
+    "peak_rss_mib": 151,
+    "rss_before_mib": 4,
+    "wall_s": 6.35
+   },
+   "saved_mib": 2048,
+   "stored_mib": 2048
+  },
+  {
+   "build": "after",
+   "run": 2,
+   "image": "mixed.img",
+   "manifest_bytes": 15340,
+   "objects": 256,
+   "ratio": 2.135,
+   "restore": {
+    "cpu_s": 10.75,
+    "disk_mib_per_s": 299.1,
+    "link_requests": 8,
+    "peak_rss_mib": 179,
+    "wall_s": 6.85
+   },
+   "save": {
+    "cpu_s": 12.07,
+    "disk_mib_per_s": 322.1,
+    "link_requests": 32,
+    "peak_rss_mib": 168,
+    "rss_before_mib": 4,
+    "wall_s": 6.36
+   },
+   "saved_mib": 2048,
+   "stored_mib": 959
+  },
+  {
+   "build": "before",
+   "run": 2,
+   "image": "mixed.img",
+   "manifest_bytes": 62218,
+   "objects": 1280,
+   "ratio": 1.0,
+   "restore": {
+    "cpu_s": 46.03,
+    "disk_mib_per_s": 291.5,
+    "link_requests": 0,
+    "peak_rss_mib": 212,
+    "wall_s": 35.13
+   },
+   "save": {
+    "cpu_s": 65.94,
+    "disk_mib_per_s": 284.1,
+    "link_requests": 9,
+    "peak_rss_mib": 160,
+    "rss_before_mib": 4,
+    "wall_s": 36.04
+   },
+   "saved_mib": 10240,
+   "stored_mib": 10240
+  },
+  {
+   "build": "after",
+   "run": 2,
+   "image": "mixed.img",
+   "manifest_bytes": 81973,
+   "objects": 1280,
+   "ratio": 2.864,
+   "restore": {
+    "cpu_s": 51.28,
+    "disk_mib_per_s": 308.5,
+    "link_requests": 40,
+    "peak_rss_mib": 225,
+    "wall_s": 33.19
+   },
+   "save": {
+    "cpu_s": 52.59,
+    "disk_mib_per_s": 351.4,
+    "link_requests": 160,
+    "peak_rss_mib": 168,
+    "rss_before_mib": 4,
+    "wall_s": 29.14
+   },
+   "saved_mib": 10240,
+   "stored_mib": 3575
+  }
+ ]
+}

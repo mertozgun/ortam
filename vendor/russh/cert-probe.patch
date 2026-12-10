@@ -1,0 +1,164 @@
+--- a/src/server/encrypted.rs
++++ b/src/server/encrypted.rs
+@@ -1,5 +1,6 @@
+ // Modified by Ortam for receive credit and channel-close acknowledgement.
+ // Modified by Ortam to bound key exchanges before authentication.
++// Modified by Ortam to check certificate signatures only for signed requests.
+ // Copyright 2016 Pierre-Étienne Meunier
+ //
+ // Licensed under the Apache License, Version 2.0 (the "License");
+@@ -256,8 +257,122 @@
+             max + 1,
+             "publickey probes counted toward max_auth_attempts",
+         );
++    }
++
++    /// A user certificate for `private`'s key from a fresh CA, its CA signature broken.
++    fn certificate_with_bad_signature(private: &PrivateKey) -> Vec<u8> {
++        let ca = PrivateKey::random(&mut rand::rng(), ssh_key::Algorithm::Ed25519).unwrap();
++        let mut builder = ssh_key::certificate::Builder::new(
++            [7u8; 16],
++            private.public_key().key_data().clone(),
++            0,
++            u64::MAX,
++        )
++        .unwrap();
++        builder
++            .cert_type(ssh_key::certificate::CertType::User)
++            .unwrap();
++        builder.key_id("probe").unwrap();
++        builder.valid_principal("alice").unwrap();
++        let mut bytes = builder.sign(&ca).unwrap().to_bytes().unwrap();
++        // Inside the signature's R: the blob still decodes, the signature no longer verifies.
++        let at = bytes.len() - 40;
++        bytes[at] ^= 0xff;
++        let decoded = ssh_key::Certificate::from_bytes(&bytes).unwrap();
++        assert!(decoded.verify_signature().is_err());
++        bytes
++    }
++
++    /// A publickey request for `certificate`, unsigned, or signed by `private`.
++    fn certificate_packet(certificate: &[u8], private: Option<Arc<PrivateKey>>) -> Vec<u8> {
++        let mut packet = Vec::new();
++        packet.push(msg::USERAUTH_REQUEST);
++        "alice".encode(&mut packet).unwrap();
++        "ssh-connection".encode(&mut packet).unwrap();
++        "publickey".encode(&mut packet).unwrap();
++        u8::from(private.is_some()).encode(&mut packet).unwrap();
++        "ssh-ed25519-cert-v01@openssh.com"
++            .encode(&mut packet)
++            .unwrap();
++        certificate.encode(&mut packet).unwrap();
++        if let Some(private) = private {
++            let mut signed = Vec::new();
++            CryptoVec::new().as_ref().encode(&mut signed).unwrap();
++            signed.extend_from_slice(&packet);
++            let signature =
++                sign_with_hash_alg(&PrivateKeyWithHashAlg::new(private, None), &signed).unwrap();
++            signature.encode(&mut packet).unwrap();
++        }
++        packet
+     }
+ 
++    /// Counts what reaches the handler for certificate requests.
++    #[derive(Default)]
++    struct Certificates {
++        offers: usize,
++        checked: usize,
++    }
++
++    impl Handler for Certificates {
++        type Error = Error;
++
++        async fn auth_publickey_offered(
++            &mut self,
++            _user: &str,
++            _offer: PublicKeyOffer<'_>,
++        ) -> Result<Auth, Self::Error> {
++            self.offers += 1;
++            Ok(Auth::Accept)
++        }
++
++        async fn auth_openssh_certificate(
++            &mut self,
++            _user: &str,
++            _certificate: &ssh_key::Certificate,
++        ) -> Result<Auth, Self::Error> {
++            self.checked += 1;
++            Ok(Auth::reject())
++        }
++    }
++
++    /// A probe costs no attempt, so it must cost no certificate signature check either: a
++    /// certificate whose CA signature is broken is still offered to the handler.
++    #[tokio::test]
++    async fn cert_probe_an_unsigned_certificate_probe_is_not_verified() {
++        let private = PrivateKey::random(&mut rand::rng(), ssh_key::Algorithm::Ed25519).unwrap();
++        let certificate = certificate_with_bad_signature(&private);
++        let mut session = test_auth_session();
++        let mut handler = Certificates::default();
++        session
++            .process_packet(&mut handler, &certificate_packet(&certificate, None))
++            .await
++            .unwrap();
++        assert_eq!(handler.offers, 1, "the probe was refused before the handler");
++    }
++
++    /// A signed request has its certificate's signature checked even after its probe was
++    /// answered, and a broken one is refused as an attempt.
++    #[tokio::test]
++    async fn cert_probe_a_signed_request_with_a_broken_certificate_is_refused() {
++        let private = PrivateKey::random(&mut rand::rng(), ssh_key::Algorithm::Ed25519).unwrap();
++        let certificate = certificate_with_bad_signature(&private);
++        let mut session = test_auth_session();
++        let mut handler = Certificates::default();
++        session
++            .process_packet(&mut handler, &certificate_packet(&certificate, None))
++            .await
++            .unwrap();
++        assert_eq!(handler.offers, 1);
++        let signed = certificate_packet(&certificate, Some(Arc::new(private)));
++        session.process_packet(&mut handler, &signed).await.unwrap();
++        assert_eq!((handler.offers, handler.checked), (1, 0));
++        let rejections = match session.common.encrypted.as_ref().map(|e| &e.state) {
++            Some(EncryptedState::WaitingAuthRequest(request)) => request.rejection_count,
++            _ => panic!("authentication ended"),
++        };
++        assert_eq!(rejections, 1, "the refusal was not counted as an attempt");
++    }
++
+     #[tokio::test]
+     async fn malformed_pty_req_truncated_modes_rejected_by_server() {
+         let (result, panicked) = capture_panics(async {
+@@ -1171,13 +1286,6 @@
+                                 .unwrap_or_default()
+                         {
+                             warn!("Certificate is expired or not yet valid");
+-                            reject_auth_request(until, &mut self.write, auth_request).await?;
+-                            return Ok(());
+-                        }
+-
+-                        // Verify the certificate’s signature
+-                        if cert.verify_signature().is_err() {
+-                            warn!("Certificate signature is invalid");
+                             reject_auth_request(until, &mut self.write, auth_request).await?;
+                             return Ok(());
+                         }
+@@ -1199,6 +1307,17 @@
+                 };
+ 
+                 if is_real != 0 {
++                    // Verify the certificate's signature only for a signed
++                    // request: a probe costs no attempt, so a check there could
++                    // be repeated without bound.
++                    if let PublicKeyOrCertificate::Certificate(ref cert) = pk_or_cert {
++                        if cert.verify_signature().is_err() {
++                            warn!("Certificate signature is invalid");
++                            auth_user.clear();
++                            reject_auth_request(until, &mut self.write, auth_request).await?;
++                            return Ok(());
++                        }
++                    }
+                     // SAFETY: both original_packet and pos0 are coming
+                     // from the same allocation (pos0 is derived from
+                     // a slice of the original_packet)

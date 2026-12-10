@@ -1,0 +1,241 @@
+{
+  "experiment": "exp13_hardening_suite",
+  "timestamp": "2026-11-30T23:06:48Z",
+  "provenance": {
+    "host_uname": "Linux lab-1 6.8.0-151-generic #151-Ubuntu SMP PREEMPT_DYNAMIC Wed Nov 11 01:28:36 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "host_kernel": "6.8.0-151-generic",
+    "guest_kernel_path": "/boot/vmlinuz-6.8.0-151-generic",
+    "guest_kernel_sha256": "fc6f2a37b8dafff46ac1ff66361503b1f6eeab0e2df680447299235b7d6453be",
+    "modules_img_sha256": "3b2c53f51c16ba1579c39fbd2453fba1d4433dc7e5c6089562c4b310efac948f",
+    "cloud_hypervisor_version": "cloud-hypervisor v55.0",
+    "lvm_version": "LVM version:     2.03.16(2) (2022-05-18)",
+    "thin_delta_version": "0.9.0",
+    "ksm_run": "0",
+    "git_commit": "ecc43e3fed5be94d34fd1304ca327910d6e2e5d4",
+    "harness_sha256": "088d5d2b8abda99db0c6d72ed01666f429bf9140f3dc2343f3a0a7d9c2860e93"
+  },
+  "gates": {
+    "13a_crash_consistency_50_of_50": {
+      "snapshots_taken": 50,
+      "snapshots_verified_ok": 29,
+      "pg_ok_count": 29,
+      "amcheck_ok_count": 29,
+      "sqlite_ok_count": 29,
+      "fsck_ok_count": 50,
+      "median_stall_ms": 197.52,
+      "p95_stall_ms": 208.77,
+      "max_stall_ms": 212.79,
+      "failures": [
+        {
+          "idx": 0,
+          "stall_ms": 211.32,
+          "pg_floor": 0,
+          "pg_max": 0,
+          "pg_ok": false,
+          "amcheck_ok": false,
+          "sq_floor": 0,
+          "sq_max": 0,
+          "sq_ok": false,
+          "fsck_ok": true,
+          "all_ok": false,
+          "err": "exit=1 err=pg_ctl: another server might be running; trying to start server anyway\npg_ctl: could not start server\nExamine the log output.\n"
+        },
+        {
+          "idx": 1,
+          "stall_ms": 202.44,
+          "pg_floor": 0,
+          "pg_max": 0,
+          "pg_ok": false,
+          "amcheck_ok": false,
+          "sq_floor": 0,
+          "sq_max": 0,
+          "sq_ok": false,
+          "fsck_ok": true,
+          "all_ok": false,
+          "err": "exit=1 err=pg_ctl: another server might be running; trying to start server anyway\npg_ctl: could not start server\nExamine the log output.\n"
+        },
+        {
+          "idx": 2,
+          "stall_ms": 179.85,
+          "pg_floor": 0,
+          "pg_max": 0,
+          "pg_ok": false,
+          "amcheck_ok": false,
+          "sq_floor": 0,
+          "sq_max": 0,
+          "sq_ok": false,
+          "fsck_ok": true,
+          "all_ok": false,
+          "err": "exit=1 err=pg_ctl: another server might be running; trying to start server anyway\npg_ctl: could not start server\nExamine the log output.\n"
+        },
+        {
+          "idx": 3,
+          "stall_ms": 183.28,
+          "pg_floor": 0,
+          "pg_max": 0,
+          "pg_ok": false,
+          "amcheck_ok": false,
+          "sq_floor": 0,
+          "sq_max": 0,
+          "sq_ok": false,
+          "fsck_ok": true,
+          "all_ok": false,
+          "err": "exit=1 err=pg_ctl: another server might be running; trying to start server anyway\npg_ctl: could not start server\nExamine the log output.\n"
+        },
+        {
+          "idx": 4,
+          "stall_ms": 193.83,
+          "pg_floor": 0,
+          "pg_max": 0,
+          "pg_ok": false,
+          "amcheck_ok": false,
+          "sq_floor": 0,
+          "sq_max": 0,
+          "sq_ok": false,
+          "fsck_ok": true,
+          "all_ok": false,
+          "err": "exit=1 err=pg_ctl: another server might be running; trying to start server anyway\npg_ctl: could not start server\nExamine the log output.\n"
+        }
+      ],
+      "passed": false
+    },
+    "13b_multivm_live_thin_delta": {
+      "concurrent_writing_vms": 8,
+      "thin_delta_live_ms": 79.8,
+      "changed_mib": 53.7,
+      "zeroed_mib": 28.2,
+      "sha256_s2": "fa08506aad431a87f19b330120f41847a47db35e200331cb4e87af23116ca0e9",
+      "sha256_reconstructed": "fa08506aad431a87f19b330120f41847a47db35e200331cb4e87af23116ca0e9",
+      "bit_for_bit_identical": true,
+      "all_8_vms_healthy_zero_io_errors": true,
+      "passed": true
+    },
+    "13c_1000_cycle_tmeta_soak": {
+      "cycles_completed": 1000,
+      "elapsed_s": 344.37,
+      "thin_delta_probes_ok": 10,
+      "cycle_1000_thin_delta_ms": 44.13,
+      "peak_meta_pct": 0.93,
+      "final_data_pct": 0.48,
+      "final_meta_pct": 0.93,
+      "samples": [
+        {
+          "cycle": 0,
+          "data_pct": 0.48,
+          "meta_pct": 0.93,
+          "thin_delta_ms": null
+        },
+        {
+          "cycle": 200,
+          "data_pct": 0.51,
+          "meta_pct": 0.93,
+          "thin_delta_ms": 42.81
+        },
+        {
+          "cycle": 400,
+          "data_pct": 0.53,
+          "meta_pct": 0.93,
+          "thin_delta_ms": 37.01
+        },
+        {
+          "cycle": 600,
+          "data_pct": 0.53,
+          "meta_pct": 0.93,
+          "thin_delta_ms": 42.13
+        },
+        {
+          "cycle": 800,
+          "data_pct": 0.53,
+          "meta_pct": 0.93,
+          "thin_delta_ms": 46.89
+        },
+        {
+          "cycle": 1000,
+          "data_pct": 0.53,
+          "meta_pct": 0.93,
+          "thin_delta_ms": 44.13
+        }
+      ],
+      "passed": true
+    },
+    "13d_cpu_build_scaling": {
+      "workload": "16-file C project gcc -O2 make -j2 inside 2-vCPU / 1536 MiB VMs on 8C/16T EPYC 7232P",
+      "tiers": {
+        "1_vms": {
+          "num_vms": 1,
+          "vcpu_to_thread_ratio": 0.125,
+          "vcpu_to_pcore_ratio": 0.25,
+          "all_builds_ok": true,
+          "wave_wall_s": 10.56,
+          "build_s_min": 10.556,
+          "build_s_p50": 10.556,
+          "build_s_p95": 10.556,
+          "build_s_max": 10.556,
+          "slowdown_vs_1vm_p50": 1.0,
+          "slowdown_vs_1vm_p95": 1.0,
+          "ping_samples": 206,
+          "ping_timeouts": 0,
+          "ping_p50_ms": 0.89,
+          "ping_p99_ms": 3.16,
+          "ping_max_ms": 4.03
+        },
+        "8_vms": {
+          "num_vms": 8,
+          "vcpu_to_thread_ratio": 1.0,
+          "vcpu_to_pcore_ratio": 2.0,
+          "all_builds_ok": true,
+          "wave_wall_s": 17.5,
+          "build_s_min": 16.752,
+          "build_s_p50": 17.379,
+          "build_s_p95": 17.495,
+          "build_s_max": 17.495,
+          "slowdown_vs_1vm_p50": 1.65,
+          "slowdown_vs_1vm_p95": 1.66,
+          "ping_samples": 332,
+          "ping_timeouts": 0,
+          "ping_p50_ms": 2.51,
+          "ping_p99_ms": 5.7,
+          "ping_max_ms": 8.1
+        },
+        "16_vms": {
+          "num_vms": 16,
+          "vcpu_to_thread_ratio": 2.0,
+          "vcpu_to_pcore_ratio": 4.0,
+          "all_builds_ok": true,
+          "wave_wall_s": 34.49,
+          "build_s_min": 30.573,
+          "build_s_p50": 33.509,
+          "build_s_p95": 34.473,
+          "build_s_max": 34.473,
+          "slowdown_vs_1vm_p50": 3.17,
+          "slowdown_vs_1vm_p95": 3.27,
+          "ping_samples": 607,
+          "ping_timeouts": 0,
+          "ping_p50_ms": 6.07,
+          "ping_p99_ms": 19.82,
+          "ping_max_ms": 33.18
+        },
+        "24_vms": {
+          "num_vms": 24,
+          "vcpu_to_thread_ratio": 3.0,
+          "vcpu_to_pcore_ratio": 6.0,
+          "all_builds_ok": true,
+          "wave_wall_s": 51.62,
+          "build_s_min": 43.931,
+          "build_s_p50": 49.936,
+          "build_s_p95": 51.327,
+          "build_s_max": 51.582,
+          "slowdown_vs_1vm_p50": 4.73,
+          "slowdown_vs_1vm_p95": 4.86,
+          "ping_samples": 872,
+          "ping_timeouts": 0,
+          "ping_p50_ms": 7.95,
+          "ping_p99_ms": 26.58,
+          "ping_max_ms": 41.56
+        }
+      },
+      "passed": true
+    }
+  },
+  "all_passed": false
+}

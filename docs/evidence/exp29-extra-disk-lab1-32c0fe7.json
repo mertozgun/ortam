@@ -1,0 +1,380 @@
+{
+  "experiment": "exp29_extra_disk",
+  "git_commit": "32c0fe7e8a39d3c4cf79ecfd76b5f39e08654a7b",
+  "host_kernel": "6.8.0-151-generic",
+  "base": "ubuntu-24.04-e6bc099fef6b",
+  "kernel": "linux-6.8.0-151-generic-5b908c7e9c63",
+  "starts": {
+    "created_on_this_node": {
+      "guest_disk_serial": "ortam-guest",
+      "modules_disk_serial": "ortam-kernel",
+      "letters": "vda=56451879850 vdb=ortam-kernel vdc=ortam-guest",
+      "modules_of_this_kernel": "yes",
+      "mounted_read_only": "ro,nosuid,nodev",
+      "failed_units": "",
+      "resolv_conf": "/run/ortam/resolv.conf 2",
+      "default_route": "1",
+      "names_resolve": "yes",
+      "docker": "overlay2",
+      "marker": "kept",
+      "root_filesystem_is_20_gib": "yes"
+    },
+    "extra_first": {
+      "started": true,
+      "boot_ms": 1452,
+      "guest_disk_serial": "ortam-guest",
+      "modules_disk_serial": "ortam-kernel",
+      "letters": "vda=56451879850 vdb=exp29 vdc=ortam-kernel vdd=ortam-guest",
+      "modules_of_this_kernel": "yes",
+      "mounted_read_only": "ro,nosuid,nodev",
+      "failed_units": "",
+      "resolv_conf": "/run/ortam/resolv.conf 2",
+      "default_route": "1",
+      "names_resolve": "yes",
+      "docker": "overlay2",
+      "marker": "kept",
+      "root_filesystem_is_20_gib": "yes"
+    },
+    "extra_between": {
+      "started": true,
+      "boot_ms": 1473,
+      "guest_disk_serial": "ortam-guest",
+      "modules_disk_serial": "ortam-kernel",
+      "letters": "vda=56451879850 vdb=ortam-kernel vdc=exp29 vdd=ortam-guest",
+      "modules_of_this_kernel": "yes",
+      "mounted_read_only": "ro,nosuid,nodev",
+      "failed_units": "",
+      "resolv_conf": "/run/ortam/resolv.conf 2",
+      "default_route": "1",
+      "names_resolve": "yes",
+      "docker": "overlay2",
+      "marker": "kept",
+      "root_filesystem_is_20_gib": "yes"
+    },
+    "extra_last": {
+      "started": true,
+      "boot_ms": 1487,
+      "guest_disk_serial": "ortam-guest",
+      "modules_disk_serial": "ortam-kernel",
+      "letters": "vda=56451879850 vdb=ortam-kernel vdc=ortam-guest vdd=exp29",
+      "modules_of_this_kernel": "yes",
+      "mounted_read_only": "ro,nosuid,nodev",
+      "failed_units": "",
+      "resolv_conf": "/run/ortam/resolv.conf 2",
+      "default_route": "1",
+      "names_resolve": "yes",
+      "docker": "overlay2",
+      "marker": "kept",
+      "root_filesystem_is_20_gib": "yes"
+    },
+    "none_again": {
+      "started": true,
+      "boot_ms": 1414,
+      "guest_disk_serial": "ortam-guest",
+      "modules_disk_serial": "ortam-kernel",
+      "letters": "vda=56451879850 vdb=ortam-kernel vdc=ortam-guest",
+      "modules_of_this_kernel": "yes",
+      "mounted_read_only": "ro,nosuid,nodev",
+      "failed_units": "",
+      "resolv_conf": "/run/ortam/resolv.conf 2",
+      "default_route": "1",
+      "names_resolve": "yes",
+      "docker": "overlay2",
+      "marker": "kept",
+      "root_filesystem_is_20_gib": "yes"
+    },
+    "back_on_this_node": {
+      "started": true,
+      "boot_ms": 1403,
+      "guest_disk_serial": "ortam-guest",
+      "modules_disk_serial": "ortam-kernel",
+      "letters": "vda=56451880684 vdb=ortam-kernel vdc=ortam-guest",
+      "modules_of_this_kernel": "yes",
+      "mounted_read_only": "ro,nosuid,nodev",
+      "failed_units": "",
+      "resolv_conf": "/run/ortam/resolv.conf 2",
+      "default_route": "1",
+      "names_resolve": "yes",
+      "docker": "overlay2",
+      "marker": "kept",
+      "root_filesystem_is_20_gib": "yes"
+    },
+    "with_an_empty_fstab": {
+      "started": true,
+      "boot_ms": 1394,
+      "guest_disk_serial": "ortam-guest",
+      "modules_disk_serial": "ortam-kernel",
+      "letters": "vda=56451880684 vdb=ortam-kernel vdc=ortam-guest",
+      "modules_of_this_kernel": "yes",
+      "mounted_read_only": "ro,nosuid,nodev",
+      "failed_units": "",
+      "resolv_conf": "/run/ortam/resolv.conf 2",
+      "default_route": "1",
+      "names_resolve": "yes",
+      "docker": "overlay2",
+      "marker": "kept",
+      "root_filesystem_is_20_gib": "yes"
+    }
+  },
+  "facts": {
+    "units": "Result=success Id=ortam-early.service ActiveState=active SubState=exited  Result=success Id=ortam-network.service ActiveState=active SubState=exited  Result=success Id=ortam-guest.service ActiveState=active SubState=running",
+    "early_done_and_udev_started_us": "824269\n920141",
+    "early_took": "221ms ortam-early.service  84ms systemd-udev-trigger.service  13ms ortam-network.service",
+    "critical_chain": "ortam-guest.service @777ms\n\u2514\u2500basic.target @770ms\n  \u2514\u2500sockets.target @770ms\n    \u2514\u2500docker.socket @763ms +6ms\n      \u2514\u2500sysinit.target @762ms\n        \u2514\u2500systemd-update-done.service @751ms +10ms\n          \u2514\u2500ldconfig.service @562ms +129ms\n            \u2514\u2500local-fs.target @555ms\n              \u2514\u2500local-fs-pre.target @555ms\n                \u2514\u2500systemd-tmpfiles-setup-dev.service @548ms +6ms\n                  \u2514\u2500systemd-sysusers.service @529ms +12ms\n                    \u2514\u2500systemd-tmpfiles-setup-dev-early.service @492ms +26ms\n                      \u2514\u2500kmod-static-nodes.service @480ms +6ms\n                        \u2514\u2500ortam-early.service @249ms +221ms\n                          \u2514\u2500systemd-journald.socket @189ms\n                            \u2514\u2500system.slice @173ms\n                              \u2514\u2500-.slice @173ms",
+    "boot": "Startup finished in 352ms (kernel) + 1.986s (userspace) = 2.338s",
+    "static": "ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), static-pie linked, BuildID[sha1]=",
+    "static_nodes": "/dev/fuse /dev/loop-control /dev/net/tun",
+    "writes_to_disks": "1 1 1 1",
+    "unit_settings_changed_from_the_program": "3s",
+    "contract": "1",
+    "guest_requires": "sysinit.target -.mount system.slice",
+    "guest_after": "local-fs.target ortam-early.service ortam-network.service system.slice systemd-journald.socket \"run-ortam\\\\x2dguest.mount\" basic.target sysinit.target -.mount",
+    "early_again": "ok",
+    "unknown_hook": "Error: unknown argument 'later'\nexit=1"
+  },
+  "path": {
+    "delivered_only": {
+      "execution": "delivered",
+      "execution_shell": "delivered",
+      "ssh_command": "delivered",
+      "ssh_login_shell": "delivered",
+      "ssh_shell_on_stdin": "delivered",
+      "sudo": "delivered",
+      "sudo_login": "delivered",
+      "su_login": "delivered",
+      "service": "delivered",
+      "service_of_developer": "delivered"
+    },
+    "copy_in_usr_local_bin": {
+      "execution": "usr-local",
+      "execution_shell": "usr-local",
+      "ssh_command": "usr-local",
+      "ssh_login_shell": "usr-local",
+      "ssh_shell_on_stdin": "usr-local",
+      "sudo": "usr-local",
+      "sudo_login": "usr-local",
+      "su_login": "usr-local",
+      "service": "usr-local",
+      "service_of_developer": "usr-local"
+    },
+    "copy_in_home": {
+      "execution": "home",
+      "execution_shell": "home",
+      "ssh_command": "home",
+      "ssh_login_shell": "home",
+      "ssh_shell_on_stdin": "home",
+      "sudo": "delivered",
+      "sudo_login": "delivered",
+      "su_login": "home",
+      "service": "delivered",
+      "service_of_developer": "delivered"
+    },
+    "directory_appended_in_profile_d": {
+      "execution": "delivered",
+      "execution_shell": "delivered",
+      "ssh_command": "sdk",
+      "ssh_login_shell": "sdk",
+      "ssh_shell_on_stdin": "sdk",
+      "sudo": "delivered",
+      "sudo_login": "sdk",
+      "su_login": "sdk",
+      "service": "delivered",
+      "service_of_developer": "delivered"
+    }
+  },
+  "user_resolv_conf_after_restart": [
+    "nameserver",
+    "192.0.2.53",
+    "file"
+  ],
+  "other_base": {
+    "base": "ubuntu-24.04-38e3e6b651e2",
+    "starts": {
+      "extra_first": {
+        "started": false,
+        "status": 502,
+        "error": "node start not done: HTTP 422 Unprocessable Entity: {\"error\":\"VM 712ab90e-c55e-4a66-9b03-07f4295aeb39: the guest agent did not answer within 45000 ms: guest RPC timed out: deadline has elapsed\"}",
+        "after_s": 57.4
+      },
+      "extra_between": {
+        "started": false,
+        "status": 502,
+        "error": "node start not done: HTTP 422 Unprocessable Entity: {\"error\":\"VM 712ab90e-c55e-4a66-9b03-07f4295aeb39: the guest agent did not answer within 45000 ms: hybrid-vsock closed during handshake\"}",
+        "after_s": 47.1
+      },
+      "extra_last": {
+        "started": true,
+        "boot_ms": 1609,
+        "guest_disk_serial": "ortam-guest",
+        "modules_disk_serial": "ortam-kernel",
+        "letters": "vda=56452180062 vdb=ortam-kernel vdc=ortam-guest vdd=exp29",
+        "modules_of_this_kernel": "yes",
+        "mounted_read_only": "ro,nosuid,nodev",
+        "failed_units": "",
+        "resolv_conf": "2",
+        "default_route": "1",
+        "names_resolve": "yes",
+        "docker": "overlay2",
+        "marker": "cat: /home/developer/marker: No such file or directory",
+        "root_filesystem_is_20_gib": "yes"
+      },
+      "none_again": {
+        "started": true,
+        "boot_ms": 1509,
+        "guest_disk_serial": "ortam-guest",
+        "modules_disk_serial": "ortam-kernel",
+        "letters": "vda=56452180062 vdb=ortam-kernel vdc=ortam-guest",
+        "modules_of_this_kernel": "yes",
+        "mounted_read_only": "ro,nosuid,nodev",
+        "failed_units": "",
+        "resolv_conf": "2",
+        "default_route": "1",
+        "names_resolve": "yes",
+        "docker": "overlay2",
+        "marker": "cat: /home/developer/marker: No such file or directory",
+        "root_filesystem_is_20_gib": "yes"
+      }
+    }
+  },
+  "boot_ms": {
+    "with_the_extra_disk": [
+      1267,
+      1415,
+      1403,
+      1386,
+      1460,
+      1297,
+      1493,
+      1436,
+      1400,
+      1342
+    ],
+    "without": [
+      1580,
+      1367,
+      1450,
+      1366,
+      1513,
+      1427,
+      1321,
+      1423,
+      1423,
+      1484
+    ]
+  },
+  "default_routes_and_resolvers_at_once": [
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ],
+    [
+      "1",
+      "2"
+    ]
+  ],
+  "boot_ms_median": {
+    "with_the_extra_disk": 1401.5,
+    "without": 1425.0
+  },
+  "without_the_modules_disk": {
+    "started": false,
+    "status": 502,
+    "error": "node start not done: HTTP 422 Unprocessable Entity: {\"error\":\"VM fec53544-f5b0-475f-95e2-a5ed7b9995bf: the guest agent did not answer within 45000 ms: guest RPC timed out: deadline has elapsed\"}",
+    "after_s": 45.8
+  },
+  "checks": {
+    "every_start_mounts_both": true,
+    "letters_moved": true,
+    "an_extra_disk_costs_under_5_percent": true,
+    "the_first_command_has_the_network": true,
+    "without_the_modules_disk_the_start_fails": true,
+    "early_is_done_before_udev_starts": true,
+    "the_guest_program_is_static": true,
+    "static_device_nodes_are_there": true,
+    "the_program_can_change_unit_settings": true,
+    "the_base_names_its_contract": true,
+    "delivered_tool_found_everywhere": true,
+    "usr_local_copy_wins_everywhere": true,
+    "home_copy_wins_for_the_developer": true,
+    "what_profile_d_appends_wins_in_login_shells": true,
+    "user_resolv_conf_stays": true,
+    "delivered_disks_not_writable": true,
+    "hooks_may_run_again": true,
+    "unknown_hook_is_an_error": true,
+    "units_are_fine": true,
+    "the_guest_does_not_require_the_mount_unit": true
+  },
+  "all_passed": true
+}

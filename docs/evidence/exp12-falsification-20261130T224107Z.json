@@ -1,0 +1,50 @@
+{
+  "experiment": "exp12_falsification_suite",
+  "timestamp": "2026-11-30T22:41:07Z",
+  "gates": {
+    "12a_ufw_plus_host_docker": {
+      "host_docker_ok": true,
+      "vm_https_with_host_docker_and_ufw_before_docker_user": true,
+      "vm_https_after_docker_user_rule": true,
+      "docker_user_rule_needed": false,
+      "metadata_blocked": true,
+      "host_ssh_blocked": true,
+      "host_docker0_blocked": false,
+      "passed": false
+    },
+    "12b_lvm_pause_stress_and_live_thin_delta": {
+      "snapshots_taken": 15,
+      "median_stall_ms": 197.63,
+      "max_stall_ms": 213.5,
+      "thin_delta_while_vm_writing_ok": true,
+      "thin_delta_live_ms": 43.19,
+      "clone_postgres_recovered": true,
+      "row_count": 107,
+      "max_id": 107,
+      "expected_floor_id": 107,
+      "pool_metadata_pct_after": 0.9,
+      "passed": true
+    },
+    "12c_lvm_online_resize_12g_to_60g": {
+      "resize2fs_ms": 425.0,
+      "resize2fs_ok": true,
+      "df_after_gb": 59,
+      "post_resize_write_trim_docker_ok": true,
+      "passed": true
+    },
+    "12d_kernel_security_upgrade_zero_rebuild": {
+      "boot_ready_s": 1.37,
+      "guest_uname_r": "6.8.0-151-generic",
+      "modules_ro_enforced": true,
+      "docker_run_on_upgraded_kernel_ok": true,
+      "passed": true
+    },
+    "12e_independent_systemd_unit_reattach": {
+      "launcher_exited_and_vm_survived": true,
+      "reattached_exec_ok": true,
+      "reattached_pause_resume_ok": true,
+      "passed": true
+    }
+  },
+  "all_passed": false
+}

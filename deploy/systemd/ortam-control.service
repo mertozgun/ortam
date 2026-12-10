@@ -1,0 +1,64 @@
+# ortam-control: the API and the cluster's only authority. It runs as a user of its own with
+# no privilege (ADR 0020): it needs the network, PostgreSQL, object storage and three secret
+# files, and nothing of the host.
+#
+# deploy/setup.sh control writes what it reads:
+#   /etc/ortam/control.env       ORTAM_S3_ENDPOINT, ORTAM_S3_REGION, ORTAM_S3_BUCKET, and
+#                                ORTAM_CONTROL_ARGS="--listen 0.0.0.0:8443 --internal-listen 0.0.0.0:8081 --tls-cert ... --tls-key ..."
+#   /etc/ortam/control/          owned by ortam-control, mode 0700, with files of mode 0400:
+#       database.url  master.key  s3.credentials  api.key
+#   The first three are where ortam-control looks for them by default.
+[Unit]
+Description=Ortam Control
+# What this unit confines and why: docs/decisions/0020-host-privilege-model.md
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=exec
+EnvironmentFile=/etc/ortam/control.env
+ExecStart=/usr/local/bin/ortam-control $ORTAM_CONTROL_ARGS
+Restart=always
+RestartSec=2
+# Open files in the heaviest use: both listeners full (2 x 256 connections), each request calling a node
+# (512 more), the database pools (33), the object store client (at most 64 requests at once and
+# up to 64 idle connections), and the background calls to servers, one at a time each:
+# autosaves, retries of Final uploads and idle Stops, up to --autosave-max-per-node each per
+# server (3 x 6 x servers at the default), and one eviction call per server. About 1,200 + 19 x
+# servers: 2,150 at 50 servers, 5,000 at 200. systemd's default of 1,024 is less than both listeners full with
+# their calls. (A Start, Stop, Snapshot, promotion or Execution goes on after its caller left: callers that leave and ask
+# again can have more calls under way than the listeners hold.)
+LimitNOFILE=16384
+
+User=ortam-control
+Group=ortam-control
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateIPC=yes
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+KeyringMode=private
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target
