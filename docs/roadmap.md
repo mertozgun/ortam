@@ -2,6 +2,11 @@
 
 This page lists what may come after the first release, and what is not planned. It has no dates, and scope and order can change. What the first release does is in the [contract](contract.md), and what it must pass before it is tagged is in the [release checklist](release-checklist.md).
 
+## Planned for the next release
+
+- **A save that waits for a save lane does not fail with the saves that hold the lanes.** Today it fails with them ([ADR 0027](decisions/0027-size-and-disk.md#what-is-given-up)); it will wait 30 seconds longer than they do, which gives a holder whose uploads stalled time to let go of its lane.
+- **Disks up to 200 GiB,** once a save and a cold Start of one are measured end to end within their hour.
+
 ## After the first release
 
 These make a self-hosted install more useful. The first two come first; the rest follow what users ask for. To ask for one, open an issue.
@@ -19,7 +24,7 @@ Then, in no fixed order:
 - **A standby database,** so that a database failure loses nothing and stops no Sandbox.
 - **Automatic confirmation that a failed server is off,** for example through its management interface.
 - **Certificate authority rotation.**
-- **Disks above 100 GiB,** once saves and Starts of them are measured within their hour; size and disk changes while the Sandbox runs; sizes that the operator defines.
+- **Disks above 200 GiB,** once saves and Starts of them are measured within their hour; size and disk changes while the Sandbox runs; sizes that the operator defines.
 - **A console and user accounts,** with OIDC sign-in, beside API keys.
 - **More platforms:** Intel CPUs, other Linux distributions for the server, IPv6 for Sandboxes, air-gapped installs.
 - **A Sandbox that joins the user's own VPN,** such as a Tailscale network, if users ask for it.

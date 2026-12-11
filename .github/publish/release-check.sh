@@ -12,7 +12,8 @@
 #
 # COMMIT's tree, checked out in a temporary directory (never the working tree) and compared with
 # its blobs byte for byte, passes what docs/release-checklist.md runs by script: no pending marker
-# in COMMIT (its git grep), check-links.py, `export.sh --check COMMIT`, the unit tests of
+# in COMMIT (its git grep), every `git clone` of README.md and docs/operations/install.md naming
+# the record's tag (`--branch` or `-b`), check-links.py, `export.sh --check COMMIT`, the unit tests of
 # .github/publish, deploy and images, vendor/russh/verify.py, .github/scripts/cargo-audit.sh
 # (cargo audit on the advisories of today), and check-release-record.py: the release's record,
 # docs/releases/TAG.md, has every bare-metal item of the checklist ticked, each with receipts made
@@ -308,7 +309,45 @@ every_migration_is_released() {
                              printf '%s\n' "$name"; done | sort))
     [ -z "$missing" ] || { printf 'not in migrations/RELEASED: %s\n' "$missing"; return 1; }
 }
+# The pages a person installs from clone the release's own tag: each has a `git clone`, and every
+# `git clone` line in them names TAG with `--branch` or `-b` (quoted or not, `-b` joined or not), in
+# every such option on the line, nothing else.
+the_pages_clone_the_release() {
+    python3 -I -c 'import re, subprocess, sys
+commit, tag = sys.argv[1], sys.argv[2]
+branch = re.compile(r"(?:--branch[= ]+|(?<![\w-])-b *)[\"\x27]?([^\s\"\x27]+)")
+bad = False
+for page in ("README.md", "docs/operations/install.md"):
+    shown = subprocess.run(["git", "show", f"{commit}:{page}"], capture_output=True, text=True)
+    if shown.returncode != 0:
+        print(f"{page}: not in the release commit")
+        bad = True
+        continue
+    # A command continued with a backslash is read whole, by the number of its first line.
+    commands, start, held = [], 0, ""
+    for number, line in enumerate(shown.stdout.splitlines(), 1):
+        start = start or number
+        held += line
+        if line.endswith("\\"):
+            held = held[:-1] + " "
+            continue
+        commands.append((start, held))
+        start, held = 0, ""
+    if held:
+        commands.append((start, held))
+    clones = [(number, line) for number, line in commands if "git clone" in line]
+    if not clones:
+        print(f"{page}: no git clone")
+        bad = True
+    for number, line in clones:
+        named = branch.findall(line)
+        if not named or any(name != tag for name in named):
+            print(f"{page}:{number}: {line.strip()}")
+            bad = True
+sys.exit(1 if bad else 0)' "$COMMIT" "$TAG"
+}
 check "no pending marker" no_pending_marker
+check "README.md and install.md clone $TAG" the_pages_clone_the_release
 check "every migration is in migrations/RELEASED" every_migration_is_released
 check "check-links.py" python3 .github/scripts/check-links.py
 check "export.sh --check $COMMIT" .github/publish/export.sh --check "$COMMIT"

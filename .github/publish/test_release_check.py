@@ -52,7 +52,11 @@ class ReleaseCheck(unittest.TestCase):
         write(os.path.join(self.src, "docs/evidence/r.json"), json.dumps({"addr": LAB}) + "\n")
         write(os.path.join(self.src, "docs/release-checklist.md"), f"- [ ] No marker: `git grep -n '{MARKER}'`\n\n"
                                                                    f"## Bare metal\n\n- [ ] {ITEM}\n")
-        write(os.path.join(self.src, "README.md"), "Ortam. See [the checklist](docs/release-checklist.md).\n")
+        write(os.path.join(self.src, "README.md"), "Ortam. See [the checklist](docs/release-checklist.md).\n"
+                                                   "$ git clone --branch v0.1.0 https://example.com/ortam ortam\n"
+                                                   "$ git clone \\\n    --branch v0.1.0 https://example.com/ortam\n")
+        write(os.path.join(self.src, "docs/operations/install.md"), "$ git clone -b 'v0.1.0' https://example.com/ortam\n"
+                                                                    "$ git clone -bv0.1.0 https://example.com/ortam\n")
         for suite in (".github/publish", "images"):
             write(os.path.join(self.src, suite, "test_ok.py"), PASSING_TEST)
         write(os.path.join(self.src, "deploy/test_ok.py"), MAKES_A_DIRECTORY)
@@ -162,7 +166,7 @@ class ReleaseCheck(unittest.TestCase):
         self.assertEqual(result.stderr, "")
         for check in ("no pending marker", "check-links.py", f"export.sh --check {self.git('rev-parse', 'HEAD')}",
                       "the tests of .github/publish", "the tests of deploy", "the tests of images",
-                      "vendor/russh/verify.py", "cargo audit",
+                      "vendor/russh/verify.py", "cargo audit", "README.md and install.md clone v0.1.0",
                       "docs/releases/v0.1.0.md: every bare-metal item ticked, with its receipts or waived",
                       "the release commit is the qualified product"):
             self.assertIn(f"release-check: ok: {check}\n", result.stdout)
@@ -213,6 +217,35 @@ class ReleaseCheck(unittest.TestCase):
         self.assertIn("FAILED: no pending marker", result.stderr)
         self.assertIn(":docs/contract.md:1:", result.stdout)
         self.assertIn("release-check: ok: check-links.py\n", result.stdout)
+
+    def test_a_page_that_clones_another_tag_or_none_stops_it(self):
+        base = self.git("rev-parse", "HEAD")
+        for readme, install, reported in (
+                ("$ git clone --branch v0.0.9 https://example.com/ortam ortam\n", None, ":1: $ git clone --branch v0.0.9"),
+                ("$ git clone --branch=v0.1.0-rc.1 https://example.com/ortam\n", None, ":1: $ git clone --branch=v0.1.0-rc.1"),
+                ('$ git clone -b "v0.0.9" https://example.com/ortam\n', None, ':1: $ git clone -b "v0.0.9"'),
+                ("$ git clone --branch v0.1.0 --branch v0.0.9 https://example.com/ortam\n", None,
+                 ":1: $ git clone --branch v0.1.0 --branch v0.0.9"),
+                ("$ git clone --branch v0.1.0 -bv0.0.9 https://example.com/ortam\n", None,
+                 ":1: $ git clone --branch v0.1.0 -bv0.0.9"),
+                ("Ortam.\n$ git clone --branch v0.1.0 \\\n    --branch v0.0.9 https://example.com/ortam\n", None,
+                 ":2: $ git clone --branch v0.1.0      --branch v0.0.9"),
+                ("$ git clone https://example.com/ortam\n", None, ":1: $ git clone https://example.com/ortam"),
+                ("Ortam.\n", None, "README.md: no git clone"),
+                (None, "", "docs/operations/install.md: not in the release commit")):
+            with self.subTest(reported=reported):
+                # Each case starts from the fixture, whatever the one before it left.
+                self.git("reset", "-q", "--hard", base)
+                shutil.rmtree(self.stage, ignore_errors=True)
+                if readme is not None:
+                    write(os.path.join(self.src, "README.md"), readme)
+                if install == "":
+                    self.git("rm", "-q", "docs/operations/install.md")
+                self.commit()
+                result = self.release_check(record=self.export())
+                self.assert_refused(result, "1 checks of")
+                self.assertIn("FAILED: README.md and install.md clone v0.1.0", result.stderr)
+                self.assertIn(reported, result.stdout)
 
     def test_a_failing_test_suite_stops_it(self):
         write(os.path.join(self.src, "deploy/test_ok.py"), PASSING_TEST.replace("pass", "self.fail('broken')"))
