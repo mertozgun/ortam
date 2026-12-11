@@ -8,7 +8,7 @@ This contract states what the first release promises to its users and its operat
 
 | Part | Supported |
 |---|---|
-| Servers | Ubuntu 24.04, x86-64, with KVM. Of the `exp14` gates only `14A`, `14C`, `14D`, `14F` and `14K` ran on Intel ([`exp14-9314d4a-bm-c`](evidence/exp14-9314d4a-bm-c.json), [`exp14-9314d4a-bm-c-rerun`](evidence/exp14-9314d4a-bm-c-rerun.json)); on Intel (a Xeon E-2176G) also ran a load run of the saves ([`exp50`](evidence/exp50-copy-bursts-2026-12-09.json)), runs of size changes ([`exp36`](evidence/exp36-resize-bm-c-full-75144f8.json)) and the release qualification's Control and first server of layouts 1 and 2 ([Qualification Ledger](architecture.md#qualification-ledger)). |
+| Servers | Ubuntu 24.04, x86-64, with KVM. The `exp14` gates `14B`, `14G`, `14H`, `14L`, `14M`, `14N` and `14O` have not run on Intel; the [Qualification Ledger](architecture.md#what-has-not-run) lists what ran on an Intel Xeon E-2176G. |
 | Server kernel | Ubuntu 24.04's kernels of the 6.8, 6.11, 6.14, 6.17 and 7.0 lines. Ortam's write marker, which saves of running Sandboxes need, is qualified on these alone; on another kernel the server reports a storage fault and gets no Sandbox. |
 | Sandbox disks on a server | One LVM volume group on whole drives or partitions of them. A drive under md, device-mapper (dm-crypt, dm-raid or any other) or another stacked block layer is refused. |
 | Control database | PostgreSQL 16, which `deploy/setup.sh` installs. |

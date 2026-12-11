@@ -208,7 +208,7 @@ To restore the database on the Control machine it was taken on, stop `ortam-cont
 
 A restore that keeps the same PostgreSQL timeline, such as the rollback of a filesystem snapshot, is not detected: run `mark-restored` after every restore.
 
-The restore drill `spike/exp16_restore_drill.py` restores in place on a real server: the restore, `mark-restored`, the nodes reporting in, a fence-confirm and a promotion. Its latest receipt is [`exp16-restore-drill-75144f8-bm-b`](../evidence/exp16-restore-drill-75144f8-bm-b.json). The release qualification's scripts ran this page on layout 2 at `2ce1a60`, onto a machine that never held an install: steps 1 to 11 in the page's order, with no person at the terminal, steps 10 and 11 through the API the `ortam` commands call ([`qual-c`](../evidence/qual-c-273ffaf-1.json)).
+The restore drill `spike/exp16_restore_drill.py` restores in place on a real server: the restore, `mark-restored`, the nodes reporting in, a fence-confirm and a promotion. Its latest receipts are v0.1.2's, with the garbage collection loop off and on ([`exp16-restore-drill-633b850-bm-a`](../evidence/exp16-restore-drill-633b850-bm-a.json), [`exp16-restore-drill-633b850-gc5-bm-b-gc5`](../evidence/exp16-restore-drill-633b850-gc5-bm-b-gc5.json)). v0.1.2's release qualification ran this page on layout 2 at `633b850`, onto a machine reinstalled for it after an earlier item's install: the scripts ran steps 1 to 11 in the page's order, with no person at the terminal, steps 10 and 11 through the API the `ortam` commands call ([`qual-c`](../evidence/qual-c-633b850-1.json)). The [Qualification Ledger](../architecture.md#qualification-ledger) has the earlier runs.
 
 ### Go back to one backup
 

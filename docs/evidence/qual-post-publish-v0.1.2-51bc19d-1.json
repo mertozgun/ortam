@@ -1,0 +1,93 @@
+{
+ "experiment": "qual-post-publish-v0.1.2",
+ "git_commit": "51bc19db12b4c823f223f9b2131109a5a694f88e",
+ "harness_commit": "51bc19db12b4c823f223f9b2131109a5a694f88e",
+ "attempt": 1,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "clone",
+  "build",
+  "prepare",
+  "control",
+  "join",
+  "login",
+  "wipe",
+  "smoke",
+  "check"
+ ],
+ "facts": {
+  "published_tag": "v0.1.2",
+  "published_cli_is_tag": true,
+  "published_commit": "53211826bd708aa21bce408520a6c3c523e5565d",
+  "published_tag_as_announced": true,
+  "published_tree_is_release": true,
+  "a_build_minutes": 3.0,
+  "tarball_sha256": {
+   "t-published": "b4d33a62df379e5ad09e9330c0fe1703fc4446017dd11bbeb75ba49e92feae29"
+  },
+  "program_sha256": {
+   "p-published-ortam-control": "1cdea11090cbe2ff69deee20147dae092a840c6fbade2e026bfcf50fb39a934f",
+   "p-published-ortam-node": "24f00b9abef43d1b9411d64f7e2284df9dd08e2ab34bb3152acbb452609ecada",
+   "p-published-ortam-ssh": "2c642a2a2e412503d92af6c5f5d4b834f76b0a35d5114ce341b81a275f28e186",
+   "p-published-ortam-guest": "606a4c048f1d9bf537a829426d81cc7985c7787e283c720c66c8595d686ca03d",
+   "p-published-ortam-resume": "1d7077cf4227f0cfe0d82e2198394f05544ed1b72c42f3c3b5ad7ad9fde3270e",
+   "p-published-ortam": "4e0e05b8b1c68cc5a3d832634731fb1c522caec80b5060ef0775d984c84ccd51"
+  },
+  "a_release_version": "0.1.2",
+  "h_taken_out_of_mirror": {
+   "fresh-2": true
+  },
+  "h_markers_written": {
+   "fresh-2": 442
+  },
+  "h_drive_model": {
+   "fresh-2": "SAMSUNG MZVL2512HDJD-00B07"
+  },
+  "machine_kernel": {
+   "fresh-2": "6.8.0-149-generic"
+  },
+  "machine_cpu": {
+   "fresh-2": "AMD Ryzen 5 3600 6-Core Processor"
+  },
+  "machine_threads": {
+   "fresh-2": 12
+  },
+  "machine_memory_gib": {
+   "fresh-2": 63
+  },
+  "operator_steps": "scripted from the docs",
+  "h_wipe_minutes": {
+   "fresh-2": 8.8
+  },
+  "h_group_gib": {
+   "fresh-2": 443.9
+  },
+  "h_lab_group": {
+   "fresh-2": false
+  },
+  "h_markers_left_on_device": {
+   "fresh-2": 0
+  },
+  "resume_active": {
+   "fresh-2": true
+  },
+  "a_ssh_exit": 0,
+  "a_stop_save_status": "current",
+  "a_restarted_where_its_disk_is": true,
+  "a_start_same_bytes": true,
+  "h_markers_in_sandbox_disk": {
+   "fresh-2": 0
+  },
+  "a_doctor_ok": {
+   "fresh-2": true
+  },
+  "a_doctor_failed": {
+   "fresh-2": []
+  },
+  "a_status_problems": []
+ },
+ "rejected": [],
+ "unexpected": []
+}

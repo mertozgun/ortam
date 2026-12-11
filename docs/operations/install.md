@@ -2,7 +2,7 @@
 
 This page takes you from fresh servers to a working Ortam: Control with its database and backups, one or more servers that run Sandboxes, and the `ortam` CLI on your computer. It covers the three [layouts](layouts.md).
 
-The release qualification's scripts ran this page on reinstalled servers, with no person at the terminal. In layout 3 at `273ffaf`, step 1, the build tools and Rust included, took 2.9 minutes and step 4's wipe of a 443.9 GiB volume group 8.8 minutes ([`qual-a-layout3`](../evidence/qual-a-layout3-273ffaf-1.json)). A fresh install of layout 1 at `2ce1a60`, with the partition taken out of the delivered RAID 1 in step 2, took 3.2 minutes for step 1 and 17.4 minutes to wipe an 861.2 GiB group ([`qual-a-fresh-fixed`](../evidence/qual-a-fresh-fixed-273ffaf-1.json)). The wipe takes about a minute per 50 GiB on these drives; it runs once, when the server takes its group.
+v0.1.2's release qualification ran this page on reinstalled servers, with no person at the terminal. In layout 3 at `633b850`, step 1, the build tools and Rust included, took 3.2 minutes and step 4's wipe of a 443.9 GiB volume group 8.8 minutes ([`qual-a-layout3`](../evidence/qual-a-layout3-633b850-1.json)). A fresh install of layout 1 at `633b850`, with the partition taken out of the delivered RAID 1 in step 2, took 3.1 minutes for step 1 and 17.3 minutes to wipe an 861.2 GiB group ([`qual-a-fresh-fixed`](../evidence/qual-a-fresh-fixed-633b850-1.json)). The wipe takes about a minute per 50 GiB on these drives; it runs once, when the server takes its group.
 
 ## What you need
 
@@ -81,7 +81,7 @@ $ sudo apt-get update
 $ sudo apt-get install -y build-essential pkg-config git curl
 $ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
 $ . ~/.cargo/env
-$ git clone --branch v0.1.1 https://github.com/mertozgun/ortam ortam && cd ortam
+$ git clone --branch v0.1.2 https://github.com/mertozgun/ortam ortam && cd ortam
 $ deploy/build-release.sh
 ...
 <checkout>/target/ortam-1a2b3c4d5e6f-x86_64-linux.tar.gz

@@ -5,7 +5,7 @@
 # later one (--parent) is a child of the public main's tip, so that pushing it fast-forwards main.
 #
 #   .github/publish/export.sh --repository OWNER/REPOSITORY --tag vX.Y.Z [--parent PUBLIC_MAIN
-#       [--remote URL]] [--author "NAME <EMAIL>"] COMMIT OUT
+#       [--remote URL] [--docs]] [--author "NAME <EMAIL>"] COMMIT OUT
 #       OUT/ortam: a new repository whose main is the one new commit
 #       OUT/export-record.txt: private, never published
 #   .github/publish/export.sh --check [COMMIT]   every step and check but the URL and the last
@@ -23,7 +23,11 @@
 # the source: the same paths and modes, every file byte for byte the source's, and each scrubbed
 # receipt byte for byte the source's with the labels put in, and deploy/artifacts/url exactly
 # the file this script writes. Its message is "Initial commit", or with --parent "Release vX.Y.Z",
-# and nothing else; its author is a placeholder that names no person unless --author gives one.
+# or with --docs "Docs and tools for vX.Y.Z", and nothing else; its author is a placeholder that names no person unless --author gives one.
+#
+# --docs publishes documentation and tooling after release vX.Y.Z, between releases: the commit
+# may change only docs/, README.md, .github/, qualification/ and spike/ from the public main,
+# the paths no release ships as product, and is refused otherwise.
 #
 # --parent names the public main's tip, as a full object name. The export fetches main from
 # --remote (default https://github.com/OWNER/REPOSITORY) and refuses unless main is that commit.
@@ -52,7 +56,7 @@ AUTHOR_NAME="The Ortam Authors"
 PLACEHOLDER_EMAIL="authors@ortam.invalid"
 AUTHOR_EMAIL=$PLACEHOLDER_EMAIL
 MESSAGE="Initial commit"
-REPOSITORY="" TAG="" PARENT_COMMIT="" REMOTE="" AUTHOR=""
+REPOSITORY="" TAG="" PARENT_COMMIT="" REMOTE="" AUTHOR="" DOCS=0
 # The forms GitHub and git allow, and nothing a URL client would fold away (no . or .. part).
 OWNER_FORM='^[A-Za-z0-9][A-Za-z0-9-]*$'
 NAME_FORM='^[A-Za-z0-9._-]+$'
@@ -70,10 +74,11 @@ case "${1:-}" in
                 --remote) REMOTE=${2:?a URL}; shift 2 ;;
                 --repository) REPOSITORY=${2:?OWNER/REPOSITORY}; shift 2 ;;
                 --tag) TAG=${2:?a tag}; shift 2 ;;
+                --docs) DOCS=1; shift ;;
                 *) break ;;
             esac
         done
-        [ $# -eq 2 ] || die "usage: export.sh --repository OWNER/REPOSITORY --tag vX.Y.Z [--parent PUBLIC_MAIN [--remote URL]] [--author \"NAME <EMAIL>\"] COMMIT OUT | export.sh --check [COMMIT]"
+        [ $# -eq 2 ] || die "usage: export.sh --repository OWNER/REPOSITORY --tag vX.Y.Z [--parent PUBLIC_MAIN [--remote URL] [--docs]] [--author \"NAME <EMAIL>\"] COMMIT OUT | export.sh --check [COMMIT]"
         [ -n "$REPOSITORY" ] && [ -n "$TAG" ] ||
             die "--repository and --tag are required: the published tree names the release's download location"
         owner=${REPOSITORY%%/*} name=${REPOSITORY#*/}
@@ -91,9 +96,11 @@ case "${1:-}" in
         if [ -n "$PARENT_COMMIT" ]; then
             [[ "$PARENT_COMMIT" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]] || die "--parent: not a full object name"
             MESSAGE="Release $TAG"
+            [ "$DOCS" = 0 ] || MESSAGE="Docs and tools for $TAG"
             REMOTE=${REMOTE:-https://github.com/$owner/$name}
         else
             [ -z "$REMOTE" ] || die "--remote goes with --parent"
+            [ "$DOCS" = 0 ] || die "--docs goes with --parent"
         fi
         COMMIT=$1 OUT=$2 ;;
 esac
@@ -250,6 +257,11 @@ while IFS= read -r path; do
 done <"$WORK/scrubbed"
 [ "$(pub cat-file commit main | sed '1,/^$/d')" = "$MESSAGE" ] || die "the commit message is not exactly \"$MESSAGE\""
 [ "$(pub show -s --format=%P main)" = "$PARENT_COMMIT" ] || die "the commit's parents are not ${PARENT_COMMIT:-none}"
+if [ "$DOCS" = 1 ]; then
+    # grep finds no line when nothing a release ships changed: that is the answer, not a failure.
+    product=$(pub diff --no-renames --name-only "$PARENT_COMMIT" main | { grep -Ev '^(docs/|README\.md$|\.github/|qualification/|spike/)' || true; } | head -5 | tr '\n' ' ')
+    [ -z "$product" ] || die "--docs: the commit changes what a release ships: $product"
+fi
 
 if [ "$check" = 1 ]; then
     echo "export: $COMMIT can be published"

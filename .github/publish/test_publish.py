@@ -515,6 +515,32 @@ class Export(Temp):
                 (("--remote", public), "--remote goes with --parent")):
             self.assert_refused(message, *args, "HEAD", os.path.join(self.dir, "out"))
 
+    def test_docs_between_releases_may_change_only_what_no_release_ships(self):
+        first = os.path.join(self.dir, "first")
+        self.assertEqual(self.export("HEAD", first).returncode, 0)
+        public = os.path.join(self.dir, "public.git")
+        self.git("init", "-q", "--bare", public)
+        self.git("push", "-q", public, "main", cwd=os.path.join(first, "ortam"))
+        main = self.git("rev-parse", "main", cwd=public)
+        write(os.path.join(self.src, "docs/later.md"), "A fix to the docs.\n")
+        self.commit()
+        out = os.path.join(self.dir, "docs")
+        result = self.export("--parent", main, "--remote", public, "--docs", "HEAD", out)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(self.git("show", "-s", "--format=%P|%B", "main", cwd=os.path.join(out, "ortam")),
+                         f"{main}|Docs and tools for v0.1.0")
+        write(os.path.join(self.src, "deploy/setup.sh"), "#!/bin/sh\necho changed\n")
+        self.commit()
+        self.assert_refused("--docs: the commit changes what a release ships: deploy/setup.sh",
+                            "--parent", main, "--remote", public, "--docs", "HEAD", os.path.join(self.dir, "out"))
+        self.assert_refused("--docs goes with --parent", "--docs", "HEAD", os.path.join(self.dir, "out2"))
+        # A product file moved into docs/ removes it from what the release ships.
+        self.git("reset", "-q", "--hard", "HEAD~1", cwd=self.src)
+        self.git("mv", "deploy/setup.sh", "docs/setup.sh", cwd=self.src)
+        self.commit()
+        self.assert_refused("--docs: the commit changes what a release ships: deploy/setup.sh",
+                            "--parent", main, "--remote", public, "--docs", "HEAD", os.path.join(self.dir, "out3"))
+
     def test_a_private_value_in_a_receipt_name_is_never_printed(self):
         write(os.path.join(self.src, f"docs/evidence/exp14-{LAB_NAME}-retry.json"), json.dumps({"addr": LAB}))
         self.commit()
