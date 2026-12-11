@@ -56,7 +56,7 @@ A change is reviewed in two passes: one reviewer who has not seen earlier findin
 - Do not change an upstream file under `vendor/russh` without a patch file. `verify.py` compares the directory with the upstream archive plus the patches listed in `PROVENANCE.json`.
 - Do not move or rename files in `docs/evidence/`. Add new receipts; keep old ones.
 - Write each fact in one place and link to it from the others.
-- v0.1.0 is released, and upgrades go forward ([upgrade](docs/operations/upgrade.md)): a release upgrades an install of the one before it, and Control serves its protocol and the one before. A change keeps that upgrade working: what a release stored, such as the database, is carried forward by the next one. Beyond that, do not add code that keeps an old behaviour working, and do not describe older behaviour in the documentation.
+- Ortam is released, and upgrades go forward ([upgrade](docs/operations/upgrade.md)): a release upgrades an install of the one before it, and Control serves its protocol and the one before. A change keeps that upgrade working: what a release stored, such as the database, is carried forward by the next one. Beyond that, do not add code that keeps an old behaviour working, and do not describe older behaviour in the documentation.
 
 ## Commit messages
 

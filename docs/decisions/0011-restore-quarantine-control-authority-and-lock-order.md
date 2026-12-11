@@ -1,23 +1,24 @@
 # ADR 0011: Quarantine after a restore (no automatic reuse of local disks), `(epoch, generation)` decided by Control, an operator-only rebuild, and one total lock order
 
-- **Status:** Accepted (supersedes ADR 0010's post-restore provenance-based local-disk reuse, node HWM feedback, and live restore-barrier endpoints)
+- **Status:** Accepted (supersedes ADR 0010's post-restore provenance-based local-disk reuse, node high-water-mark feedback, and live restore-barrier endpoints)
 - **Superseded in part by:** [ADR 0012](0012-postgres-is-the-only-control-state.md) (Decision 3, the operator-only rebuild and the S3 watermarks: a database restore is a PostgreSQL restore and `mark-restored`; the recovery outbox of Decision 4's Tier 9 is gone), [ADR 0025](0025-local-disks-and-captures.md) (the thin-pool storage of Decision 1) and [ADR 0016](0016-capacity-eviction-idle-stop-disk-limits.md) (a Stopped Sandbox boots from its saved local disk; still never across a restore). What Control does with each local disk a node reports is the table of [ADR 0025](0025-local-disks-and-captures.md), point 9.
 - **Date:** 2026-12-01
 
 ## 1. Context: why the restore approach changed
 
-Between `25541cc` and `de7c7aa`, nine two-part review rounds (blind and regression) found 14 P0 and 34 P1 defects. Nearly all recurring P0s and P1s were in three areas of the restore subsystem:
+Between `25541cc` and `de7c7aa`, nine two-part review rounds (blind and regression) found defects rated P0, the most severe, and P1, the next; section 2 lists them. Nearly all of those that recurred were in three areas of the restore subsystem:
 
 1. Automatic adoption of local dirty disks after a PostgreSQL restore, with provenance heuristics that ran per heartbeat (`prev_restore_point_id`, `pre_restore_generation`, rollback and escalation of conflicts between nodes).
 2. Numbers that nodes report (`observed_cluster_epoch`, `journal_high_water_marks`, `cached_sandboxes.generation`) driving Control's epochs, generations, or restore barriers. This was forced because node journals compared a plain `generation` and not `(epoch, generation)`.
 3. Restore and rebuild logic running live inside HTTP handlers and heartbeats, next to normal traffic, without one total lock order proved by tests of concurrent interleavings.
 
-`/rigor` says to reassess and simplify when >3 reviews keep finding concrete bugs in one area. Decisions 1–4 remove these classes of bugs by removing the mechanisms that produced them.
+The practice this project followed was to reassess the design and simplify it when more than three reviews keep finding concrete bugs in one area. Decisions 1–4 remove these classes of bugs by removing the mechanisms that produced them.
 
 ## 2. Inventory of every P0 and P1 since `25541cc`, grouped by root cause
 
 Legend:
 
+- An ID such as `R6 Blind P0-1` is the review round (`R1` to `R9`), its part (`Blind`, the blind review, or `Reg`, the regression review), the defect's rating and its number in that part; section 3 leaves the part out. The review records are not published.
 - Removed by D1–D4: Decisions 1–4 delete the entire mechanism or code path.
 - Already fixed: an ordinary lifecycle, upload-link or replay bug that is already fixed and regression-tested.
 - Still needs protection: the defect survives Decisions 1–4 and requires an explicit guard or fix in this pass.
@@ -32,7 +33,7 @@ Legend:
 | R3 Blind P0-2 | Cold `Start` scheduled onto node with quarantined disk `lvremove`d the quarantined LV | Removed by D1: quarantined LVs are renamed to `<lv_prefix>_quar_<qid_short>` with separate `<state_dir>/quarantine/<qid>.json`, disjoint from `<lv_prefix>_sbx_<short>`. |
 | R5 Blind P0-1 | 1-hop dirty disk adopted while another node held strictly newer multi-hop dirty disk | Removed by D1: no automatic adoption; all disks quarantined for explicit operator Promote or Discard. |
 | R6 Blind P0-1 | Multi-hop `provenance_mismatch_dirty_disk` did not block `Start` on another node, which caused a silent rollback | Removed by D1: every Sandbox cold-restores from rebuilt off-server state (`restored_from_backup_at` surfaced explicitly); local disks remain safely quarantined. |
-| R9 Blind P0-1 | `pre_restore_generation` inflated by failed Starts or node HWMs caused LV purge / silent rollback | Removed by D1 & D2: `pre_restore_generation`, provenance matching, and node HWM feedback are deleted completely. |
+| R9 Blind P0-1 | `pre_restore_generation` inflated by failed Starts or node high-water marks caused LV purge / silent rollback | Removed by D1 & D2: `pre_restore_generation`, provenance matching, and node high-water-mark feedback are deleted completely. |
 | R2 Blind P1-4 | `promote_snapshot_to_pub_locked` froze `prev_restore_point_id` across Live Snapshots | Removed by D1: `prev_restore_point_id` provenance tracking is deleted. |
 | R4 Blind P1-4 | Multi-node conflict left tentative first-reporter adoption on `sandboxes` | Removed by D1: no tentative adoption. |
 | R5 Blind P1-1 | `normalize_state_for_restore_barrier_tx` skipped `Stopped(local_ahead_of_s3=true)` | Removed by D1: rebuild resets `local_ahead_of_s3 = false` and cold-restores every Sandbox from off-server storage. |
@@ -67,7 +68,7 @@ Legend:
 
 | Round / ID | Defect summary | Disposition and how |
 |---|---|---|
-| R2 Blind P1-1 | AB-BA lock inversion in `normalize_state_for_restore_barrier_tx` / `enter_post_restore_barrier` | Removed by D3 & D4: live barrier endpoint deleted; one total Control lock order enforced and tested. |
+| R2 Blind P1-1 | Two transactions took the same two locks in opposite orders in `normalize_state_for_restore_barrier_tx` / `enter_post_restore_barrier` | Removed by D3 & D4: live barrier endpoint deleted; one total Control lock order enforced and tested. |
 | R3 Blind P1-2 | Lock-order inversion between `api_node_heartbeat` (`node_registered`) and Stop/Snapshot commits | Already fixed & proved by D4: `RECOVERY_SEQ_ADVISORY_LOCK_ID` always acquired strictly last; verified by concurrent-interleaving tests. |
 | R5 Blind P1-4 | Unordered `nodes` lock in `spawn_heartbeat_sweeper` | Already fixed & proved by D4: `ORDER BY id ASC FOR NO KEY UPDATE`. |
 | R7 Blind P1-1 | `rebuild_db_from_recovery_records` locked advisory lock before entity tables | Removed by D3 & D4: rebuild is offline operator CLI + exclusive `CLUSTER_REBUILD_LOCK_ID`. |
@@ -124,7 +125,7 @@ Legend:
 | R5 P0-1 (1-hop adopted over multi-hop) | Removed by D1 | 2-node restore with 1-hop disk on `node-1` and multi-hop disk on `node-2`. Assert: both disks are quarantined with no auto-adoption. |
 | R6 P0-1 (multi-hop quarantine allows silent rollback) | Removed by D1 | Restore. Then `Start(S)` cold-restores from off-server storage with explicit `restored_from_backup_at` while every local disk stays quarantined until operator Promote/Discard. |
 | R8 P0-1 (`observed_cluster_epoch = i64::MAX - 2` bricks cluster) | Removed by D2 & D3 | Compromised node heartbeats with `observed_cluster_epoch = i64::MAX - 2` and `cluster_epoch + 1`. Assert: only that node gets `409/400`, `cluster_epoch` is unchanged, honest peer VMs stay Running. |
-| R8 P0-2 (steady-state HWM kills honest peer VM) | Removed by D2 | `S` Running on `node-1`; `node-2` sends arbitrary generation report. Assert: `S.authoritative_generation` unchanged and `node-1` receives no stop commands. |
+| R8 P0-2 (steady-state high-water mark kills honest peer VM) | Removed by D2 | `S` Running on `node-1`; `node-2` sends arbitrary generation report. Assert: `S.authoritative_generation` unchanged and `node-1` receives no stop commands. |
 | R8 P0-3 (heartbeat auto-bump skips replay) | Removed by D3 | Restore stale DB behind S3 watermark. Assert: Control detects behind-watermark from S3 (not heartbeat), refuses Start/Stop/Snapshot/Delete (`503`), and never auto-bumps from node heartbeats. |
 | R9 P0-1 (`pre_restore_generation` inflation purges/rolls back) | Removed by D1 & D2 | Failed Start bumps gen. Then rebuild. Then node reconnects. Assert: local disk is quarantined (never purged) and cold Start boots cleanly at `(epoch_new, 1)`. |
 
@@ -168,7 +169,7 @@ Legend:
 
 - `SandboxJournal` stores `(highest_epoch, highest_generation)` and `(ended_epoch, ended_generation)` alongside `(active_epoch, active_generation)`.
 - Every node RPC (`Start`, `Stop`, `Snapshot`, `Delete`, `Exec`) carries `cluster_epoch` and `generation`. The node compares `(req_epoch, req_gen)` lexicographically against `(highest_epoch, highest_generation)` and `(ended_epoch, ended_generation)`.
-- Because `(epoch_new > epoch_old, 1) > (epoch_old, any_gen)`, a rebuilt Control starts at `(new_epoch, 1)` and is never refused by stale journals from before the restore. Control needs no generation or HWM numbers from nodes.
+- Because `(epoch_new > epoch_old, 1) > (epoch_old, any_gen)`, a rebuilt Control starts at `(new_epoch, 1)` and is never refused by stale journals from before the restore. Control needs no generation or high-water-mark numbers from nodes.
 - Each rebuild writes an authenticated AEAD-sealed fence marker (`backups/recovery/fences/epoch-<epoch>-<token>.fence.enc`, sealed with `MasterKeyring` and the AAD `"ortam:recovery_fence:v1"`) before it commits `cluster_state` or issues anything under `new_epoch`.
 - An interrupted or repeated rebuild computes `new_epoch = max(db_epoch, max_auth_s3_fence_epoch) + 1`, writes the authenticated fence marker first, and then commits PostgreSQL. That is always safe and monotonic.
 - A node's report can only reject or refuse work on that node, never on another node or the cluster.
@@ -213,7 +214,7 @@ Every transaction in `crates/control` follows this single total order and never 
 |---|---|
 | Tables | `orphaned_post_restore_sandboxes` (replaced by a durable `quarantined_disks` table with an explicit `status` lifecycle and capacity accounting) |
 | Columns | `sandboxes.pre_restore_generation` (deleted); `CacheSidecar.prev_restore_point_id` and `CachedSandboxEntry.prev_restore_point_id` (deleted) |
-| Heartbeat fields | `NodeHeartbeatReq.journal_high_water_marks` (Control no longer accepts HWM generation pushes from nodes) |
+| Heartbeat fields | `NodeHeartbeatReq.journal_high_water_marks` (Control no longer accepts high-water-mark generations that nodes push) |
 | CLI flags and HTTP endpoints | The `--post-restore-barrier` CLI flag; the `POST /internal/v1/cluster/restore-barrier` endpoint |
 | Control code paths | The heartbeat stale-DB auto-bump (`nodes.rs`); streaming adoption of dirty disks after a restore, `provenance_matches`, `is_ahead_clean_disk`, `conflict_with_other_node`, `other_node_ahead_quarantined`, `reconciling_after_restore`, and `pre_hwm_auth_gens` (~260 lines in `nodes.rs`) |
 | Quarantine reasons and states | `conflicting_dirty_disks`, `provenance_mismatch_dirty_disk`, `unknown_after_restore` (replaced by one uniform `quarantined_disks` status lifecycle: `'quarantined' -> 'promoting' -> 'promoted'` or `'discarding' -> 'discarded'`) |

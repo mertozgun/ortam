@@ -26,7 +26,8 @@
 # or with --docs "Docs and tools for vX.Y.Z", and nothing else; its author is a placeholder that names no person unless --author gives one.
 #
 # --docs publishes documentation and tooling after release vX.Y.Z, between releases: the commit
-# may change only docs/, README.md, .github/, qualification/ and spike/ from the public main,
+# may change only docs/, README.md, AGENTS.md, CONTRIBUTING.md, SECURITY.md, .github/, qualification/
+# and spike/ from the public main,
 # the paths no release ships as product, and is refused otherwise.
 #
 # --parent names the public main's tip, as a full object name. The export fetches main from
@@ -259,7 +260,7 @@ done <"$WORK/scrubbed"
 [ "$(pub show -s --format=%P main)" = "$PARENT_COMMIT" ] || die "the commit's parents are not ${PARENT_COMMIT:-none}"
 if [ "$DOCS" = 1 ]; then
     # grep finds no line when nothing a release ships changed: that is the answer, not a failure.
-    product=$(pub diff --no-renames --name-only "$PARENT_COMMIT" main | { grep -Ev '^(docs/|README\.md$|\.github/|qualification/|spike/)' || true; } | head -5 | tr '\n' ' ')
+    product=$(pub diff --no-renames --name-only "$PARENT_COMMIT" main | { grep -Ev '^(docs/|(README|AGENTS|CONTRIBUTING|SECURITY)\.md$|\.github/|qualification/|spike/)' || true; } | head -5 | tr '\n' ' ')
     [ -z "$product" ] || die "--docs: the commit changes what a release ships: $product"
 fi
 

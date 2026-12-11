@@ -11,7 +11,7 @@ An Ortam install has four parts:
 
 One rule holds in every layout: **the object storage is not on a server it protects.** A server that held both its Sandboxes and their saves would lose both together. Ortam does not check this; the operator does. The Master Key copy and the backup repository passphrase are also kept off the servers ([disaster recovery](disaster-recovery.md)).
 
-The first release supports three layouts.
+This release supports three layouts.
 
 | | 1. One server | 2. Several servers | 3. Control on its own machine |
 |---|---|---|---|
@@ -44,7 +44,7 @@ A database restore loses the changes of the last seconds before the failure; the
 
 [Expose Control on the network](expose-control.md) and [add a server](add-a-server.md) give the commands. [Networking](networking.md) covers what Sandboxes themselves can reach.
 
-## Not supported in the first release
+## Not supported in this release
 
 - **PostgreSQL on a different machine from Control,** or a managed PostgreSQL service. The backup and restore procedure assumes Control's own PostgreSQL.
 - **Two Controls.** A second Control on the same database refuses to start.

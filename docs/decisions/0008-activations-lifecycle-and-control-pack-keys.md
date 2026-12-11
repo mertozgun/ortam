@@ -5,7 +5,7 @@
 
 ## 1. Context
 
-Independent reviews (Rounds 3–10 and the Q4 blind fresh-prompt review) found recurring concurrency defects. Their cause was that transient VM and RPC lifecycle state was tracked in ad-hoc mutable columns on `sandboxes` (`pending_op_id`, `pending_op_started_at`, `missed_heartbeat_count`, `recovery_state = 'stop_ambiguous'`, `required_local_generation`). HTTP handlers, the heartbeat sweeper, positive and negative heartbeat reconciliation, and `fence-confirm` raced on the same row.
+Independent reviews (eight review rounds, and a blind review that started from a fresh prompt) found recurring concurrency defects. Their cause was that transient VM and RPC lifecycle state was tracked in ad-hoc mutable columns on `sandboxes` (`pending_op_id`, `pending_op_started_at`, `missed_heartbeat_count`, `recovery_state = 'stop_ambiguous'`, `required_local_generation`). HTTP handlers, the heartbeat sweeper, positive and negative heartbeat reconciliation, and `fence-confirm` raced on the same row.
 
 At the same time, nodes generated the AES-256-GCM pack keys, and Control accepted the `s3_prefix` values that nodes reported. That violated least privilege and allowed key collisions and GC hijacks in edge cases.
 
@@ -44,7 +44,7 @@ At the same time, nodes generated the AES-256-GCM pack keys, and Control accepte
        PRIMARY KEY (sandbox_id, generation)
    );
 
-   -- Hard database-enforced mutual exclusion: at most ONE live activation per Sandbox across ALL nodes!
+   -- The database allows at most one live activation per Sandbox, across all nodes.
    CREATE UNIQUE INDEX idx_activations_one_live_per_sandbox
        ON activations(sandbox_id)
        WHERE ended_at IS NULL;
@@ -81,7 +81,7 @@ Every transition locks in the same order: `sandboxes FOR UPDATE` → `activation
 #### Start: the node succeeds
 
 - **Precondition:** The node returns `200 { vsock_socket, restored_from_s3 }`.
-- **Database change:** Update `activations(G+1)` to `phase='Running', vsock_socket=$2`. Update `sandboxes` to `state='Running', vsock_socket=$2, recovery_state=NULL`. If the Sandbox was recovered from `Lost` through S3 (`restored_from_s3=true`), set `restored_from_backup_at = rp.captured_at` and clear `local_ahead_of_s3 = false, local_ahead_generation = NULL` (fixes #7). If `local_ahead_of_s3` stayed true (a local warm recovery on the same node), update `local_ahead_generation = G+1`.
+- **Database change:** Update `activations(G+1)` to `phase='Running', vsock_socket=$2`. Update `sandboxes` to `state='Running', vsock_socket=$2, recovery_state=NULL`. If the Sandbox was recovered from `Lost` through S3 (`restored_from_s3=true`), set `restored_from_backup_at = rp.captured_at` and clear `local_ahead_of_s3 = false, local_ahead_generation = NULL`. If `local_ahead_of_s3` stayed true (a local warm recovery on the same node), update `local_ahead_generation = G+1`.
 - **Crash or disconnect:** If Control crashes after the node boots the VM and before it commits `Running`, the node's next heartbeat reports `(id, G+1, Running)`. Positive reconciliation then promotes `activations(G+1)` and `sandboxes` to `Running`.
 
 #### Start: transport error or timeout
@@ -94,7 +94,7 @@ Every transition locks in the same order: `sandboxes FOR UPDATE` → `activation
 
 - **Precondition:** `state = 'Running'` and a live `activations(G, Running)` on an `online` node.
 - **Database change:** Allocate `op_id`, `target_pack_id`, `s3_prefix`, and a wrapped `pack_key` (Decision 2). Pin `stop_inflight`. Update `activations(G)` to `phase='Stopping', op_id=$op_id, phase_updated_at=now()`. Update `sandboxes` to `state='Stopping', save_status='saving'`.
-- **Crash or disconnect:** The Stop runs in a detached `tokio::spawn` (fixes #5), so a caller disconnect never cancels the Stop RPC or its commit.
+- **Crash or disconnect:** The Stop runs in a detached `tokio::spawn`, so a caller disconnect never cancels the Stop RPC or its commit.
 
 #### Stop: commit
 
@@ -123,8 +123,8 @@ Every transition locks in the same order: `sandboxes FOR UPDATE` → `activation
   3. For each node activation `(id, gen, phase)` in the report:
      - If it matches an open `activations(id, gen)` on `req.node_id`: advance `Starting → Running` if `phase == Running`; keep `Starting`/`Stopping` alive (`phase_updated_at = now()`) if `phase ∈ {Starting, Stopping}`.
      - If `(id, gen)` is stale or foreign: emit `SandboxDeleteCmd { max_generation: gen, stop_vm_only: !is_deleted }`.
-  4. Cached-LV cleanup (fixes #6). For every entry `(id, cached_gen)` in `req.cached_sandboxes`: if `sandboxes.state == 'Deleted'` OR `cached_gen < authoritative_generation` OR (`sandboxes.node_id != req.node_id && !local_ahead_of_s3`), emit `SandboxDeleteCmd { max_generation: cached_gen, stop_vm_only: false }`.
-  5. Recovery of an intact local disk after a partition and a crash (fixes #8). For any `Lost/rollback_to_restore_point` Sandbox owned by `req.node_id` with no live activation on `req.node_id`: if `req.cached_sandboxes` reports `(id, cached_gen == authoritative_generation)`, promote it to `recovery_state = 'local_disk_intact', local_ahead_of_s3 = true, local_ahead_generation = authoritative_generation`.
+  4. Cached-LV cleanup. For every entry `(id, cached_gen)` in `req.cached_sandboxes`: if `sandboxes.state == 'Deleted'` OR `cached_gen < authoritative_generation` OR (`sandboxes.node_id != req.node_id && !local_ahead_of_s3`), emit `SandboxDeleteCmd { max_generation: cached_gen, stop_vm_only: false }`.
+  5. Recovery of an intact local disk after a partition and a crash. For any `Lost/rollback_to_restore_point` Sandbox owned by `req.node_id` with no live activation on `req.node_id`: if `req.cached_sandboxes` reports `(id, cached_gen == authoritative_generation)`, promote it to `recovery_state = 'local_disk_intact', local_ahead_of_s3 = true, local_ahead_generation = authoritative_generation`.
   6. Negative reconciliation, for open `activations` on `req.node_id` that are not reported in `req.activations`:
      - If `phase == 'Running'`: close `activations(G)` (`end_reason='vm_exited'`), set `sandboxes(state='Lost', recovery_state='local_disk_intact', local_ahead_of_s3=true, local_ahead_generation=G)`, and finalize open `executions` as `machine_lost`.
      - If `phase == 'Stopping'`: close `activations(G)` (`end_reason='stop_unconfirmed'`), set `sandboxes(state='Lost', recovery_state='local_disk_intact', local_ahead_of_s3=true, local_ahead_generation=G, save_status='failed')`, and finalize open `executions` as `interrupted`.
@@ -142,7 +142,7 @@ Every transition locks in the same order: `sandboxes FOR UPDATE` → `activation
 #### Fence confirm (`ortam node fence-confirm`)
 
 - **Precondition:** The operator confirms that the node is powered off.
-- **Database change:** Mark `nodes.status = 'fenced'`. Close all open `activations` for `node_id` (`ended_at=now(), end_reason='node_fenced'`). Mark all Sandboxes on `node_id` where `state IN ('Running','Starting','Stopping','Lost') OR (state = 'Stopped' AND local_ahead_of_s3 = true)` as `state = 'Lost', recovery_state = 'rollback_to_restore_point'` (fixes #7). Finalize all open `executions` on `node_id` as `machine_lost`.
+- **Database change:** Mark `nodes.status = 'fenced'`. Close all open `activations` for `node_id` (`ended_at=now(), end_reason='node_fenced'`). Mark all Sandboxes on `node_id` where `state IN ('Running','Starting','Stopping','Lost') OR (state = 'Stopped' AND local_ahead_of_s3 = true)` as `state = 'Lost', recovery_state = 'rollback_to_restore_point'`. Finalize all open `executions` on `node_id` as `machine_lost`.
 - **Crash or disconnect:** This immediately unblocks a recovery Start from S3 on another online node. It also makes `local_ahead_of_s3` Sandboxes report `Lost/rollback_to_restore_point` and `restored_from_backup_at` truthfully.
 
 #### Delete
@@ -170,24 +170,24 @@ Every Sandbox that a node has touched has a durable JSON journal, `<state_dir>/j
 The node rejects late and duplicate RPCs under a per-Sandbox `AsyncMutex`:
 
 - `Start(gen)`: If `gen < journal.highest_generation`, reject with `409 stale_generation`. If `gen == journal.highest_generation`: answer an idempotent `200` when the VM is already running at `gen`, and reject with `409 duplicate_generation` when it is not. Before allocating the LV or booting, persist `highest_generation = gen, active_phase = Starting, active_generation = gen, vsock_socket = "<state_dir>/vsock/<id>.g<gen>.sock"` and `fsync`.
-- `Stop(gen, op_id)`: If `gen < journal.highest_generation`, reject with `409 stale_generation`. Persist `active_phase = Stopping, active_op_id = op_id` and `fsync`. Kill the VMM and verify that the systemd cgroup and unit are gone: poll until `SubState == dead/failed` AND `ExecMainPID == 0`, or the unit is not found. Never treat `deactivating` or a dbus error as stopped (fixes #4). Then upload with Control's pack credentials, then clear `active_phase = null` and `fsync`. A VM the Stop could not stop stays journaled `Stopping` (one systemd shows exited after all is let go of at once). Once the Stop is over (it no longer holds the Sandbox's lock) the heartbeat stops the VM again, every heartbeat until systemd shows the unit exited, and then ends its run as the reaper does; a node start journals a surviving VM that was being stopped, or that never came up and could not be stopped, `Stopping` for the same. Control, whose activation stays `Stopping` after the failed Stop, ends it once the node no longer reports the VM (`Lost`, disk intact and ahead of storage, saved in the background). If the node reports the VM running after the Stop's 15 s grace instead, the Sandbox is `Running` again with its save `failed`.
-- `Exec(gen)` (fixes #2): The call acquires the per-Sandbox `AsyncMutex`, or reads the live activation map while holding an `Arc<AsyncMutex>`, when it opens the generation-specific vsock `<id>.g<gen>.sock`. So an Exec for generation `N` can never connect to generation `N+1`.
-- `Snapshot(gen)` (fixes #3): The node persists `paused_for_snapshot = true` and `fsync`s before it calls `vm.pause`. It clears `paused_for_snapshot = false` and `fsync`s after `vm.resume` succeeds. During rehydration at `ortam-node` startup, the node immediately calls `vm.resume` for any surviving VM that has `paused_for_snapshot == true`, or whose Cloud Hypervisor `vm.info` reports `"state": "Paused"`. If the resume fails, the node terminates the VM. A frozen VM is never reported healthy.
+- `Stop(gen, op_id)`: If `gen < journal.highest_generation`, reject with `409 stale_generation`. Persist `active_phase = Stopping, active_op_id = op_id` and `fsync`. Kill the VMM and verify that the systemd cgroup and unit are gone: poll until `SubState == dead/failed` AND `ExecMainPID == 0`, or the unit is not found. Never treat `deactivating` or a dbus error as stopped. Then upload with Control's pack credentials, then clear `active_phase = null` and `fsync`. A VM the Stop could not stop stays journaled `Stopping` (one systemd shows exited after all is let go of at once). Once the Stop is over (it no longer holds the Sandbox's lock) the heartbeat stops the VM again, every heartbeat until systemd shows the unit exited, and then ends its run as the reaper does; a node start journals a surviving VM that was being stopped, or that never came up and could not be stopped, `Stopping` for the same. Control, whose activation stays `Stopping` after the failed Stop, ends it once the node no longer reports the VM (`Lost`, disk intact and ahead of storage, saved in the background). If the node reports the VM running after the Stop's 15 s grace instead, the Sandbox is `Running` again with its save `failed`.
+- `Exec(gen)`: The call acquires the per-Sandbox `AsyncMutex`, or reads the live activation map while holding an `Arc<AsyncMutex>`, when it opens the generation-specific vsock `<id>.g<gen>.sock`. So an Exec for generation `N` can never connect to generation `N+1`.
+- `Snapshot(gen)`: The node persists `paused_for_snapshot = true` and `fsync`s before it calls `vm.pause`. It clears `paused_for_snapshot = false` and `fsync`s after `vm.resume` succeeds. During rehydration at `ortam-node` startup, the node immediately calls `vm.resume` for any surviving VM that has `paused_for_snapshot == true`, or whose Cloud Hypervisor `vm.info` reports `"state": "Paused"`. If the resume fails, the node terminates the VM. A frozen VM is never reported healthy.
 - Node heartbeat: The node sends one unified `activations: Vec<NodeActivationReport>`, built directly from the in-memory state and the journal. It covers `Starting`, `Running`, and `Stopping` the same way. There is no separate `active_ops` set, which was the source of a bug.
 
 ### 2.4 How `local_ahead_of_s3` is kept
 
 - `local_ahead_of_s3 = true` and `local_ahead_generation = G` are set whenever the local disk state on `node_id` is newer than `restore_point_id`: a VM crash on a live node, a failed Final upload on Stop, or an unconfirmed Stop.
 - On a warm Start on the same node while `local_ahead_of_s3 = true`, `node_id` is pinned, `must_use_local_cache = true`, and `expected_cache_generation = local_ahead_generation`. After the boot succeeds, `local_ahead_generation` advances to `G+1`. `local_ahead_of_s3` stays `true` until a clean Stop or Snapshot advances S3.
-- After a partition and a VM crash on a surviving node: the heartbeat on reconnect shows `cached_sandboxes` reporting `cached_gen == authoritative_generation`. The heartbeat reconciliation promotes `Lost/rollback_to_restore_point` to `Lost/local_disk_intact` with `local_ahead_of_s3 = true, local_ahead_generation = authoritative_generation` (fixes #8).
-- `fence-confirm` also marks `Stopped` Sandboxes with `local_ahead_of_s3 = true` as `Lost/rollback_to_restore_point`. The cold Start from S3 that follows sets `restored_from_backup_at` and clears `local_ahead_of_s3 = false, local_ahead_generation = NULL` (fixes #7).
+- After a partition and a VM crash on a surviving node: the heartbeat on reconnect shows `cached_sandboxes` reporting `cached_gen == authoritative_generation`. The heartbeat reconciliation promotes `Lost/rollback_to_restore_point` to `Lost/local_disk_intact` with `local_ahead_of_s3 = true, local_ahead_generation = authoritative_generation`.
+- `fence-confirm` also marks `Stopped` Sandboxes with `local_ahead_of_s3 = true` as `Lost/rollback_to_restore_point`. The cold Start from S3 that follows sets `restored_from_backup_at` and clears `local_ahead_of_s3 = false, local_ahead_generation = NULL`.
 
 ### 2.5 How `Snapshot` and `Clone` are ordered against `Stop` and `Start`
 
 - **Global lock hierarchy (free of deadlocks):** `nodes` → `sandboxes` → `activations` → `snapshots` → `packs` (strictly ascending UUID `ORDER BY id ASC FOR UPDATE`).
 - **Snapshot against Stop and Start:**
   1. The transaction before the RPC locks `sandboxes FOR SHARE` and checks that `activations` has a live row `(phase = 'Running', generation = G)`. It pins all packs in `prev_rp`, and the `target_pack_id` that Control allocated beforehand, under `('snapshot_inflight', snap_id)`.
-  2. The Snapshot runs detached in `tokio::spawn` (fixes #5). On the node, `Snapshot` acquires the per-Sandbox mutex for the ~200ms `vm.pause → lvcreate -s → vm.resume` step, which makes that step mutually exclusive with `Stop`. The node releases the mutex during the slow S3 upload of the immutable LVM snapshot LV.
+  2. The Snapshot runs detached in `tokio::spawn`. On the node, `Snapshot` acquires the per-Sandbox mutex for the ~200ms `vm.pause → lvcreate -s → vm.resume` step, which makes that step mutually exclusive with `Stop`. The node releases the mutex during the slow S3 upload of the immutable LVM snapshot LV.
   3. The commit transaction locks `sandboxes FOR UPDATE`. It verifies the `packs` row `(id = target_pack_id, s3_prefix = expected, chunk_count = 0, gc_state = 'live')` and validates the `chunk_count`, `object_count`, and `packed_bytes` that the node reported. It records `restore_points(captured_at = node_resp.captured_at)`, pins `pack_references('snapshot', snap_id)`, and releases `snapshot_inflight`. It advances `sandboxes.restore_point_id` only if `activations` is still live at `(G, Running)` AND `sandboxes.restore_point_id == prev_rp`.
 
   `pack_references('snapshot', snap_id)` is always valid, also when a Stop won in parallel. So neither Snapshot nor Stop can corrupt the other.

@@ -4,7 +4,7 @@ This file is for the coding agent of a contributor. People read [CONTRIBUTING.md
 
 ## What this repository is
 
-Ortam runs Sandboxes, each a Cloud Hypervisor virtual machine, on bare-metal servers that one organization operates ([README](README.md)). It is a Rust workspace (`crates/`) with a PostgreSQL schema (`migrations/`), the image builds (`images/`), the install scripts (`deploy/`), bare-metal test scripts (`spike/`) and the documentation (`docs/`). v0.1.0 is released, and upgrades go forward ([upgrade](docs/operations/upgrade.md)).
+Ortam runs Sandboxes, each a Cloud Hypervisor virtual machine, on bare-metal servers that one organization operates ([README](README.md)). It is a Rust workspace (`crates/`) with a PostgreSQL schema (`migrations/`), the image builds (`images/`), the install scripts (`deploy/`), bare-metal test scripts (`spike/`) and the documentation (`docs/`). Ortam is released, and upgrades go forward ([upgrade](docs/operations/upgrade.md)).
 
 ## Build and test
 

@@ -44,7 +44,7 @@ $ ortam ssh dev
 
 ## Status
 
-Ortam is released; v0.1.0 was the first release. You build a release from source at its tag ([install](docs/operations/install.md#1-build-a-release-once)). Upgrades go forward: a release upgrades an install of the one before it, and an upgrade is not undone ([upgrade](docs/operations/upgrade.md)). The [release qualification](docs/qualification.md) has run: installs on fresh servers, a second server joining, an upgrade, a reboot, a server cut off from Control, disaster recovery onto a new machine, and VS Code's server in a Sandbox over an SSH tunnel. What each area has shown on bare metal, with its receipts, and which risks are open, is in the [Qualification Ledger](docs/architecture.md#qualification-ledger). The [release checklist](docs/release-checklist.md) lists what a release must pass, and the [contract](docs/contract.md#not-in-this-release) lists what this release does not do.
+Ortam is released. You build a release from source at its tag ([install](docs/operations/install.md#1-build-a-release-once)). Upgrades go forward: a release upgrades an install of the one before it, and an upgrade is not undone ([upgrade](docs/operations/upgrade.md)). The [release qualification](docs/qualification.md) has run: installs on fresh servers, a second server joining, an upgrade, a reboot, a server cut off from Control, disaster recovery onto a new machine, and VS Code's server in a Sandbox over an SSH tunnel. What each area has shown on bare metal, with its receipts, and which risks are open, is in the [Qualification Ledger](docs/architecture.md#qualification-ledger). The [release checklist](docs/release-checklist.md) lists what a release must pass, and the [contract](docs/contract.md#not-in-this-release) lists what this release does not do.
 
 ## Parts
 
@@ -88,7 +88,7 @@ These tests need no root and no KVM. [CONTRIBUTING.md](CONTRIBUTING.md) lists th
 | `migrations/` | The PostgreSQL schema |
 | `images/` | The base image and kernel builds ([images/README.md](images/README.md)) |
 | `deploy/` | `build-release.sh`, `host-prepare.sh`, `setup.sh`, `doctor.sh`, the systemd units and the pgBackRest files they install |
-| `vendor/russh/` | The SSH library, with four patches ([README.ortam.md](vendor/russh/README.ortam.md)) |
+| `vendor/russh/` | The SSH library, with Ortam's patches ([README.ortam.md](vendor/russh/README.ortam.md)) |
 | `spike/` | The bare-metal test scripts and the early experiments |
 | `docs/` | Contract, architecture, decisions, operations, evidence |
 

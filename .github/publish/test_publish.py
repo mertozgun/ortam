@@ -523,6 +523,7 @@ class Export(Temp):
         self.git("push", "-q", public, "main", cwd=os.path.join(first, "ortam"))
         main = self.git("rev-parse", "main", cwd=public)
         write(os.path.join(self.src, "docs/later.md"), "A fix to the docs.\n")
+        write(os.path.join(self.src, "CONTRIBUTING.md"), "How to help.\n")
         self.commit()
         out = os.path.join(self.dir, "docs")
         result = self.export("--parent", main, "--remote", public, "--docs", "HEAD", out)

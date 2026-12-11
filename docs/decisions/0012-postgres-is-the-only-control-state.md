@@ -7,7 +7,7 @@
 
 Control kept a second copy of its state as encrypted recovery records in object storage, so that a lost database could be rebuilt by replaying them. The evidence after 13 two-part review rounds:
 
-- Every round since `25541cc` found P0s in this subsystem: repeat rebuilds dropping saves, stale Controls writing records, abandoned-epoch records destroying newer ones, watermark checks bricking a healthy Control.
+- Every round since `25541cc` found defects of the most severe rating in this subsystem: repeat rebuilds dropping saves, stale Controls writing records, abandoned-epoch records destroying newer ones, watermark checks bricking a healthy Control.
 - `crates/control/src/recovery.rs` is 2,468 lines, with about 100 call sites and the largest share of the lifecycle tests.
 - The records still do not cover organizations, users, API keys or SSH access, so a rebuild loses every account. Completing them means a second, hand-written persistence layer for every table, forever.
 - The contract already promises continuous WAL archiving and a synchronous standby for hosted. The records duplicate what those give.
