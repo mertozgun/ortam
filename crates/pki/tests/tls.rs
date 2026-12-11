@@ -204,3 +204,55 @@ async fn an_expired_client_certificate_is_refused_and_an_expected_key_is_enforce
         "also right after a request to the same name"
     );
 }
+
+#[tokio::test]
+async fn a_connection_with_a_client_certificate_is_logged_in_and_keeps_its_slot() {
+    let (ca, _) = Ca::create().unwrap();
+    let tcp = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = tcp.local_addr().unwrap().to_string();
+    let config = server_config(identity(&ca, CONTROL_NAME, true), ca.cert_der(), ClientCerts::Optional).unwrap();
+    let app = Router::new().route(
+        "/hold",
+        get(|| async {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            "held"
+        }),
+    );
+    let limits = Limits {
+        connections: 2,
+        connections_per_source: 2,
+        handshake: TIMEOUT,
+        header_read: TIMEOUT,
+        body_read: TIMEOUT,
+        body_bytes: 1024,
+    };
+    // The first two connections are seen from one address, every later one from another.
+    let accepted = std::sync::atomic::AtomicUsize::new(0);
+    let seen_as = move |_| {
+        let n = accepted.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        std::net::IpAddr::from([203, 0, 113, if n < 2 { 1 } else { 2 }])
+    };
+    tokio::spawn(ortam_pki::serve_seen_as(tcp, Some(config), limits, app, seen_as));
+
+    let hosts = Arc::new(Hosts::default());
+    let node = mtls_client(identity(&ca, &node_name("n1"), false), ca.cert_der(), hosts.clone(), TIMEOUT).unwrap();
+    let url = hosts.url(CONTROL_NAME, &addr, "/hold").unwrap();
+    let holds: Vec<_> = (0..2)
+        .map(|_| {
+            let (node, url) = (node.clone(), url.clone());
+            tokio::spawn(async move { who(&node, &url).await })
+        })
+        .collect();
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    // Both slots are held by connections that showed a certificate: a newcomer from another
+    // address is closed at once instead of taking one's place.
+    let started = std::time::Instant::now();
+    let mut newcomer = tokio::net::TcpStream::connect(&addr).await.unwrap();
+    let mut buf = [0u8; 16];
+    let read = tokio::time::timeout(TIMEOUT, tokio::io::AsyncReadExt::read(&mut newcomer, &mut buf)).await;
+    assert!(matches!(read, Ok(Ok(0)) | Ok(Err(_))), "{read:?}");
+    assert!(started.elapsed() < Duration::from_secs(1));
+    for hold in holds {
+        assert_eq!(hold.await.unwrap().unwrap(), "held");
+    }
+}

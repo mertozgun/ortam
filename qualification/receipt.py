@@ -32,6 +32,7 @@ PATTERNS = {
     "name": re.compile(r"^[A-Za-z0-9][A-Za-z0-9 _:./()=-]{0,79}$"),
     "sha256": re.compile(r"^[0-9a-f]{64}$"),
     "commit": re.compile(r"^[0-9a-f]{40}$"),
+    "tag": re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$"),
 }
 
 # name: (kind, expected value or None). Kinds: bool, int, num, version, kernel, model
@@ -116,6 +117,15 @@ FACTS = {
     # The fixed release's commit (inventory fixed_commit), in the receipts of what ran on it: D
     # and everything after it. git_commit stays the commit the run started from.
     "fixed_commit": ("commit", None),
+    # post-publish: the tag installed from the public repository, the commit the checkout is, that
+    # the tag names it and it is the commit announced, and that its files are the release commit's
+    # (git_commit) as export.sh changes them.
+    "published_tag": ("tag", None),
+    "published_commit": ("commit", None),
+    "published_tag_as_announced": ("bool", True),
+    "published_tree_is_release": ("bool", True),
+    # post-publish: `ortam --version` of this computer's CLI is the published tag's.
+    "published_cli_is_tag": ("bool", True),
     # a-layout1: the previous release's commit, the public repository's tag (inventory previous_release).
     "previous_commit": ("commit", None),
     # The item ran again in its attempt after a void the harness alone caused (One shot): the
@@ -222,13 +232,18 @@ FACTS = {
     "f_seconds_to_online": ("num", None),
     "f_health_200_throughout": ("bool", True),
     "f_state_after_reboot": (STATES, None),
-    # F: the documented path after a clean reboot (install.md, After a reboot): Lost with
+    # f-reset: the documented path after a reset or a power cut (contract.md): Lost with
     # local_disk_intact, then Stopped with stop_reason vm_lost once Control's save ends.
     "f_recovery_state_after_reboot": (("local_disk_intact", "rollback_to_restore_point", "none"), None),
     "f_stopped_after_save": ("bool", True),
     "f_save_retry_error_seen": ("bool", False),
-    "f_stop_reason": (("vm_lost", "stopped", "idle", "none"), "vm_lost"),
+    "f_stop_reason": (("vm_lost", "server_shutdown", "stopped", "idle", "none"), "vm_lost"),
     "f_save_status_when_stopped": (("current", "saving", "failed", "none"), "current"),
+    # f: a reboot through systemd (reboot-a-server.md): Control stopped f-1 before the server went
+    # down, its save current at the first Stopped read, and no read showed it Lost.
+    "f_lost_through_planned_reboot": ("bool", False),
+    "f_planned_stop_reason": (("server_shutdown", "vm_lost", "stopped", "idle", "none"), "server_shutdown"),
+    "f_planned_save_status": (("current", "saving", "failed", "none"), "current"),
     "f_start_status": ("int", 200),
     "f_started_from_own_disk": ("bool", True),
     "f_same_bytes": ("bool", True),

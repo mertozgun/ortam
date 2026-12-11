@@ -260,8 +260,11 @@ sent once. `--verbose` shows every try.
   minutes): `ortam` asks again after the `Retry-After` time, from 1 to 10 seconds (the API sends
   1), until the result is there.
 
-All tries of one change together get 11 minutes, not counting the waits that a `503` with
-`Retry-After` asked for.
+All tries of one change together get 11 minutes, and 71 minutes for one that may start a
+Sandbox (`start`, `create`, `exec`, `ssh`), which the API answers when the Sandbox runs, or that
+saves its disk (`stop`, `snapshot`, `quarantine promote`), which it answers when the disk is
+saved; either can take up to an hour. The waits that a `503` with `Retry-After` asked for are
+not counted.
 
 ## SSH
 
@@ -275,7 +278,7 @@ Before each connection, `ortam` looks the Sandbox up and then:
 1. adds your public key to the Sandbox's SSH access list if it is not there under any `user_id`,
    under your login name (`$USER`) as `user_id`. Only that key is added; the list is not rewritten, so keys that
    others add at the same moment stay;
-2. starts the Sandbox if it is Stopped, and waits up to 5 minutes for a start that is under way;
+2. starts the Sandbox if it is Stopped, and waits up to 71 minutes for a start that is under way;
 3. tells OpenSSH where to connect: the server that runs the Sandbox, as user `<Sandbox id>`.
 
 OpenSSH then connects to that server itself and verifies it with the cluster's SSH host CA,

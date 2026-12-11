@@ -4,7 +4,7 @@
 #
 # deploy/setup.sh control writes what it reads:
 #   /etc/ortam/control.env       ORTAM_S3_ENDPOINT, ORTAM_S3_REGION, ORTAM_S3_BUCKET, and
-#                                ORTAM_CONTROL_ARGS="--listen 0.0.0.0:8443 --internal-listen 0.0.0.0:8081 --tls-cert ... --tls-key ..."
+#                                ORTAM_CONTROL_ARGS="--listen 0.0.0.0:8443 --internal-listen <address>:8081 --tls-cert ... --tls-key ..."
 #   /etc/ortam/control/          owned by ortam-control, mode 0700, with files of mode 0400:
 #       database.url  master.key  s3.credentials  api.key
 #   The first three are where ortam-control looks for them by default.
@@ -13,6 +13,9 @@ Description=Ortam Control
 # What this unit confines and why: docs/decisions/0020-host-privilege-model.md
 After=network-online.target postgresql.service
 Wants=network-online.target
+# Started again, however often: its internal listener's address may come up after the network
+# is said to be online.
+StartLimitIntervalSec=0
 
 [Service]
 Type=exec

@@ -422,7 +422,11 @@ pub fn stop_systemd_unit(unit_name: &str) -> Result<()> {
             return Ok(());
         }
     }
-    run_cmd("systemctl", &["stop", unit_name])?;
+    // A signal, as a stop's first step under KillMode=mixed, and no stop job: at a shutdown the
+    // VM's stop job waits for the node's (`deploy/systemd/ortam-vm-.service.d`), and a `systemctl stop`
+    // from the node would wait for it until the node's time ran out. A unit that ended meanwhile
+    // has no process to signal; what systemd shows next decides.
+    let _ = run_cmd("systemctl", &["kill", "--kill-whom=main", "--signal=SIGTERM", unit_name]);
     let deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < deadline {
         if let Ok(st) = query_systemd_unit(unit_name) {

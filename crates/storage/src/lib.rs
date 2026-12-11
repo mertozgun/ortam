@@ -30,7 +30,7 @@ pub use manifest::{
     BaseRef, ChunkRef, MAX_PACKS, MAX_SLOTS, PackEntry, RootManifest, Slot, max_manifest_bytes,
     open_manifest, seal_manifest,
 };
-pub use pack::{Asked, DeltaRestorer, LinksFuture, PackUploader, TargetHolds, UploadResult, object_key};
+pub use pack::{Asked, DeltaRestorer, Ends, LinksFuture, PackUploader, RestoreGivenUp, RestoreStalled, TargetHolds, UploadResult, object_key};
 pub use s3::{
     BACKGROUND_REQUEST_TURNS, BlobStore, DELETE_BATCH_KEYS, LocalDirStore, MAX_OBJECT_GET_BYTES, ObjectMeta, PresignedHttpClient,
     PutOutcome, REQUEST_TURNS,

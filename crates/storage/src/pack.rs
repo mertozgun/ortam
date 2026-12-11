@@ -165,6 +165,7 @@ async fn upload_objects<F>(
     client: PresignedHttpClient,
     mut objects: tokio::sync::mpsc::Receiver<SealedObject>,
     depth: usize,
+    uploaded_one: Arc<dyn Fn(u64) + Send + Sync>,
     mut ask: F,
 ) -> Result<Vec<UploadedObjectDigest>>
 where
@@ -193,8 +194,9 @@ where
                     }
                     break;
                 }
-                let client = client.clone();
-                in_flight.spawn(async move { upload_object(&client, object, link).await });
+                let (client, uploaded_one) = (client.clone(), uploaded_one.clone());
+                // Told as each PUT ends, also while the loop waits for the next links.
+                in_flight.spawn(async move { upload_object(&client, object, link).await.inspect(|object| uploaded_one(object.size_bytes)) });
             }
             let last_batch = !reading && !ready.is_empty();
             if linked.is_empty() && in_flight.len() < depth && (ready.len() >= depth || last_batch) {
@@ -289,6 +291,27 @@ impl PackUploader {
     where
         F: FnMut(u32, Vec<u64>) -> LinksFuture<Vec<PresignedUploadLink>>,
     {
+        Self::upload_telling(client, source, base, plan, prev, pack_id, chunks_per_object, key, Arc::new(|_| {}), ask).await
+    }
+
+    /// [`PackUploader::upload`], which tells `uploaded_one` the size of each object as soon as it
+    /// is stored: how a save knows its upload goes on while it reads nothing more of its disk.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn upload_telling<F>(
+        client: PresignedHttpClient,
+        source: Arc<dyn SlotSource>,
+        base: &BaseRef,
+        plan: SavePlan,
+        prev: Option<&RootManifest>,
+        pack_id: Uuid,
+        chunks_per_object: u32,
+        key: [u8; 32],
+        uploaded_one: Arc<dyn Fn(u64) + Send + Sync>,
+        ask: F,
+    ) -> Result<UploadResult>
+    where
+        F: FnMut(u32, Vec<u64>) -> LinksFuture<Vec<PresignedUploadLink>>,
+    {
         ensure!(
             valid_chunks_per_object(chunks_per_object),
             "objects of {chunks_per_object} chunks, must be 1 to {MAX_CHUNKS_PER_OBJECT}"
@@ -302,7 +325,7 @@ impl PackUploader {
             read_and_seal(&*source, plan, sealer, chunks_per_object, sender)
         });
 
-        let uploaded = upload_objects(client, receiver, objects_in_flight(chunks_per_object), ask).await;
+        let uploaded = upload_objects(client, receiver, objects_in_flight(chunks_per_object), uploaded_one, ask).await;
         let read = reader.await.context("reader task panicked").and_then(|read| read);
         // A failed upload stops the reader; a failed reader ends the upload early.
         let objects = uploaded?;
@@ -436,13 +459,107 @@ pub enum TargetHolds {
     Zeros,
 }
 
+/// A restore wrote nothing for this long: no object was written, and no answer with links came.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RestoreStalled(pub Duration);
+
+impl std::fmt::Display for RestoreStalled {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "the restore wrote nothing for {} s", self.0.as_secs())
+    }
+}
+
+impl std::error::Error for RestoreStalled {}
+
+/// A restore that its caller gave up ([`Ends::given_up`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RestoreGivenUp;
+
+impl std::fmt::Display for RestoreGivenUp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the restore was given up")
+    }
+}
+
+impl std::error::Error for RestoreGivenUp {}
+
+/// What ends a restore before it is done.
+#[derive(Clone)]
+pub struct Ends {
+    /// It writes nothing for this long: [`RestoreStalled`].
+    pub stall: Duration,
+    /// This says so, looked at every [`GIVEN_UP_LOOKED_AT_EVERY`]: [`RestoreGivenUp`].
+    pub given_up: Arc<dyn Fn() -> bool + Send + Sync>,
+}
+
+impl Ends {
+    /// Only a stall of `stall` ends the restore.
+    pub fn stall(stall: Duration) -> Self {
+        Self { stall, given_up: Arc::new(|| false) }
+    }
+}
+
+/// How often a restore looks whether its caller gave it up.
+pub const GIVEN_UP_LOOKED_AT_EVERY: Duration = Duration::from_secs(1);
+
+/// A restore's target, with when it last wrote a slot to it.
+struct Written {
+    target: Arc<dyn SlotTarget>,
+    last: std::sync::Mutex<tokio::time::Instant>,
+}
+
+impl Written {
+    fn last(&self) -> tokio::time::Instant {
+        *self.last.lock().unwrap()
+    }
+
+    /// `step`'s outcome, or [`RestoreStalled`] once nothing was written for `ends.stall`
+    /// meanwhile, or [`RestoreGivenUp`] once its caller gave the restore up.
+    async fn unless_ended<T>(&self, ends: &Ends, step: impl Future<Output = T>) -> Result<T> {
+        tokio::pin!(step);
+        loop {
+            if (ends.given_up)() {
+                return Err(RestoreGivenUp.into());
+            }
+            let stalled_at = self.last() + ends.stall;
+            tokio::select! {
+                done = &mut step => return Ok(done),
+                _ = tokio::time::sleep_until(stalled_at.min(tokio::time::Instant::now() + GIVEN_UP_LOOKED_AT_EVERY)) => {
+                    if self.last() + ends.stall <= tokio::time::Instant::now() {
+                        return Err(RestoreStalled(ends.stall).into());
+                    }
+                }
+            }
+        }
+    }
+}
+
+impl SlotTarget for Written {
+    fn slot_count(&self) -> u32 {
+        self.target.slot_count()
+    }
+
+    fn write_slot(&self, slot: u32, buf: &SlotBuf) -> Result<()> {
+        self.target.write_slot(slot, buf)?;
+        *self.last.lock().unwrap() = tokio::time::Instant::now();
+        Ok(())
+    }
+
+    fn sync(&self) -> Result<()> {
+        self.target.sync()
+    }
+}
+
 pub struct DeltaRestorer;
 
 impl DeltaRestorer {
     /// Writes what `manifest` says differs from its base image onto `target`; the slots that are
     /// the base image's are the caller's. `ask` gets Control's GET links for the pack objects it
     /// names, in the same order; it is asked as the restore goes, [`RESTORE_LINKS_PER_REQUEST`] at
-    /// a time, so a restore may take longer than a link lives.
+    /// a time, so a restore may take longer than a link lives. It is bounded by its progress, not
+    /// by time: it fails with [`RestoreStalled`] when it writes nothing for `ends.stall`, whether
+    /// it waits for objects or for links, and with [`RestoreGivenUp`] once `ends.given_up` says so.
+    #[allow(clippy::too_many_arguments)]
     pub async fn restore<F>(
         client: PresignedHttpClient,
         target: Arc<dyn SlotTarget>,
@@ -450,6 +567,7 @@ impl DeltaRestorer {
         manifest: &RootManifest,
         keys: &[PackKey],
         ask: F,
+        ends: Ends,
     ) -> Result<()>
     where
         F: FnMut(Vec<PackObject>) -> LinksFuture<PresignRestoreResp>,
@@ -463,7 +581,7 @@ impl DeltaRestorer {
         // Whatever was written goes to the device before this returns, also when the restore
         // failed, wherever it failed: the caller gives the volume up, and what a volume holds
         // must not go on growing after that.
-        let restored = Self::restore_slots(client, target.clone(), holds, manifest, keys, ask).await;
+        let restored = Self::restore_slots(client, target.clone(), holds, manifest, keys, ask, &ends).await;
         let synced = tokio::task::spawn_blocking(move || target.sync()).await?;
         restored?;
         synced
@@ -476,6 +594,7 @@ impl DeltaRestorer {
         manifest: &RootManifest,
         keys: &[PackKey],
         mut ask: F,
+        ends: &Ends,
     ) -> Result<()>
     where
         F: FnMut(Vec<PackObject>) -> LinksFuture<PresignRestoreResp>,
@@ -501,6 +620,7 @@ impl DeltaRestorer {
         let mut in_flight: JoinSet<Result<u32>> = JoinSet::new();
         let mut chunks_in_flight = 0;
         let (stop, stopped) = tokio::sync::watch::channel(false);
+        let written = Arc::new(Written { target, last: std::sync::Mutex::new(tokio::time::Instant::now()) });
         let result: Result<()> = async {
             loop {
                 if !linked.is_empty() && !is_fresh(links_until) {
@@ -512,7 +632,7 @@ impl DeltaRestorer {
                 while linked.front().is_some_and(|(object, _)| fits(chunks_in_flight, object))
                     && let Some((object, url)) = linked.pop_front()
                 {
-                    let (client, target, mut stopped) = (client.clone(), target.clone(), stopped.clone());
+                    let (client, target, mut stopped) = (client.clone(), written.clone(), stopped.clone());
                     let chunks = object.pack.chunks_per_object;
                     chunks_in_flight += chunks;
                     in_flight.spawn(async move {
@@ -530,7 +650,8 @@ impl DeltaRestorer {
                         pack_id: o.pack.id,
                         object_index: o.object_index,
                     });
-                    let Asked { at, links } = ask(named.collect()).await.context("no download links")?;
+                    let asked = written.unless_ended(ends, ask(named.collect())).await?;
+                    let Asked { at, links } = asked.context("no download links")?;
                     let urls = links.get_urls;
                     ensure!(urls.len() == count, "{} links for {count} objects", urls.len());
                     links_until = fresh_until(at, links.ttl_secs);
@@ -538,7 +659,7 @@ impl DeltaRestorer {
                     linked.extend(objects.drain(..count).zip(urls));
                     continue;
                 }
-                match in_flight.join_next().await {
+                match written.unless_ended(ends, in_flight.join_next()).await? {
                     Some(joined) => chunks_in_flight -= joined.context("restore worker panicked")??,
                     None => return Ok(()),
                 }
@@ -576,7 +697,8 @@ impl DeltaRestorer {
             Box::pin(async move { Ok(Asked { at: Instant::now(), links: links? }) }) as LinksFuture<_>
         };
         let target = Arc::new(BlockDeviceTarget::open(target_path)?);
-        Self::restore(PresignedHttpClient::new()?, target, TargetHolds::Anything, manifest, keys, ask).await
+        let stall = Duration::from_secs(ortam_proto::PROGRESS_STALL_SECS);
+        Self::restore(PresignedHttpClient::new()?, target, TargetHolds::Anything, manifest, keys, ask, Ends::stall(stall)).await
     }
 }
 
@@ -594,6 +716,8 @@ mod tests {
 
     /// The chunks per object of the packs these tests store, unless a test says otherwise.
     const K: u32 = ortam_proto::DEFAULT_CHUNKS_PER_OBJECT;
+    /// How long the restores of these tests may write nothing, unless a test says otherwise.
+    const STALL: Duration = Duration::from_secs(ortam_proto::PROGRESS_STALL_SECS);
 
     /// A disk image of `slots` slots: some zero, some text, some noise.
     fn image(seed: u64, slots: usize) -> Vec<u8> {
@@ -780,7 +904,7 @@ mod tests {
         let saved = save_in(&store, source(dir.path(), "a.img", &image), &all, None, k).await.unwrap().manifest;
         // The first eight answers take two seconds, and links are good for one: what waits for
         // a place is asked for again.
-        let base_url = slow_store(store).await;
+        let base_url = slow_store(store, |n| Duration::from_secs(if n < 8 { 2 } else { 0 })).await;
         let target = dir.path().join("target.img");
         std::fs::write(&target, vec![0u8; image.len()]).unwrap();
         let asked = Arc::new(Mutex::new(Vec::new()));
@@ -794,7 +918,7 @@ mod tests {
             asked_now(Ok(PresignRestoreResp { get_urls, ttl_secs: LINK_EXPIRY_MARGIN_SECS + 1 }))
         };
         let keys = keys(&saved);
-        DeltaRestorer::restore(PresignedHttpClient::new().unwrap(), open_target(&target), TargetHolds::Anything, &saved, &keys, ask)
+        DeltaRestorer::restore(PresignedHttpClient::new().unwrap(), open_target(&target), TargetHolds::Anything, &saved, &keys, ask, Ends::stall(STALL))
             .await
             .unwrap();
         assert!(std::fs::read(&target).unwrap() == image);
@@ -820,7 +944,7 @@ mod tests {
                 asked_now(urls.map(|get_urls| PresignRestoreResp { get_urls, ttl_secs: 60 }))
             };
             let (client, keys) = (PresignedHttpClient::new().unwrap(), keys(&saved));
-            let restored = DeltaRestorer::restore(client, target.clone(), holds, &saved, &keys, ask).await;
+            let restored = DeltaRestorer::restore(client, target.clone(), holds, &saved, &keys, ask, Ends::stall(STALL)).await;
             let mut events = target.events();
             // Whatever was written is synced, also when the restore failed.
             assert_eq!(events.pop(), Some(Event::Synced));
@@ -852,11 +976,11 @@ mod tests {
         let target = MemoryDisk { sync_fails: true, ..MemoryDisk::new(vec![0; SLOT_BYTES]) };
         let none = |_| asked_now(Err(anyhow::anyhow!("nothing is needed")));
         let (client, holds) = (PresignedHttpClient::new().unwrap(), TargetHolds::Zeros);
-        assert!(DeltaRestorer::restore(client, Arc::new(target), holds, &nothing, &[], none).await.is_err());
+        assert!(DeltaRestorer::restore(client, Arc::new(target), holds, &nothing, &[], none, Ends::stall(STALL)).await.is_err());
         // A disk that is all the base image's is not restored onto a smaller one either.
         let (client, small) = (PresignedHttpClient::new().unwrap(), Arc::new(MemoryDisk::new(vec![0; SLOT_BYTES])));
         let larger = RootManifest::next(&base(), 2, None, None, &[]).unwrap();
-        assert!(DeltaRestorer::restore(client, small, holds, &larger, &[], none).await.is_err());
+        assert!(DeltaRestorer::restore(client, small, holds, &larger, &[], none, Ends::stall(STALL)).await.is_err());
     }
 
     #[tokio::test]
@@ -1226,7 +1350,7 @@ mod tests {
         drop(sender);
         let asked = Arc::new(Mutex::new(Vec::new()));
         let asks = asked.clone();
-        let digests = upload_objects(PresignedHttpClient::new().unwrap(), receiver, D, move |first, sizes| {
+        let digests = upload_objects(PresignedHttpClient::new().unwrap(), receiver, D, Arc::new(|_| {}), move |first, sizes| {
             asks.lock().unwrap().push((first, sizes.len()));
             // The second batch's links are good for one second.
             let ttl_secs = if first == D as u32 { LINK_EXPIRY_MARGIN_SECS + 1 } else { 60 };
@@ -1247,6 +1371,51 @@ mod tests {
         assert_eq!(digests[D + 1].sha256_hex, hex::encode(Sha256::digest([(D + 1) as u8; 100])));
         // What waited longer than that is asked for again, together.
         assert_eq!(*asked.lock().unwrap(), [(0, D), (D as u32, D), (D as u32 + 1, D - 1)]);
+    }
+
+    /// Each object is told as soon as it is stored, also while the next batch's links are still
+    /// asked for: a save's clock sees its upload go on.
+    #[tokio::test]
+    async fn each_stored_object_is_told_at_once_also_while_links_are_asked_for() {
+        // The first batch's objects take a moment each; the second batch's links take longer.
+        const D: usize = objects_in_flight(K);
+        let (target, _) = crate::s3::test_http::slow_target(200, |n| Duration::from_millis(if n < D { 200 } else { 0 })).await;
+        let (sender, receiver) = tokio::sync::mpsc::channel(2 * D);
+        for index in 0..2 * D as u32 {
+            sender.try_send(SealedObject { index, body: Bytes::from(vec![index as u8; 100]) }).ok().unwrap();
+        }
+        drop(sender);
+        let told = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let seen_while_asking = Arc::new(Mutex::new(None));
+        let (counts, seen) = (told.clone(), seen_while_asking.clone());
+        let tell: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(move |bytes| {
+            counts.fetch_add(bytes, std::sync::atomic::Ordering::SeqCst);
+        });
+        let digests = upload_objects(PresignedHttpClient::new().unwrap(), receiver, D, tell, move |first, sizes| {
+            let links: Vec<PresignedUploadLink> = (first..)
+                .zip(sizes)
+                .map(|(object_index, size)| PresignedUploadLink {
+                    object_index,
+                    key: "k".into(),
+                    put_url: format!("{target}/{object_index}"),
+                    required_headers: BTreeMap::from([("content-length".to_owned(), size.to_string())]),
+                    expires_at: chrono::Utc::now(),
+                    ttl_secs: 60,
+                })
+                .collect();
+            let (told, seen) = (told.clone(), seen.clone());
+            Box::pin(async move {
+                if first > 0 {
+                    // While this ask is answered, the first batch's other objects are stored.
+                    tokio::time::sleep(Duration::from_millis(1500)).await;
+                    *seen.lock().unwrap() = Some(told.load(std::sync::atomic::Ordering::SeqCst));
+                }
+                Ok(Asked { at: Instant::now(), links })
+            })
+        });
+        assert_eq!(digests.await.unwrap().len(), 2 * D);
+        let seen = seen_while_asking.lock().unwrap().expect("the second batch was asked for");
+        assert_eq!(seen, 100 * D as u64, "every object of the first batch was told before the next links came");
     }
 
     #[tokio::test]
@@ -1286,6 +1455,7 @@ mod tests {
                 let answer = urls.map(|get_urls| PresignRestoreResp { get_urls, ttl_secs: 60 });
                 asked_now(answer)
             },
+            Ends::stall(STALL),
         )
         .await
         .unwrap();
@@ -1298,8 +1468,8 @@ mod tests {
         assert_eq!(distinct.len(), 72);
     }
 
-    /// Serves `store` over HTTP: the first eight answers take two seconds.
-    async fn slow_store(store: Arc<dyn BlobStore>) -> String {
+    /// Serves `store`'s objects, the n-th request (from 0) after `delay(n)`.
+    async fn slow_store(store: Arc<dyn BlobStore>, delay: fn(usize) -> Duration) -> String {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base_url = format!("http://{}", listener.local_addr().unwrap());
@@ -1313,7 +1483,7 @@ mod tests {
                     let request = String::from_utf8_lossy(&request[..got]).into_owned();
                     let path = request.split_whitespace().nth(1).unwrap()[1..].to_owned();
                     let body = store.get(&path).await.unwrap();
-                    tokio::time::sleep(Duration::from_secs(if n < 8 { 2 } else { 0 })).await;
+                    tokio::time::sleep(delay(n)).await;
                     let head = format!(
                         "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
                         body.len()
@@ -1339,7 +1509,7 @@ mod tests {
             saved = Some(save(&store, disk.clone(), &[slot], saved.as_ref()).await.manifest);
         }
         let saved = saved.unwrap();
-        let base_url = slow_store(store).await;
+        let base_url = slow_store(store, |n| Duration::from_secs(if n < 8 { 2 } else { 0 })).await;
         let target = dir.path().join("target.img");
         std::fs::write(&target, vec![0u8; image.len()]).unwrap();
         let asked = Arc::new(Mutex::new(Vec::new()));
@@ -1365,6 +1535,7 @@ mod tests {
                     get_urls.truncate(count);
                     asked_now(Ok(PresignRestoreResp { get_urls, ttl_secs }))
                 },
+                Ends::stall(STALL),
             )
         };
         let err = format!("{:#}", restore(60, 19).await.unwrap_err());
@@ -1376,6 +1547,154 @@ mod tests {
         assert!(std::fs::read(&target).unwrap() == image);
         let asked = asked.lock().unwrap();
         assert_eq!(asked[..2], [20, 20 - objects_in_flight(K)], "{asked:?}");
+    }
+
+    /// A restore of `objects` objects of one slot each, the n-th downloaded after `delay(n)`.
+    async fn restore_objects(dir: &Path, objects: u32, delay: fn(usize) -> Duration, ends: Ends) -> (Result<()>, Arc<BlockDeviceTarget>, Duration) {
+        let store = local_store(dir);
+        let mut noise = vec![0u8; objects as usize * SLOT_BYTES];
+        StdRng::seed_from_u64(9).fill_bytes(&mut noise);
+        let mut saved = None;
+        let disk = source(dir, "a.img", &noise);
+        for slot in 0..objects {
+            saved = Some(save(&store, disk.clone(), &[slot], saved.as_ref()).await.manifest);
+        }
+        let saved = saved.unwrap();
+        let base_url = slow_store(store, delay).await;
+        let path = dir.join("target.img");
+        std::fs::write(&path, vec![0u8; noise.len()]).unwrap();
+        let target = open_target(&path);
+        let ask = move |objects: Vec<PackObject>| {
+            let get_urls = objects.iter().map(|o| format!("{base_url}/{}", object_key(&format!("packs/{}", o.pack_id), o.object_index))).collect();
+            asked_now(Ok(PresignRestoreResp { get_urls, ttl_secs: 600 }))
+        };
+        let began = Instant::now();
+        let restored = DeltaRestorer::restore(PresignedHttpClient::new().unwrap(), target.clone(), TargetHolds::Anything, &saved, &keys(&saved), ask, ends).await;
+        let took = began.elapsed();
+        if restored.is_ok() {
+            assert!(std::fs::read(&path).unwrap() == noise);
+        }
+        (restored, target, took)
+    }
+
+    #[tokio::test]
+    async fn a_restore_that_goes_forward_is_not_cut_however_long_it_takes() {
+        let dir = tempfile::tempdir().unwrap();
+        // 48 objects, each 400 ms on its way, so about 2.4 s in all: longer than the bound,
+        // with no gap as long.
+        let (restored, _, took) = restore_objects(dir.path(), 48, |_| Duration::from_millis(400), Ends::stall(Duration::from_secs(1))).await;
+        restored.unwrap();
+        assert!(took > Duration::from_secs(2), "{took:?}");
+    }
+
+    #[tokio::test]
+    async fn a_restore_that_writes_nothing_for_its_bound_fails_and_leaves_no_worker() {
+        let dir = tempfile::tempdir().unwrap();
+        // The first 8 objects come; then every object takes a minute.
+        let delay = |n| Duration::from_secs(if n < 8 { 0 } else { 60 });
+        let (restored, target, took) = restore_objects(dir.path(), 24, delay, Ends::stall(Duration::from_secs(1))).await;
+        let err = restored.unwrap_err();
+        assert_eq!(err.downcast_ref::<RestoreStalled>(), Some(&RestoreStalled(Duration::from_secs(1))), "{err:#}");
+        assert!(took < Duration::from_secs(10), "{took:?}");
+        assert_eq!(Arc::strong_count(&target), 1, "a worker outlived the restore");
+    }
+
+    /// A target whose writes wait until it is opened.
+    struct Gate {
+        target: Arc<BlockDeviceTarget>,
+        open: Mutex<bool>,
+        opened: std::sync::Condvar,
+        writing: std::sync::atomic::AtomicUsize,
+    }
+
+    impl SlotTarget for Gate {
+        fn slot_count(&self) -> u32 {
+            self.target.slot_count()
+        }
+
+        fn write_slot(&self, slot: u32, buf: &SlotBuf) -> Result<()> {
+            self.writing.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let mut open = self.open.lock().unwrap();
+            while !*open {
+                open = self.opened.wait(open).unwrap();
+            }
+            drop(open);
+            self.target.write_slot(slot, buf)
+        }
+
+        fn sync(&self) -> Result<()> {
+            self.target.sync()
+        }
+    }
+
+    /// A write that hangs stalls the restore, which returns only once that write has ended: no
+    /// write to the disk outlives it.
+    #[tokio::test]
+    async fn a_restore_that_stalls_in_a_write_returns_only_after_the_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = local_store(dir.path());
+        let disk = source(dir.path(), "a.img", &vec![0x11u8; 4 * SLOT_BYTES]);
+        let saved = save(&store, disk, &[0, 1, 2, 3], None).await.manifest;
+        let path = dir.path().join("target.img");
+        std::fs::write(&path, vec![0u8; 4 * SLOT_BYTES]).unwrap();
+        let gate = Arc::new(Gate { target: open_target(&path), open: Mutex::new(false), opened: std::sync::Condvar::new(), writing: Default::default() });
+        let ask = move |objects: Vec<PackObject>| {
+            let urls: Result<Vec<_>> = objects
+                .iter()
+                .map(|o| store.presign_get(&object_key(&format!("packs/{}", o.pack_id), o.object_index), 60))
+                .collect();
+            asked_now(urls.map(|get_urls| PresignRestoreResp { get_urls, ttl_secs: 60 }))
+        };
+        let keys = keys(&saved);
+        let target: Arc<dyn SlotTarget> = gate.clone();
+        let restore = tokio::spawn(async move {
+            DeltaRestorer::restore_slots(PresignedHttpClient::new().unwrap(), target, TargetHolds::Zeros, &saved, &keys, ask, &Ends::stall(Duration::from_millis(300))).await
+        });
+        // Past the bound, the write still hangs, and so does the restore.
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        assert!(gate.writing.load(std::sync::atomic::Ordering::SeqCst) > 0, "a write began");
+        assert!(!restore.is_finished(), "the restore returned while a write to the disk went on");
+        *gate.open.lock().unwrap() = true;
+        gate.opened.notify_all();
+        let err = tokio::time::timeout(Duration::from_secs(10), restore).await.expect("returned").unwrap().unwrap_err();
+        assert!(err.downcast_ref::<RestoreStalled>().is_some(), "{err:#}");
+        assert_eq!(Arc::strong_count(&gate), 1, "a worker outlived the restore");
+    }
+
+    /// A restore its caller gives up ends within about a second, also while its downloads hang,
+    /// and leaves no worker.
+    #[tokio::test]
+    async fn a_restore_that_its_caller_gives_up_ends_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let given_up = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = given_up.clone();
+        let ends = Ends { stall: STALL, given_up: Arc::new(move || flag.load(std::sync::atomic::Ordering::SeqCst)) };
+        let giving_up = async {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            given_up.store(true, std::sync::atomic::Ordering::SeqCst);
+        };
+        // The first 8 objects come; then every object takes a minute.
+        let delay = |n| Duration::from_secs(if n < 8 { 0 } else { 60 });
+        let ((restored, target, took), ()) = tokio::join!(restore_objects(dir.path(), 24, delay, ends), giving_up);
+        let err = restored.unwrap_err();
+        assert!(err.downcast_ref::<RestoreGivenUp>().is_some(), "{err:#}");
+        assert!(took < Duration::from_secs(5), "{took:?}");
+        assert_eq!(Arc::strong_count(&target), 1, "a worker outlived the restore");
+    }
+
+    #[tokio::test]
+    async fn a_restore_whose_links_do_not_come_fails_at_its_bound() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = local_store(dir.path());
+        let disk = source(dir.path(), "a.img", &vec![0x11u8; 4 * SLOT_BYTES]);
+        let saved = save(&store, disk, &[0, 1, 2, 3], None).await.manifest;
+        let target = dir.path().join("target.img");
+        std::fs::write(&target, vec![0u8; 4 * SLOT_BYTES]).unwrap();
+        let never = |_| Box::pin(std::future::pending()) as LinksFuture<PresignRestoreResp>;
+        let keys = keys(&saved);
+        let restore = DeltaRestorer::restore(PresignedHttpClient::new().unwrap(), open_target(&target), TargetHolds::Anything, &saved, &keys, never, Ends::stall(Duration::from_millis(300)));
+        let err = tokio::time::timeout(Duration::from_secs(10), restore).await.expect("waited").unwrap_err();
+        assert!(err.downcast_ref::<RestoreStalled>().is_some(), "{err:#}");
     }
 
     #[tokio::test]
@@ -1397,7 +1716,7 @@ mod tests {
         let restore = DeltaRestorer::restore(client, target, TargetHolds::Anything, &saved, &keys, move |objects| {
             let get_urls = objects.iter().map(|o| format!("{target_url}/{}", o.object_index)).collect();
             asked_now(Ok(PresignRestoreResp { get_urls, ttl_secs: 600 }))
-        });
+        }, Ends::stall(STALL));
         let restored = tokio::time::timeout(Duration::from_secs(20), restore).await.expect("waited");
         let err = format!("{:#}", restored.unwrap_err());
         assert!(err.contains("403"), "{err}");
@@ -1430,6 +1749,7 @@ mod tests {
             &saved,
             &keys(&saved),
             ask,
+            &Ends::stall(STALL),
         )
         .await;
         // Every worker holds the target while it may write to it.

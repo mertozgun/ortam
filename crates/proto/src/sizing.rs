@@ -35,16 +35,21 @@ pub const SMALLEST_DISK_GIB: i32 = 10;
 /// (`--default-disk-gib`). Measured (exp33): what real use filled, with room to spare.
 pub const DEFAULT_DISK_GIB: i32 = 20;
 
-/// The largest disk, unless the operator sets another (`--max-disk-gib`). Provisional, the save
-/// bound of ADR 0027: rewritten whole with data that does not compress, it can be saved within
-/// the node's deadline over 1 Gbit/s.
-pub const LARGEST_DISK_GIB: i32 = 50;
+/// The largest disk, unless the operator sets another (`--max-disk-gib`): the most allowed.
+pub const LARGEST_DISK_GIB: i32 = LARGEST_DISK_GIB_ALLOWED;
 
-/// The most `--max-disk-gib` may be. Provisional, the Start bound of ADR 0027: restored whole, it
-/// is written before the caller of a Start gives up only where the server restores at about
-/// 300 MiB/s or more and its link carries that. Elsewhere a cold Start of a larger disk of data
-/// that does not compress answers `502`, and the Sandbox comes up later (contract, ADR 0027).
-pub const LARGEST_DISK_GIB_ALLOWED: i32 = 80;
+/// The most `--max-disk-gib` may be. ADR 0027: the largest disk measured end to end, rewritten
+/// whole with data that does not compress, saved and restored by a cold Start over 1 Gbit/s well
+/// within the hour of each.
+pub const LARGEST_DISK_GIB_ALLOWED: i32 = 100;
+
+/// The largest disk Control starts on a node that gives a save up at a fixed 540 s (a protocol
+/// below [`crate::protocol::SAVES_BY_PROGRESS`]), during an upgrade: the most any release before
+/// let an operator allow.
+pub const LARGEST_DISK_GIB_SAVED_BY_TIME: i32 = 80;
+
+// The default is allowed, and a disk that only a server saving by progress may start is.
+const _: () = assert!(LARGEST_DISK_GIB <= LARGEST_DISK_GIB_ALLOWED && LARGEST_DISK_GIB_SAVED_BY_TIME < LARGEST_DISK_GIB_ALLOWED);
 
 /// The largest disk the stored format holds (ADR 0024): no disk is larger, whatever is allowed.
 pub const MOST_DISK_GIB: i32 = 1024;
@@ -101,7 +106,7 @@ mod tests {
 
     #[test]
     fn the_disk_limits_are_in_order() {
-        let limits = [1, SMALLEST_DISK_GIB, DEFAULT_DISK_GIB, LARGEST_DISK_GIB, LARGEST_DISK_GIB_ALLOWED, MOST_DISK_GIB];
+        let limits = [1, SMALLEST_DISK_GIB, DEFAULT_DISK_GIB, LARGEST_DISK_GIB, MOST_DISK_GIB];
         assert!(limits.is_sorted_by(|a, b| a < b), "{limits:?}");
     }
 

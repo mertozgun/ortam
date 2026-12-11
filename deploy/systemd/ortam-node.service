@@ -2,14 +2,19 @@
 # and network interfaces, loads firewall rules, and starts one systemd unit per Sandbox VM.
 # Each VM unit is confined on its own (ADR 0020) and is not part of this unit: stopping or
 # restarting ortam-node leaves the Sandboxes running, and the node takes them up again.
+# At a shutdown or reboot of the server the node has Control stop each Sandbox before it exits,
+# and systemd stops the VM units only after it (ortam-vm-.service.d/shutdown.conf).
 #
 # deploy/setup.sh node writes what it reads, on a server deploy/host-prepare.sh prepared:
-#   /etc/ortam/node.env          ORTAM_NODE_ARGS="--node-id node-1 --listen 0.0.0.0:9101 --control-url https://control.example:8081"
+#   /etc/ortam/node.env          ORTAM_NODE_ARGS="--node-id node-1 --listen <its enrolled address>:9101 --control-url https://control.example:8081"
 #   /var/lib/ortam/identity      what "ortam-node join" stored
 [Unit]
 Description=Ortam node
 # What this unit confines and why: docs/decisions/0020-host-privilege-model.md
-After=network-online.target lvm2-monitor.service
+# At a shutdown, units stop in the reverse order: the node first, while the network, the
+# resolver, LVM (blk-availability deactivates the volume groups when it stops) and, on a server
+# that also runs it, Control (which stops the Sandboxes) run.
+After=network-online.target lvm2-monitor.service blk-availability.service ortam-control.service
 Wants=network-online.target
 # A node does not start while ortam-resume has yet to end what an earlier node held (ADR 0025,
 # point 6): it is started again, however often, until then.
@@ -26,6 +31,10 @@ ExecStart=/usr/local/bin/ortam-node \
     $ORTAM_NODE_ARGS
 Restart=always
 RestartSec=2
+# At a shutdown of the server: 120 s for the Stops' saves, 20 s for Control to record them, the
+# guest syncs of what runs on and the check that the server shuts down, and a margin (the PACE in
+# crates/node/src/shutdown.rs). A stop of the node alone ends at once.
+TimeoutStopSec=180
 # The Sandboxes are the node's to count, not systemd's default.
 TasksMax=infinity
 # Open files: the RPC listener's 512 connections, ortam-ssh's 512 on the local socket and 16

@@ -84,7 +84,7 @@ fn the_documented_error_words_are_the_ones_control_sends() {
     let document = openapi();
     let described = document["components"]["schemas"]["Error"]["properties"]["error"]["description"].as_str().unwrap();
     let documented: BTreeSet<&str> = described.split('`').skip(1).step_by(2).filter(|w| is_word(w)).collect();
-    let mut sent: BTreeSet<String> = [ortam_proto::SPACE_BEING_CLEARED, ortam_proto::DISK_BEING_SETTLED, ortam_proto::CLUSTER_ENDPOINTS_NOT_KNOWN].map(String::from).into();
+    let mut sent: BTreeSet<String> = [ortam_proto::SPACE_BEING_CLEARED, ortam_proto::DISK_BEING_SETTLED, ortam_proto::CLUSTER_ENDPOINTS_NOT_KNOWN, ortam_proto::SERVER_SHUTTING_DOWN, ortam_proto::RESTORE_STALLED].map(String::from).into();
     for file in std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/src")).unwrap() {
         let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
         for (at, _) in text.match_indices('"') {
@@ -757,13 +757,13 @@ async fn bounds(t: &Tour, running: Uuid) {
         ("create_sandbox", json!({"disk_gib": 10}), 201),
         ("create_sandbox", json!({"disk_gib": 9}), 400),
         ("create_sandbox", json!({"disk_gib": null}), 201),
-        ("create_sandbox", json!({"disk_gib": 81}), 400),
+        ("create_sandbox", json!({"disk_gib": ortam_proto::sizing::LARGEST_DISK_GIB_ALLOWED + 1}), 400),
         ("create_sandbox", json!({"disk_gib": 20.5}), 400),
         ("create_sandbox", json!({"size": "huge"}), 400),
         ("update_sandbox", json!({"disk_gib": 20, "size": "medium"}), 200),
         ("update_sandbox", json!({"disk_gib": null, "size": null, "protected": false}), 200),
         ("update_sandbox", json!({"disk_gib": 0}), 400),
-        ("update_sandbox", json!({"disk_gib": 81}), 400),
+        ("update_sandbox", json!({"disk_gib": ortam_proto::sizing::LARGEST_DISK_GIB_ALLOWED + 1}), 400),
         ("update_sandbox", json!({"size": "huge"}), 400),
     ];
     for (operation, body, status) in cases {

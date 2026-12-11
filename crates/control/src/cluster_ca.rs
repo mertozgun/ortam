@@ -21,7 +21,7 @@ use ortam_pki::{
     generate_key, host_port, key_sha256, node_id_of, node_name, valid_node_id,
 };
 use sha2::{Digest as _, Sha256};
-use ortam_proto::{NodeJoinReq, NodeJoinResp};
+use ortam_proto::{NodeEnrollmentResp, NodeJoinReq, NodeJoinResp};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use std::sync::Arc;
 use std::time::Duration;
@@ -48,8 +48,9 @@ pub enum InternalAccess {
     /// The certificate of an enrolled node that is not revoked, also of one that is fenced or on
     /// its way back after a fence or a revocation (`rejoin_quarantine_pending`). Only routes that
     /// give such a node nothing and tell it to stop: the heartbeat, by which it stops its VMs,
-    /// quarantines its disks and comes back into service, and the check of open SSH sessions,
-    /// which tells it to close them.
+    /// quarantines its disks and comes back into service, the check of open SSH sessions,
+    /// which tells it to close them, and the address it is enrolled at, which its heartbeat
+    /// answers tell it too (`cluster_endpoints`).
     AlsoFenced,
     /// The certificate of an enrolled node that is not revoked, not fenced and not on its way
     /// back. A fenced node may still run (the operator said it was off), and one on its way back
@@ -395,6 +396,20 @@ pub async fn api_node_join(
         certificate_pem: cert.pem,
         ca_certificate_pem: st.ca.cert_pem(),
     }))
+}
+
+/// `GET /internal/v1/nodes/enrollment`: the address the calling node is enrolled at, where
+/// Control calls it. An open token for a new address is not it until the node joins with it.
+pub async fn api_node_enrollment(
+    State(st): State<ControlState>,
+    CallingNode { node_id, .. }: CallingNode,
+) -> Result<Json<NodeEnrollmentResp>, ApiErr> {
+    let rpc_addr: String = sqlx::query_scalar("SELECT rpc_addr FROM nodes WHERE id = $1")
+        .bind(&node_id)
+        .fetch_one(&st.db)
+        .await
+        .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    Ok(Json(NodeEnrollmentResp { node_id, rpc_addr }))
 }
 
 /// Whether `host` (the host part of a `host:port`) cannot be reached from another machine:

@@ -27,7 +27,8 @@ use ortam_proto::{
     CachedSandboxEntry, HeldBase, IdleStopRefusal, NodeDeleteSandboxReq, NodeDeleteSandboxResp, NodeStartSandboxReq, NodeStartSandboxResp,
     NodeStopSandboxReq, NodeStopSandboxResp, PresignManifestPutReq, PresignManifestPutResp, PresignRestoreReq,
     PresignRestoreResp, PresignUploadBatchReq, PresignUploadBatchResp, RESTORE_LINKS_PER_REQUEST,
-    sizing::{LARGEST_DISK_GIB_ALLOWED, vm_memory_max_mib},
+    protocol::SAVES_BY_PROGRESS,
+    sizing::{LARGEST_DISK_GIB_ALLOWED, LARGEST_DISK_GIB_SAVED_BY_TIME, vm_memory_max_mib},
 };
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -35,10 +36,10 @@ use std::time::Duration;
 use tracing::warn;
 use uuid::Uuid;
 
-pub use ortam_proto::START_RPC_TIMEOUT_SECS;
-pub const STOP_RPC_TIMEOUT_SECS: u64 = 600;
-/// Strictly greater than `START_RPC_TIMEOUT_SECS` so long cold restores are never prematurely aborted.
-pub const STALE_STARTING_SECS: i64 = (START_RPC_TIMEOUT_SECS as i64) + 60;
+/// A `Starting` activation that its node no longer reports is closed once it is this old (a node
+/// that reports it keeps it fresh). Longer than Control waits for a node that reports no progress
+/// (`START_WAIT_LEAST_SECS`), so that it is not closed while that wait goes on.
+pub const STALE_STARTING_SECS: i64 = (ortam_proto::START_WAIT_LEAST_SECS as i64) + 60;
 
 /// A Sandbox's state (docs/contract.md, "Sandbox lifecycle").
 #[derive(utoipa::ToSchema)]
@@ -70,13 +71,14 @@ pub enum RecoveryState {
     RollbackToRestorePoint,
 }
 
-/// Why a Sandbox's last run ended: `stopped` on request, `idle` by idle auto-stop, `vm_lost`
-/// when its VM ended without a Stop.
+/// Why a Sandbox's last run ended: `stopped` on request, `idle` by idle auto-stop,
+/// `server_shutdown` when its server shut down, `vm_lost` when its VM ended without a Stop.
 #[derive(utoipa::ToSchema)]
 #[schema(rename_all = "snake_case")]
 pub enum StopReason {
     Stopped,
     Idle,
+    ServerShutdown,
     VmLost,
 }
 
@@ -106,7 +108,7 @@ pub struct CreateSandboxReq {
     /// cluster's default. At least 10 and the base image's size, at most the cluster's largest;
     /// never smaller than the Snapshot's disk.
     #[serde(default)]
-    #[schema(minimum = 10, maximum = 80)]
+    #[schema(minimum = 10, maximum = 100)]
     pub disk_gib: Option<i32>,
     /// Start from this Snapshot's disk; left out, from the default base image.
     #[serde(default)]
@@ -511,7 +513,7 @@ pub struct Sandbox {
     /// The kernel the running VM booted.
     #[schema(required = true)]
     pub running_kernel_version: Option<String>,
-    /// Why the last run of a `Stopped` Sandbox ended: `stopped`, `idle` or `vm_lost`.
+    /// Why the last run of a `Stopped` Sandbox ended: `stopped`, `idle`, `server_shutdown` or `vm_lost`.
     #[schema(required = true)]
     pub stop_reason: Option<StopReason>,
     /// For a `Stopped` Sandbox; null in other states, or while its newest copy is on a server
@@ -785,7 +787,7 @@ pub struct UpdateSandboxReq {
     pub size: Option<String>,
     /// A larger disk, in GiB, from the next Start on: at most the cluster's largest. `null` is
     /// the same as leaving it out.
-    #[schema(minimum = 1, maximum = 80)]
+    #[schema(minimum = 1, maximum = 100)]
     pub disk_gib: Option<i32>,
 }
 
@@ -1096,6 +1098,8 @@ impl StartRow {
 #[derive(Clone, sqlx::FromRow)]
 struct SchedNodeRow {
     id: String,
+    /// The protocol the node named last.
+    protocol: Option<i32>,
     ssh_addr: String,
     status: String,
     barrier_cleared_epoch: i64,
@@ -1146,20 +1150,33 @@ pub async fn start_sandbox_core(
     preferred_node_id: Option<String>,
     recover_lost: bool,
 ) -> Result<StartedSandboxInfo, ApiErr> {
-    let st = st.clone();
-    tokio::spawn(async move { start_sandbox(&st, id, preferred_node_id, recover_lost, false).await })
-        .await
-        .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?
+    answered_in_time(st, move |st| async move { start_sandbox(&st, id, preferred_node_id, recover_lost, false).await }).await
 }
 
 /// A Start for an SSH login through `node_id`: on that node, and only if the Sandbox ran there
 /// last, which is looked at under its row lock. The login's word comes from that node alone, so
 /// it may not bring another node's Sandbox to itself. Never recovers a Lost Sandbox.
 pub async fn start_sandbox_for_login(st: &ControlState, id: Uuid, node_id: String) -> Result<StartedSandboxInfo, ApiErr> {
-    let st = st.clone();
-    tokio::spawn(async move { start_sandbox(&st, id, Some(node_id), false, true).await })
-        .await
-        .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?
+    answered_in_time(st, move |st| async move { start_sandbox(&st, id, Some(node_id), false, true).await }).await
+}
+
+/// Runs a Start in a task of its own, which its caller going away does not end, and answers within
+/// `START_ANSWERED_WITHIN_SECS` whatever eviction and other servers take: past that the caller
+/// gets `502` and the Start goes on. The Start's own wait for its node ends by then
+/// (`start_sandbox_once`).
+async fn answered_in_time<F, Fut>(st: &ControlState, start: F) -> Result<StartedSandboxInfo, ApiErr>
+where
+    F: FnOnce(ControlState) -> Fut,
+    Fut: std::future::Future<Output = Result<StartedSandboxInfo, ApiErr>> + Send + 'static,
+{
+    let running = tokio::spawn(start(st.clone()));
+    match tokio::time::timeout(st.starts.bounds().answered_within, running).await {
+        Ok(joined) => joined.map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?,
+        Err(_) => Err(api_err(
+            StatusCode::BAD_GATEWAY,
+            "the Start took longer than Control answers in (making room for it, or finding a server that answers); it is not sent to a server after this",
+        )),
+    }
 }
 
 async fn start_sandbox(
@@ -1171,6 +1188,9 @@ async fn start_sandbox(
 ) -> Result<StartedSandboxInfo, ApiErr> {
     let mut rounds_left = capacity::START_EVICTION_ROUNDS;
     let mut not_reached = Vec::new();
+    // Whatever eviction and other servers take first, the caller is answered by then; a moment
+    // before `answered_in_time` gives up, so that this answer comes first.
+    let answer_by = tokio::time::Instant::now() + st.starts.bounds().answered_within.saturating_sub(ANSWER_MARGIN);
     loop {
         let mut short_on_disk = Vec::new();
         let tried = not_reached.len();
@@ -1182,22 +1202,50 @@ async fn start_sandbox(
             only_where_it_ran,
             &mut short_on_disk,
             &mut not_reached,
+            answer_by,
         );
         let refused = match attempt.await {
             Ok(started) => return Ok(started),
             Err(refused) => refused,
         };
         if not_reached.len() > tried {
+            if too_late_to_send(st, answer_by) {
+                return Err(naming_not_reached(not_sent_in_time(), &not_reached));
+            }
             continue;
         }
         if !not_reached.is_empty() {
             return Err(naming_not_reached(refused, &not_reached));
         }
-        if rounds_left == 0 || !capacity::make_room_for_start(st, &short_on_disk, id).await {
+        if rounds_left == 0 || short_on_disk.is_empty() {
             return Err(refused);
+        }
+        // Room made too late to send the Start is no use: the answer is that it was not sent.
+        if too_late_to_send(st, answer_by) {
+            return Err(not_sent_in_time());
+        }
+        if !capacity::make_room_for_start(st, &short_on_disk, id).await {
+            return Err(if too_late_to_send(st, answer_by) { not_sent_in_time() } else { refused });
         }
         rounds_left -= 1;
     }
+}
+
+/// How long before `answered_in_time` gives up the Start answers by itself.
+const ANSWER_MARGIN: Duration = Duration::from_secs(5);
+
+/// Whether a Start sent now would have less than the least wait for its node before its caller
+/// is due (`answer_by`): then it is not sent at all, rather than given up right after.
+fn too_late_to_send(st: &ControlState, answer_by: tokio::time::Instant) -> bool {
+    tokio::time::Instant::now() + st.starts.bounds().least > answer_by
+}
+
+/// A Start not sent because what came before it took too long for its caller's answer.
+fn not_sent_in_time() -> ApiErr {
+    api_err(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "making room for the Start, or finding a server that answers, took too long to wait for its node within the Start's answer; nothing was started",
+    )
 }
 
 /// A refusal of the nodes that were left, with the ones that could not be reached before. Only
@@ -1299,14 +1347,16 @@ pub const NOT_WHERE_IT_RAN: &str =
 /// What came of asking the chosen node to start the Sandbox.
 enum Launch {
     Answered { node_resp: NodeStartSandboxResp, restored_ts: Option<DateTime<Utc>>, ok_applied: bool },
-    /// The node was never asked, and the Start is taken back.
+    /// The node was never asked, or refused it as its server shuts down; the Start is taken back.
     NotSent(ApiErr),
 }
 
 /// One attempt at Start. When it is refused only for lack of room in a volume group,
 /// `short_on_disk` names the nodes it could run on if they had the room, best first. The nodes
 /// in `not_reached` are left out; one that could not be reached now is added when the Start was
-/// taken back and another node may take it.
+/// taken back and another node may take it. The node's answer is waited for until `answer_by` at
+/// the latest (`starts`).
+#[allow(clippy::too_many_arguments)]
 async fn start_sandbox_once(
     st: &ControlState,
     id: Uuid,
@@ -1315,6 +1365,7 @@ async fn start_sandbox_once(
     only_where_it_ran: bool,
     short_on_disk: &mut Vec<Shortfall>,
     not_reached: &mut Vec<String>,
+    answer_by: tokio::time::Instant,
 ) -> Result<StartedSandboxInfo, ApiErr> {
     let op_id = Uuid::new_v4();
     let mut tx = st
@@ -1355,7 +1406,7 @@ async fn start_sandbox_once(
     // locking Tier 3 `sandboxes`! This guarantees atomic capacity (RAM + disk) reservation
     // across concurrent Starts AND zero `40P01` deadlocks against heartbeats, sweeper, execs, and SSH!
     let all_nodes: Vec<SchedNodeRow> = sqlx::query_as(
-        "SELECT id, ssh_addr, status, barrier_cleared_epoch,
+        "SELECT id, protocol, ssh_addr, status, barrier_cleared_epoch,
                 total_vcpus, vm_slots, total_ram_mib, total_disk_mib, free_ram_mib, free_disk_mib,
                 quarantined_disk_mib, lane_mib, wipe_debt_mib, storage_fault, network_fault, cached_sandboxes, bases
          FROM nodes
@@ -1539,6 +1590,16 @@ async fn start_sandbox_once(
             "no online fence-cleared compute nodes",
         ));
     }
+    // During an upgrade, a node of the release before gives a save up at 540 s: a disk above
+    // what that release allowed never saves there, so it does not start there.
+    let saves_too_soon = |n: &SchedNodeRow| sbx.disk_gib > LARGEST_DISK_GIB_SAVED_BY_TIME && n.protocol.is_none_or(|p| p < SAVES_BY_PROGRESS as i32);
+    let too_large_for = |n: &SchedNodeRow| {
+        api_err_host(
+            StatusCode::CONFLICT,
+            format!("a disk above {LARGEST_DISK_GIB_SAVED_BY_TIME} GiB starts only on a server of this release; upgrade the server"),
+            format!("node '{}'", n.id),
+        )
+    };
 
     let expected_local_gen = sbx
         .local_ahead_generation
@@ -1750,6 +1811,9 @@ async fn start_sandbox_once(
                     format!("node '{pinned_nid}'"),
                 )
             })?;
+        if saves_too_soon(&candidate) {
+            return Err(too_large_for(&candidate));
+        }
         if !ram_headroom_ok(&candidate) {
             return Err(compute_refusal(&candidate));
         }
@@ -1775,6 +1839,9 @@ async fn start_sandbox_once(
                     format!("preferred node '{pref}' is not online"),
                 )
             })?;
+        if saves_too_soon(&candidate) {
+            return Err(too_large_for(&candidate));
+        }
         if !ram_headroom_ok(&candidate) {
             return Err(compute_refusal(&candidate));
         }
@@ -1789,26 +1856,33 @@ async fn start_sandbox_once(
             ));
         }
         candidate
+    } else if online_nodes.iter().all(saves_too_soon) {
+        return Err(api_err(
+            StatusCode::SERVICE_UNAVAILABLE,
+            format!("a disk above {LARGEST_DISK_GIB_SAVED_BY_TIME} GiB starts only on a server of this release; no such server is online"),
+        ));
     } else if let Some(fits) = online_nodes
         .iter()
+        .filter(|n| !saves_too_soon(n))
         .find(|n| !would_refuse(n) && ram_headroom_ok(n) && disk_free_now(n))
-        .or_else(|| online_nodes.iter().find(|n| !would_refuse(n) && ram_headroom_ok(n) && disk_headroom_ok(n)))
-        .or_else(|| online_nodes.iter().find(|n| ram_headroom_ok(n) && disk_free_now(n)))
-        .or_else(|| online_nodes.iter().find(|n| ram_headroom_ok(n) && disk_headroom_ok(n)))
+        .or_else(|| online_nodes.iter().filter(|n| !saves_too_soon(n)).find(|n| !would_refuse(n) && ram_headroom_ok(n) && disk_headroom_ok(n)))
+        .or_else(|| online_nodes.iter().filter(|n| !saves_too_soon(n)).find(|n| ram_headroom_ok(n) && disk_free_now(n)))
+        .or_else(|| online_nodes.iter().filter(|n| !saves_too_soon(n)).find(|n| ram_headroom_ok(n) && disk_headroom_ok(n)))
     {
         fits.clone()
     } else {
-        let any_ram_ok = online_nodes.iter().any(&ram_headroom_ok);
+        let any_ram_ok = online_nodes.iter().filter(|n| !saves_too_soon(n)).any(&ram_headroom_ok);
         if any_ram_ok {
             short_on_disk.extend(
                 online_nodes
                     .iter()
-                    .filter(|n| ram_headroom_ok(n) && fits_pool(n) && !would_refuse(n))
+                    // Room is made only where the Start may go.
+                    .filter(|n| ram_headroom_ok(n) && fits_pool(n) && !would_refuse(n) && !saves_too_soon(n))
                     .map(shortfall),
             );
             // What each node lacks: disk, or what it was left out for before disk was looked at.
             let lacks = |n: &SchedNodeRow| if ram_headroom_ok(n) { cap_diag(n) } else { compute_shortage(n).1 };
-            let diags: Vec<String> = online_nodes.iter().map(lacks).collect();
+            let diags: Vec<String> = online_nodes.iter().filter(|n| !saves_too_soon(n)).map(lacks).collect();
             return Err(api_err(
                 StatusCode::INSUFFICIENT_STORAGE,
                 format!(
@@ -1817,13 +1891,15 @@ async fn start_sandbox_once(
                 ),
             ));
         }
-        let diags: Vec<String> = online_nodes.iter().map(|n| compute_shortage(n).1).collect();
+        // Only the nodes the Start may go to say what is missing.
+        let eligible = || online_nodes.iter().filter(|n| !saves_too_soon(n));
+        let diags: Vec<String> = eligible().map(|n| compute_shortage(n).1).collect();
         let has_ram = |n: &SchedNodeRow| schedulable_ram_of(n) >= need_ram_mib;
         // A node with the memory and the vCPUs was left out for its VM slots alone, or one with
         // the memory for its vCPUs: that is what is missing.
-        let what = if online_nodes.iter().any(|n| has_ram(n) && cpu_ok(n)) {
+        let what = if eligible().any(|n| has_ram(n) && cpu_ok(n)) {
             "insufficient_vm_slots across online nodes"
-        } else if online_nodes.iter().any(has_ram) {
+        } else if eligible().any(has_ram) {
             "insufficient_cpu_capacity across online nodes"
         } else {
             "no online compute node has the memory and CPU capacity"
@@ -1831,7 +1907,7 @@ async fn start_sandbox_once(
         return Err(api_err(StatusCode::SERVICE_UNAVAILABLE, format!("{what} [{}]", diags.join("; "))));
     };
 
-    let others_may_take_it = !must_use_local_cache && preferred_node_id.is_none() && online_nodes.len() > 1;
+    let others_may_take_it = !must_use_local_cache && preferred_node_id.is_none() && online_nodes.iter().filter(|n| !saves_too_soon(n)).count() > 1;
     let target_node_id = chosen.id.clone();
     let target_ssh = chosen.ssh_addr.clone();
     let new_gen = if sbx.authoritative_epoch < cluster_epoch {
@@ -1848,6 +1924,11 @@ async fn start_sandbox_once(
     // of the restore point the Start would restore (the node checks its own record, whatever
     // Starts were tried since). Otherwise it restores from object storage.
     let expected_cache_generation = must_use_local_cache.then_some(expected_local_gen);
+
+    // A Start that could not be waited for the least time before its caller is due is not begun.
+    if too_late_to_send(st, answer_by) {
+        return Err(not_sent_in_time());
+    }
 
     // Reserve activation AND full 1.0x virtual disk + RAM capacity atomically inside the same tx!
     sqlx::query(
@@ -2100,15 +2181,32 @@ async fn start_sandbox_once(
                     "sandbox Start activation was superseded before node dispatch",
                 ));
             }
+            // Too little time left to wait for the node: not sent, so nothing is left behind.
+            if too_late_to_send(&st_bg, answer_by) {
+                revert_starting("aborted_before_dispatch").await;
+                return Err(not_sent_in_time());
+            }
 
-            let node_resp: NodeStartSandboxResp = match st_bg
-                .post_internal_classified(
-                    &target_nid_bg, "/internal/v1/sandboxes/start",
-                    &node_req,
-                    Some(Duration::from_secs(START_RPC_TIMEOUT_SECS)),
-                )
-                .await
-            {
+            // Waited for while the node's reports show the Start going forward (`starts`); watched
+            // until the outcome is in the database, for the Executes that wait for it.
+            let watching = st_bg.starts.sent(&target_nid_bg, (id, cluster_epoch.max(1), new_gen), answer_by);
+            let answer = st_bg.post_internal_classified(
+                &target_nid_bg,
+                "/internal/v1/sandboxes/start",
+                &node_req,
+                // Past the watch's own end, which says why.
+                Some(st_bg.starts.bounds().ceiling + Duration::from_secs(60)),
+            );
+            let answered = tokio::select! {
+                answered = answer => answered,
+                why = watching.given_up() => {
+                    return Err(api_err(
+                        StatusCode::BAD_GATEWAY,
+                        format!("node start outcome unknown (activation retained for reconciliation): {why}"),
+                    ));
+                }
+            };
+            let node_resp: NodeStartSandboxResp = match answered {
                 Ok(r) => r,
                 // The node had no free VM slot: one still held by a VM whose activation ended
                 // here (a Delete, an orphan) until the node stops it.
@@ -2123,8 +2221,13 @@ async fn start_sandbox_once(
                 // this Control's decision: nothing was done, and the Start can be asked for again
                 // when the node says. Nothing more is evicted for it.
                 Err(RpcError::HttpStatus { status: StatusCode::SERVICE_UNAVAILABLE, body }) => {
-                    revert_starting("start_rejected").await;
-                    return Err(try_later(&target_nid_bg, "the Start", &body));
+                    // A server that shuts down starts nothing: the Start is taken back as one not
+                    // sent, and another server may take it.
+                    let shutting_down = serde_json::from_str::<ortam_proto::NodeTryLater>(&body)
+                        .is_ok_and(|later| later.error == ortam_proto::SERVER_SHUTTING_DOWN);
+                    let reverted = revert_starting(if shutting_down { "start_not_sent" } else { "start_rejected" }).await;
+                    let refused = try_later(&target_nid_bg, "the Start", &body);
+                    return if shutting_down && reverted { Ok(Launch::NotSent(refused)) } else { Err(refused) };
                 }
                 Err(e) if e.not_executed() => {
                     let reason = if e.never_sent() { "start_not_sent" } else { "start_rejected" };
@@ -2333,7 +2436,8 @@ pub struct RestorePointRef {
     pub captured_at: DateTime<Utc>,
 }
 
-/// Starts a Sandbox, or answers at once when it runs.
+/// Starts a Sandbox, or answers at once when it runs. The answer comes when the Sandbox runs,
+/// however long the restore of its disk takes while it goes forward.
 #[utoipa::path(
     post,
     path = "/v1/sandboxes/{id}/start",
@@ -2346,8 +2450,8 @@ pub struct RestorePointRef {
         (status = 403, description = "`preferred_node_id` needs an operator key.", body = crate::state::ErrorBody),
         (status = 404, description = "No Sandbox with this id in the caller's organization.", body = crate::state::ErrorBody),
         (status = 409, description = "The Sandbox's state or server refuses a Start, or it is `Lost` and starting it would lose data without `\"recover\": true`.", body = StartRefused),
-        (status = 502, description = "The chosen server did not confirm the Start.", body = crate::state::ErrorBody),
-        (status = 503, description = "No server is online and cleared of a database restore, or none has the memory, the vCPUs or a free VM slot (`insufficient_ram_capacity`, `insufficient_cpu_capacity`, `insufficient_vm_slots`); or `space_being_cleared`: the chosen server is still wiping the room for the Start; or `disk_being_settled`: the chosen server holds a disk of the Sandbox that Control decides about on the server's next report; or `cluster_endpoints_not_known`: the chosen server has not yet had Control's list of the cluster's endpoints, which it keeps Sandboxes from. Only an operator key gets these words; an organization key gets a fixed message.", body = crate::state::ErrorBody),
+        (status = 502, description = "The chosen server did not confirm the Start: it did not answer, or its reports showed no progress of the Start for 240 s (after the first 300 s), or the Start went on for an hour, or it took 4,200 s from the request in all (making room for it and finding a server count). The Start may still end with the Sandbox running.", body = crate::state::ErrorBody),
+        (status = 503, description = "No server is online and cleared of a database restore, or none has the memory, the vCPUs or a free VM slot (`insufficient_ram_capacity`, `insufficient_cpu_capacity`, `insufficient_vm_slots`); or `space_being_cleared`: the chosen server is still wiping the room for the Start; or `disk_being_settled`: the chosen server holds a disk of the Sandbox that Control decides about on the server's next report; or `cluster_endpoints_not_known`: the chosen server has not yet had Control's first answer and finished one round of lookups of the cluster's own endpoints it names, which it keeps Sandboxes from: a Start of a Sandbox that is not `isolated` waits up to 15 seconds for that, then gets this answer; or `server_shutting_down`: the chosen server shuts down; or `restore_stalled`: the restore of the disk wrote nothing for 150 s (object storage, or Control's links to it, did not come), and the Start was taken back; or the Start was not sent, and nothing was started, because making room for it or finding a server that answers left less than 300 s before Control's wait for it would end (4,195 s from the request, 5 s before Control answers in any case). Only an operator key gets these words; an organization key gets a fixed message.", body = crate::state::ErrorBody),
         (status = 507, description = "No server has the disk space, also after eviction (`insufficient_disk_capacity` for an operator key; an organization key gets a fixed message).", body = crate::state::ErrorBody),
     ),
 )]
@@ -2431,6 +2535,9 @@ pub enum StopCause {
     /// Idle auto-stop (`idle`). Refused with `409` when the Sandbox is not idle by the time
     /// the Stop holds its row.
     Idle,
+    /// Its server shuts down (`server_shutdown`): its node asked (`shutdown::api_node_shutdown`).
+    /// Of this run only: refused with `409` once the Sandbox runs another.
+    ServerShutdown { epoch: i64, generation: i64 },
 }
 
 impl StopCause {
@@ -2438,6 +2545,7 @@ impl StopCause {
         match self {
             StopCause::Requested => "stopped",
             StopCause::Idle => "idle",
+            StopCause::ServerShutdown { .. } => "server_shutdown",
         }
     }
 }
@@ -2517,6 +2625,17 @@ pub async fn stop_sandbox_core(
     id: Uuid,
     cause: StopCause,
 ) -> Result<Json<serde_json::Value>, ApiErr> {
+    stop_sandbox_telling(st, id, cause, None).await
+}
+
+/// `stop_sandbox_core`, which also tells `answered` once the node has answered the Stop, before
+/// Control checks the upload and records it (or drops it, when the Stop ends before).
+pub async fn stop_sandbox_telling(
+    st: &ControlState,
+    id: Uuid,
+    cause: StopCause,
+    mut answered: Option<tokio::sync::oneshot::Sender<()>>,
+) -> Result<Json<serde_json::Value>, ApiErr> {
     let op_id = Uuid::new_v4();
     let target_rp_id = Uuid::new_v4();
     let target_pack_id = Uuid::new_v4();
@@ -2574,6 +2693,11 @@ pub async fn stop_sandbox_core(
             StatusCode::CONFLICT,
             format!("cannot Stop sandbox in state '{state}'; must be Running"),
         ));
+    }
+    if let StopCause::ServerShutdown { epoch, generation } = cause
+        && (epoch, generation) != (auth_epoch, auth_gen)
+    {
+        return Err(api_err(StatusCode::CONFLICT, "the run its server's shutdown stops has ended"));
     }
     // Decided again under the row lock, which a new Execution takes too: a Sandbox that was
     // used since the loop looked is left running.
@@ -2804,14 +2928,13 @@ pub async fn stop_sandbox_core(
             }),
         };
 
-        let node_resp: NodeStopSandboxResp = match st_bg
-            .post_internal_classified::<_, NodeStopSandboxResp>(
-                &nid, "/internal/v1/sandboxes/stop",
-                &node_req,
-                Some(Duration::from_secs(STOP_RPC_TIMEOUT_SECS)),
-            )
-            .await
-        {
+        let node_answer = st_bg
+            .post_save::<_, NodeStopSandboxResp>(&nid, "/internal/v1/sandboxes/stop", &node_req)
+            .await;
+        if let Some(tell) = answered.take() {
+            let _ = tell.send(());
+        }
+        let node_resp: NodeStopSandboxResp = match node_answer {
             Ok(NodeStopSandboxResp { ok: false, idle_refusal: Some(refusal), .. }) if cause == StopCause::Idle => {
                 // An idle Stop the node did not carry out: nothing was stopped or saved. A VM
                 // that was in use is Running again at once, used now.

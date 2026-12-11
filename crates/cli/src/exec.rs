@@ -313,7 +313,7 @@ pub async fn start(
     // A signal ends a wait for a server to take the Sandbox: nothing is launched after it.
     let (stop_waiting, stop) = tokio::sync::watch::channel(false);
     let launch = async {
-        api.post_until::<Value>(&path, Some(body), &stop).await.map_err(|e| match launch_in_doubt(&e) {
+        api.post_start_until::<Value>(&path, Some(body), &stop).await.map_err(|e| match launch_in_doubt(&e) {
             true => e.context("the command may have been launched and may be running; `ortam show` and the Sandbox itself tell"),
             false => e,
         })

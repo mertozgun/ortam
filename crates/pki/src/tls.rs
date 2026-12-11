@@ -270,10 +270,12 @@ pub fn authority_of(url: &str) -> Result<&str> {
 /// No connection is kept between requests and no TLS session is resumed: each request is a
 /// full handshake, so the peer is verified, and this side's current certificate presented,
 /// every time. A renewed certificate, a revoked node or a re-enrolled key therefore takes
-/// effect on the next request.
+/// effect on the next request. A request can wait up to an hour for its answer (a Start that goes
+/// on): keepalive probes keep its connection known to the firewalls and NATs on the way.
 fn http_client(mut tls: ClientConfig, hosts: Arc<Hosts>) -> reqwest::ClientBuilder {
     tls.resumption = rustls::client::Resumption::disabled();
     reqwest::Client::builder()
+        .tcp_keepalive(std::time::Duration::from_secs(30))
         .default_headers(sender_headers())
         .use_preconfigured_tls(tls)
         .pool_max_idle_per_host(0)

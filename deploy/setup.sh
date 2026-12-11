@@ -2,15 +2,20 @@
 # Sets up Ortam on this server from a release directory (deploy/build-release.sh makes one).
 # Run as root on Ubuntu 24.04 x86-64. The steps: docs/operations/install.md.
 #
-#   setup.sh control --address <name or IPv4 address> --s3-endpoint https://<host> --s3-region <region>
+#   setup.sh control --address <name or IPv4 address> [--internal-address <IPv4 address>]
+#                    --s3-endpoint https://<host> --s3-region <region>
 #                    --s3-bucket <bucket> --backup-bucket <bucket> --s3-credentials-file <file>
 #                    [--build-images | --artifacts-url <URL>]
 #   setup.sh node --control <Control's IPv4 address> --token-file <file>
 #   setup.sh upgrade
 #
-# --address is what users reach the API at. Give --control as an IPv4 address: each server keeps
+# --address is what users reach the API at. --internal-address is this machine's address that the
+# servers reach Control at, the one each gives as --control: Control's internal listener is put on
+# it alone. On a machine with more than one IPv4 address it must be given: 0.0.0.0 puts the
+# listener on every address, for servers that reach Control through NAT. Give --control as an IPv4 address: each server keeps
 # its Sandboxes away from Control's internal port at that address, which is certain only for an
-# IPv4 address (docs/operations/expose-control.md).
+# IPv4 address (docs/operations/expose-control.md). A node's RPC listener is put on the address it
+# is enrolled at (node-token --rpc-addr) when that is one of the server's IPv4 addresses.
 #
 # Control's base image and kernel are downloaded from where deploy/artifacts/url says and
 # checked against the hashes in deploy/artifacts/. --artifacts-url downloads them from another
@@ -23,7 +28,8 @@
 # It never replaces a key or a secret file, never changes a setting it recorded, and never
 # replaces a file of another release on a machine where something is set up (it refuses instead):
 # that is `upgrade`'s, which puts this release's files in place on the whole machine, Control's
-# then the node's, and restarts their services in order (docs/operations/upgrade.md).
+# then the node's, and restarts their services in order (docs/operations/upgrade.md). Upgrade
+# also puts a node's RPC listener that is on every address on the address it is enrolled at.
 set -euo pipefail
 shopt -s inherit_errexit
 # `&` in the replacement of ${var//pattern/replacement} is literal, as in a template.
@@ -57,14 +63,14 @@ CONTROL_PACKAGES=("postgresql-$PG_VERSION" pgbackrest jq openssl curl ca-certifi
 # to every VM it starts (ADR 0022); ortam-resume ends the holds of a node that died with a disk
 # suspended (ADR 0025, point 6).
 NODE_PROGRAMS=(ortam-node ortam-resume ortam-guest ortam-ssh)
-# The units of each, from deploy/systemd.
+# The units of each, from deploy/systemd, and the drop-in for the node's VM units.
 CONTROL_UNITS=(ortam-control.service ortam-backup@.service ortam-backup-full.timer)
-NODE_UNITS=(ortam-resume@.service ortam-node.service ortam-ssh.service ortam-vm.slice)
+NODE_UNITS=(ortam-resume@.service ortam-node.service ortam-ssh.service ortam-vm.slice ortam-vm-.service.d/shutdown.conf)
 # What images/build-base.sh and images/build-kernel.sh need, with --build-images only.
 IMAGE_BUILD_PACKAGES=(build-essential pkg-config debootstrap zstd python3 kmod)
 
 usage() {
-    sed -n '2,26s/^# \{0,1\}//p' "$0"
+    sed -n '2,32s/^# \{0,1\}//p' "$0"
     exit 2
 }
 die() { echo "setup: $*" >&2; exit 1; }
@@ -90,6 +96,22 @@ preflight() {
 # A host name or an IPv4 address: what users and servers use to reach this machine.
 valid_address() { [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; }
 is_ipv4() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; }
+# Whether <address> is an IPv4 address of this machine, which a listener can be put on; not one
+# of a Sandbox's interface (otap<n>), which goes with its VM.
+on_this_machine() {
+    is_ipv4 "$1" && ip -4 -o addr show | awk -v a="$1" '$2 !~ /^otap/ { sub("/.*", "", $4); if ($4 == a) found = 1 } END { exit !found }'
+}
+# Says that <listener> is on every address of this machine, at <port>, and why; again at the end
+# (say_again), where no screen clearing or progress line hides it.
+NOTES=()
+on_every_address() {
+    NOTES+=("$1 listens on every address of this machine (0.0.0.0:$2): $3. On a machine with more than one IPv4 address, a Sandbox of another server can reach it at an address that server does not keep its Sandboxes from (docs/operations/expose-control.md, The ports)")
+    echo "   ${NOTES[-1]}"
+}
+say_again() {
+    local note
+    for note in "${NOTES[@]}"; do printf '\nNote: %s\n' "$note"; done
+}
 
 install_packages() {
     local missing=() p
@@ -164,6 +186,7 @@ temp_next_to() {
 # the left of && or ||, where bash would not stop at a failing step inside it.
 put() {
     local path=$1 mode=$2 owner=${3:-root} tmp
+    [ -d "${path%/*}" ] || install -d -m 0755 "${path%/*}"
     temp_next_to "$path"
     tmp=$TMP
     cat >"$tmp"
@@ -205,7 +228,7 @@ new_secret() {
 }
 
 # The value of KEY= in an env file setup wrote.
-env_value() { sed -n "s/^$2=//p" "$1" | sed 's/^"\(.*\)"$/\1/'; }
+env_value() { sed -n "s/^$2=//p" "$1" | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"; }
 
 # Runs ortam-control (the installed one, or the program given to run_control) as its service user,
 # with the settings in control.env.
@@ -220,7 +243,7 @@ finish() {
 
 # ===================================== Control =====================================
 
-ADDRESS="" S3_ENDPOINT="" S3_REGION="" S3_BUCKET="" BACKUP_BUCKET="" S3_CREDENTIALS="" ARTIFACTS_URL="" BUILD_IMAGES=0 RESTORED=0
+ADDRESS="" INTERNAL_ADDRESS="" S3_ENDPOINT="" S3_REGION="" S3_BUCKET="" BACKUP_BUCKET="" S3_CREDENTIALS="" ARTIFACTS_URL="" BUILD_IMAGES=0 RESTORED=0
 
 control_settings() {
     step "settings"
@@ -229,6 +252,7 @@ control_settings() {
         recorded=$(env_value "$CONTROL_ENV" ORTAM_API_URL)
         recorded=${recorded#https://}
         same_or_die "--address" "$ADDRESS" "${recorded%:"$API_PORT"}"
+        same_or_die "--internal-address" "$INTERNAL_ADDRESS" "$(internal_host)"
         same_or_die "--s3-endpoint" "$S3_ENDPOINT" "$(env_value "$CONTROL_ENV" ORTAM_S3_ENDPOINT)"
         same_or_die "--s3-region" "$S3_REGION" "$(env_value "$CONTROL_ENV" ORTAM_S3_REGION)"
         same_or_die "--s3-bucket" "$S3_BUCKET" "$(env_value "$CONTROL_ENV" ORTAM_S3_BUCKET)"
@@ -240,6 +264,15 @@ control_settings() {
         { [ -n "$BACKUP_BUCKET" ] || grep -qs "^\[$STANZA\]" "$PGBACKREST_CONF"; } ||
         die "the first run needs --address, --s3-endpoint, --s3-region, --s3-bucket, --backup-bucket and --s3-credentials-file"
     valid_address "$ADDRESS" || die "--address $ADDRESS is not a host name or an IPv4 address"
+    local addresses
+    addresses=$(machine_addresses | paste -sd ' ')
+    if [ -z "$INTERNAL_ADDRESS" ]; then
+        [[ "$addresses" != *" "* ]] ||
+            die "this machine has more than one IPv4 address ($addresses): give --internal-address, the one your servers reach Control at (they give it as --control), or --internal-address 0.0.0.0 to listen on every address if they reach Control through NAT"
+    elif [ "$INTERNAL_ADDRESS" != 0.0.0.0 ]; then
+        on_this_machine "$INTERNAL_ADDRESS" ||
+            die "--internal-address $INTERNAL_ADDRESS is not an IPv4 address of this machine ($addresses): give the one your servers reach Control at, or 0.0.0.0 if they reach it through NAT"
+    fi
     [[ "$S3_ENDPOINT" =~ ^https://[A-Za-z0-9.-]+$ ]] ||
         die "--s3-endpoint must be https://<host>, without a port or a path (found $S3_ENDPOINT)"
     [[ "$S3_REGION" =~ ^[A-Za-z0-9._-]+$ ]] || die "--s3-region $S3_REGION is not a region name"
@@ -253,8 +286,17 @@ ORTAM_API_URL=https://$ADDRESS:$API_PORT
 ORTAM_S3_ENDPOINT=$S3_ENDPOINT
 ORTAM_S3_REGION=$S3_REGION
 ORTAM_S3_BUCKET=$S3_BUCKET
-ORTAM_CONTROL_ARGS="--listen 0.0.0.0:$API_PORT --internal-listen 0.0.0.0:$INTERNAL_PORT --tls-cert $API_CERT --tls-key $API_KEY"
+ORTAM_INTERNAL_ADDRESS=$INTERNAL_ADDRESS
+ORTAM_CONTROL_ARGS="--listen 0.0.0.0:$API_PORT --internal-listen ${INTERNAL_ADDRESS:-0.0.0.0}:$INTERNAL_PORT --tls-cert $API_CERT --tls-key $API_KEY"
 EOF
+}
+
+# The host of Control's --internal-listen in control.env (Control's own default without one).
+internal_host() {
+    local listen
+    listen=$(unset ORTAM_CONTROL_ARGS; control_env && control_setting --internal-listen "127.0.0.1:$INTERNAL_PORT")
+    listen=${listen//[\"\']/}
+    echo "${listen%:*}"
 }
 
 # The backup bucket is a bucket name, and not the Sandboxes' bucket: one that is full would stop
@@ -332,8 +374,36 @@ pgbackrest_config() {
         die "deploy/pgbackrest/pgbackrest.conf.example has a placeholder setup does not fill"
     conf=${conf//<access-key>/$access}
     conf=${conf//<secret-key>/$secret}
+    backup_bucket_unused "$conf"
     put "$PGBACKREST_CONF" 0640 postgres <<<"$conf"
 }
+
+# Stops when the backup bucket already holds a repository of the stanza, before the pgBackRest
+# configuration is written and the keys are shown: the backup bucket is recorded nowhere else yet,
+# so a run with another --backup-bucket goes on. A new install has a passphrase made now, with
+# which no repository there can be read: it is another install's, or an earlier install's. A
+# bucket that cannot be listed goes on, and stanza-create says why it fails. $1 is the new
+# configuration.
+backup_bucket_unused() {
+    local conf found dir
+    temp_next_to "$PGBACKREST_CONF"
+    conf=$TMP
+    # Made postgres's before the keys go in.
+    chmod 0640 "$conf"
+    chown postgres:postgres "$conf"
+    cat >"$conf" <<<"$1"
+    found=$(for dir in archive backup; do
+        runuser -u postgres -- env -i "PATH=$PATH" pgbackrest --config="$conf" --stanza="$STANZA" \
+            --log-level-console=off repo-ls "$dir/$STANZA" 2>/dev/null || true
+    done)
+    rm -f "$conf"
+    [ -z "$found" ] ||
+        die "the backup bucket $BACKUP_BUCKET already holds a pgBackRest repository of stanza $STANZA (under pgbackrest/archive/$STANZA or pgbackrest/backup/$STANZA), which this new install cannot read: another install's, or an earlier install's. Give --backup-bucket an empty bucket of its own; or, if nothing in that repository is needed, delete everything under pgbackrest/ in $BACKUP_BUCKET; then run setup again. To bring back the install whose backups they are, follow docs/operations/disaster-recovery.md on a server where setup has not run"
+}
+
+# Shows bytes other than printable ASCII, tabs and newlines as \xNN: pgBackRest's errors can
+# hold what it decrypted with a passphrase that is not the repository's.
+printable() { perl -C0 -pe 's/([^\t\n\x20-\x7e])/sprintf("\\x%02x", ord $1)/ge'; }
 
 # The operator shows a copy of the Master Key and the backup passphrase made outside this
 # server: both are shown once, the screen is cleared, and both must be pasted back. Without
@@ -449,7 +519,16 @@ EOF
 
 pgbackrest_stanza() {
     step "pgBackRest stanza $STANZA"
-    runuser -u postgres -- pgbackrest --stanza="$STANZA" --log-level-console=warn stanza-create
+    local rc=0
+    runuser -u postgres -- pgbackrest --stanza="$STANZA" --log-level-console=warn stanza-create 2>&1 | printable >&2 || rc=$?
+    case $rc in
+        0) ;;
+        # Its errors when the repository's info files do not match the database (28) or the
+        # passphrase does not decrypt them (29 or 95, as the decrypted bytes happen to fall).
+        28 | 29 | 95)
+            die "pgBackRest could not create the stanza $STANZA (exit $rc; its error is above). This usually means that the repository in the backup bucket $(pgbackrest_setting repo1-s3-bucket) was not made with this server's database and the passphrase in $PGBACKREST_CONF: another install's, an earlier install's, or a passphrase that differs from your copy. Setup does not change that repository" ;;
+        *) die "pgBackRest could not create the stanza $STANZA (exit $rc; its error is above)" ;;
+    esac
     runuser -u postgres -- pgbackrest --stanza="$STANZA" --log-level-console=warn check
     echo "   archiving works"
 }
@@ -680,6 +759,7 @@ control_main() {
     while [ $# -gt 0 ]; do
         case "$1" in
             --address) ADDRESS=${2:?}; shift 2 ;;
+            --internal-address) INTERNAL_ADDRESS=${2:?}; shift 2 ;;
             --s3-endpoint) S3_ENDPOINT=${2:?}; shift 2 ;;
             --s3-region) S3_REGION=${2:?}; shift 2 ;;
             --s3-bucket) S3_BUCKET=${2:?}; shift 2 ;;
@@ -783,6 +863,26 @@ join() {
     echo "   enrolled; delete $TOKEN_FILE, it does not work again"
 }
 
+# Sets ENROLLED_HOST to the address Control calls the node <id> at (its enrolled rpc_addr), as
+# <program> (an ortam-node) asks Control at <control URL>, when it is an IPv4 address of this
+# machine at the <port> the node listens on: the node's RPC listener is put on it. Empty
+# otherwise, and setup says why.
+enrolled_host() {
+    local answer port=$4
+    ENROLLED_HOST=""
+    # Its logs off: what it prints is its answer, or why it has none.
+    if ! answer=$(RUST_LOG=off "$1" enrollment --node-id "$2" --control-url "$3" --identity-dir "$IDENTITY_DIR" 2>&1); then
+        on_every_address ortam-node "$port" "Control did not say the address it calls the node at ($(tail -n 1 <<<"$answer")); when it answers, run sudo deploy/setup.sh upgrade from this release to put the node on that address"
+        return 0
+    fi
+    answer=$(tail -n 1 <<<"$answer")
+    if [ "${answer##*:}" = "$port" ] && on_this_machine "${answer%:*}"; then
+        ENROLLED_HOST=${answer%:*}
+    else
+        on_every_address ortam-node "$port" "the node is enrolled at $answer, which is not port $port of an IPv4 address of this machine"
+    fi
+}
+
 # The node id the certificate was issued for.
 node_id() {
     openssl x509 -noout -ext subjectAltName -in "$IDENTITY_DIR/identity.pem" |
@@ -796,10 +896,13 @@ node_units() {
     [ -n "$id" ] || die "$IDENTITY_DIR/identity.pem names no node"
     install -d -m 0755 "$ETC"
     # Written once: settings edited since are kept.
-    [ -f "$NODE_ENV" ] || put "$NODE_ENV" 0644 <<EOF
+    if [ ! -f "$NODE_ENV" ]; then
+        enrolled_host "$BIN/ortam-node" "$id" "https://$CONTROL_ADDRESS:$INTERNAL_PORT" "$NODE_PORT"
+        put "$NODE_ENV" 0644 <<EOF
 # Written by deploy/setup.sh. The settings of ortam-node (deploy/systemd/ortam-node.service).
-ORTAM_NODE_ARGS="--node-id $id --listen 0.0.0.0:$NODE_PORT --control-url https://$CONTROL_ADDRESS:$INTERNAL_PORT --vg $VG"
+ORTAM_NODE_ARGS="--node-id $id --listen ${ENROLLED_HOST:-0.0.0.0}:$NODE_PORT --control-url https://$CONTROL_ADDRESS:$INTERNAL_PORT --vg $VG"
 EOF
+    fi
     [ -f "$ETC/ssh.env" ] || put "$ETC/ssh.env" 0644 <<EOF
 # Written by deploy/setup.sh. The settings of ortam-ssh (deploy/systemd/ortam-ssh.service).
 ORTAM_SSH_ARGS="--listen 0.0.0.0:$SSH_PORT"
@@ -857,6 +960,7 @@ node_main() {
     join
     node_units
     finish
+    say_again
 }
 
 # ============================== This machine's release ==============================
@@ -1027,7 +1131,7 @@ stop_unit() {
 # The port ortam-node listens on for Control: its --listen.
 node_port() {
     local listen
-    listen=$(sed -n 's/^ORTAM_NODE_ARGS="\(.*\)"$/\1/p' "$NODE_ENV" | grep -oP -- '(?:^|\s)--listen(=|\s+)\K\S+') ||
+    listen=$(env_value "$NODE_ENV" ORTAM_NODE_ARGS | grep -oP -- '(?:^|\s)--listen(=|\s+)\K\S+') ||
         listen=0.0.0.0:$NODE_PORT
     echo "${listen##*:}"
 }
@@ -1041,6 +1145,13 @@ node_port() {
 # The Sandboxes and their Executions run on while Control is away.
 upgrade_control() {
     step "Control"
+    # Not put on one address here: nothing on this machine says which one every server reaches.
+    local listen
+    listen=$(unset ORTAM_CONTROL_ARGS; control_env && control_setting --internal-listen "127.0.0.1:$INTERNAL_PORT")
+    listen=${listen//[\"\']/}
+    internal_listener_bound ||
+        on_every_address "Control's internal listener" "${listen##*:}" \
+            "setup does not move it, as nothing on this machine says which address every server reaches it at; docs/operations/expose-control.md, The internal listeners on one address, says how"
     stop_unit ortam-control.service
     each_file shared install_file
     each_file control install_file
@@ -1061,6 +1172,7 @@ restart_backups() {
 # until it has ended any hold a stopped node left (ADR 0025, point 6).
 upgrade_node() {
     step "node"
+    node_listen_on_enrolled_address
     node_services_down
     # ortam-resume runs on until the files are in place: a node stopped during a cut leaves a hold
     # that it ends after a second (ADR 0025, point 6), and a run that stops here leaves it running.
@@ -1068,6 +1180,36 @@ upgrade_node() {
     systemctl daemon-reload
     node_services_up
     echo "   ortam-resume@$VG, ortam-node and ortam-ssh run this release"
+}
+
+# A node whose RPC listener is on every address (as setup put it before) is put on the address it
+# is enrolled at, where Control calls it, when that is an IPv4 address of this machine; one on an
+# address of its own is left as it is. Asked with this release's ortam-node, before the node stops.
+node_listen_on_enrolled_address() {
+    local args id url port narrowed
+    args=$(env_value "$NODE_ENV" ORTAM_NODE_ARGS)
+    grep -qP -- '(?:^|\s)--listen(=|\s+)0\.0\.0\.0:' <<<"$args" || return 0
+    port=$(grep -oP -- '(?:^|\s)--listen(=|\s+)0\.0\.0\.0:\K[0-9]+' <<<"$args") || port=""
+    if [ -z "$port" ]; then
+        on_every_address ortam-node "?" "$NODE_ENV names no port in --listen"
+        return 0
+    fi
+    id=$(grep -oP -- '(?:^|\s)--node-id(=|\s+)\K\S+' <<<"$args") || id=""
+    url=$(grep -oP -- '(?:^|\s)--control-url(=|\s+)\K\S+' <<<"$args") || url=""
+    if [ -z "$id" ] || [ -z "$url" ]; then
+        on_every_address ortam-node "$port" "$NODE_ENV names no --node-id or --control-url to ask Control with"
+        return 0
+    fi
+    enrolled_host "$RELEASE/bin/ortam-node" "$id" "$url" "$port"
+    [ -n "$ENROLLED_HOST" ] || return 0
+    # A statement of its own, so that a file that cannot be read stops setup.
+    narrowed=$(sed -E "/^ORTAM_NODE_ARGS=/s/(^ORTAM_NODE_ARGS=[\"']?|[[:space:]])--listen(=|[[:space:]]+)0\.0\.0\.0:/\1--listen\2$ENROLLED_HOST:/" "$NODE_ENV")
+    if [ "$narrowed" = "$(<"$NODE_ENV")" ]; then
+        on_every_address ortam-node "$port" "setup could not change --listen in $NODE_ENV; change it to $ENROLLED_HOST:$port there"
+        return 0
+    fi
+    # Not in a pipe, so that put's temporary file is in this shell's CLEANUP.
+    put "$NODE_ENV" 0644 <<<"$narrowed"
 }
 
 node_services_down() {
@@ -1167,6 +1309,7 @@ upgrade_main() {
     # shellcheck disable=SC2046 # the parts, one word each
     write_record $(recorded_parts)
     finish
+    say_again
     echo
     echo "This machine runs release $(cat "$RELEASE/VERSION")."
 }

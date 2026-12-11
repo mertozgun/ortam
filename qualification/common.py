@@ -201,12 +201,13 @@ class Inventory:
         # Per install, the Sandboxes' bucket and the backup bucket (setup.sh control --backup-bucket).
         self.buckets = {"layout3": s3["bucket_layout3"], "layout1": s3["bucket_layout1"]}
         self.backup_buckets = {"layout3": s3["backup_layout3"], "layout1": s3["backup_layout1"]}
-        if "bucket_fresh" in s3 or "backup_fresh" in s3:  # a-fresh-fixed's install, once its buckets exist
-            self.buckets["fresh"], self.backup_buckets["fresh"] = s3["bucket_fresh"], s3["backup_fresh"]
+        for name in ("fresh", "post"):  # a-fresh-fixed's and post-publish's installs, once their buckets exist
+            if f"bucket_{name}" in s3 or f"backup_{name}" in s3:
+                self.buckets[name], self.backup_buckets[name] = s3[f"bucket_{name}"], s3[f"backup_{name}"]
         names = [*self.buckets.values(), *self.backup_buckets.values()]
         if not all(BUCKET.match(b) for b in names) or len(set(names)) != len(names):
             raise ValueError("s3.bucket_layout3, bucket_layout1, backup_layout3, backup_layout1 (and bucket_fresh, "
-                             "backup_fresh): different bucket names")
+                             "backup_fresh, bucket_post, backup_post): different bucket names")
         if set(data["machines"]) != set(MACHINES):
             raise ValueError(f"machines: exactly {', '.join(MACHINES)} (not {sorted(data['machines'])})")
         self.machines = {label: Machine(self, label, spec) for label, spec in data["machines"].items()}
@@ -221,11 +222,12 @@ class Inventory:
             raise ValueError("fixed_commit: the release commit (layout 3 and F run it after C)")
         # The previous release (a-layout1 installs it, D upgrades from it): the public repository,
         # the release's tag there, and the commit that tag names.
-        prev = data["previous_release"]
-        if not (isinstance(prev, dict) and re.match(r"^https://[^\s\"']+$", str(prev.get("repository", "")))
-                and re.match(r"^v[0-9]+\.[0-9]+\.[0-9]+$", str(prev.get("tag", ""))) and COMMIT.match(str(prev.get("commit", "")))):
-            raise ValueError("previous_release: {repository: https://..., tag: vX.Y.Z, commit: 40 characters}")
-        self.previous = prev
+        self.previous = public_release(data["previous_release"], "previous_release")
+        # The release once published (post-publish installs it): the public repository, the tag
+        # the release is published under, and the commit the tag names there (export-record.txt's
+        # published_commit). release_commit stays the private commit it was exported from.
+        self.published = (public_release(data["published_release"], "published_release")
+                          if data.get("published_release") is not None else None)
         self.known_hosts = self.state / "known_hosts"
         self.run_dir = self.state / f"attempt-{self.attempt}"
 
@@ -248,10 +250,20 @@ class Inventory:
         """What a receipt must never hold, whatever else it passes."""
         values = [self.artifacts_url, self.s3_endpoint, *self.buckets.values(), *self.backup_buckets.values(), str(self.state), str(Path.home()), str(REPO),
                   str(self.cli), str(self.identity), self.artifacts_url.split("/")[2], self.s3_endpoint.split("/")[2],
-                  self.previous["repository"]]
+                  self.previous["repository"], *([self.published["repository"]] if self.published else [])]
         for m in self.machines.values():
             values += [m.ssh, m.address]
         return values
+
+
+def public_release(value, key):
+    """A release as a person gets it: {repository: https://..., tag: vX.Y.Z, commit: the tag's}."""
+    # The repository as export.sh names it in deploy/artifacts/url: no trailing / or .git.
+    if not (isinstance(value, dict) and re.fullmatch(r"https://[^\s\"']+(?<![/])(?<!\.git)", str(value.get("repository", "")))
+            and re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", str(value.get("tag", "")))
+            and re.fullmatch(r"[0-9a-f]{40}", str(value.get("commit", "")))):
+        raise ValueError(f"{key}: {{repository: https://... (no trailing / or .git), tag: vX.Y.Z, commit: 40 characters}}")
+    return value
 
 
 class Cluster:

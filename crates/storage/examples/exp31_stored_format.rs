@@ -275,7 +275,7 @@ async fn restore(
             tokio::time::sleep(Duration::from_millis(rtt)).await;
             Ok(Asked { at, links: PresignRestoreResp { get_urls: urls?, ttl_secs: 600 } })
         }) as LinksFuture<_>
-    })
+    }, ortam_storage::Ends::stall(Duration::from_secs(ortam_proto::PROGRESS_STALL_SECS)))
     .await?;
     Ok((wall.elapsed().as_secs_f64(), process_cpu() - cpu, asked.load(Ordering::SeqCst)))
 }

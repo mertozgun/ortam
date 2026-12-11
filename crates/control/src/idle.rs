@@ -275,6 +275,7 @@ mod tests {
             unwritten_at: None,
             // The most an unused Sandbox was seen to do (`exp19`, with idle containers).
             last_minute: did(720, 70, 1_155_072, 655_360),
+            start_idle_ms: None,
         };
         let shows_use = |change: fn(&mut NodeActivationReport)| {
             let mut report = quiet.clone();

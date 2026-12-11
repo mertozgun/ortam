@@ -7,10 +7,17 @@ install.md's step 2 takes out for the volume group), and what the run needs ther
 keys, the lab's egress guard (deploy/host-prepare.sh, lab_egress_guard) and the login user `qual`
 with sudo.
 
-    reinstall.py <address> --hostname <name> [--deploy-from <git ref>] [--reset-type hw|power] [--dry-run]
+    reinstall.py <address> --hostname <name> [--deploy-from <git ref>] [--reset-type hw|power]
+                 [--kept DIR]... [--discard-receipts] [--dry-run]
 
 --reset-type power turns on a server that is off (item C powers the lost Control machine off);
 hw, the default, resets one that runs.
+
+It refuses, before it changes anything, while the server holds a receipt this computer does not
+(host_receipts.py: the lab's receipt directories, each file held here as a blob of this repository or
+by its SHA-256 in docs/evidence/), or when the system on its drives cannot be read (it is off, or in
+the rescue system). Copy them first (host_receipts.py fetch root@<address> <dir>, then --kept <dir>), or give
+--discard-receipts.
 
 --dry-run changes nothing on the server: it reads the server and its rescue state from Robot,
 the drives of the system that runs now, whether the egress guard of --deploy-from can be sourced
@@ -39,6 +46,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+import host_receipts
 
 REPO = Path(__file__).resolve().parent.parent
 ROBOT = "https://robot-ws.your-server.de"
@@ -200,6 +209,22 @@ def wait_for(address, want, workdir, timeout, not_boot=None):
     sys.exit(f"{address}: not in the {want} after {timeout} s")
 
 
+def receipts_problem(address, known, before, kept=()):
+    """Why the reinstall would lose receipts, or None: the system on the drives answers and holds
+    none this computer does not (host_receipts.py)."""
+    if before is None or before[0] != "system":
+        return "its system does not answer over SSH (off, or in the rescue system): its receipts cannot be checked"
+    try:
+        missing = host_receipts.unkept(host_receipts.listing(
+            lambda command, stdin: ssh(address, command, known, stdin=stdin, check=False)), [Path(k) for k in kept])
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as e:
+        return f"its receipts could not be checked: {e}"
+    if missing:
+        return (f"it holds {len(missing)} receipts this computer does not, among them {missing[0]['path']}: "
+                f"host_receipts.py fetch root@{address} <directory>, then --kept <directory>")
+    return None
+
+
 def dry_run(args, robot, s3, guard):
     number = robot.server_number(args.address)
     rescue = robot.call("GET", f"/boot/{number}/rescue")["rescue"]
@@ -218,6 +243,10 @@ def dry_run(args, robot, s3, guard):
             theirs = out.strip() if code == 0 else "not readable"
             ours = hashlib.sha256(s3_env(s3).encode()).hexdigest()
             say(f"the storage keys there: {'same' if theirs == ours else theirs if theirs in ('absent', 'not readable') else 'differ'}")
+        before = answer(args.address, known)
+        problem = receipts_problem(args.address, known, before, args.kept)
+        say("receipts: " + (("refused: " + problem + ("; --discard-receipts given" if args.discard_receipts else ""))
+                            if problem else "none there that this computer does not hold"))
     say(f"would: Robot rescue (linux, the account's SSH key), a reset ({args.reset_type}); volume groups and arrays "
         "stopped, both drives' signatures wiped and the drives discarded; installimage with:\n  "
         + installimage_config(args.hostname, args.layout).strip().replace("\n", "\n  ")
@@ -227,9 +256,15 @@ def dry_run(args, robot, s3, guard):
 
 
 def reinstall(args, robot, credentials, s3, guard):
-    number = robot.server_number(args.address)
     with tempfile.TemporaryDirectory() as workdir:
+        # Before anything is asked of Robot.
         before = answer(args.address, Path(workdir) / "known_hosts-before")
+        problem = receipts_problem(args.address, Path(workdir) / "known_hosts-before", before, args.kept)
+        if problem and not args.discard_receipts:
+            sys.exit(f"{args.address}: not reinstalled: {problem}; or give --discard-receipts")
+        if problem:
+            say(f"receipts: {problem}; discarded (--discard-receipts)")
+        number = robot.server_number(args.address)
         if robot.call("GET", f"/boot/{number}/rescue")["rescue"].get("active"):
             robot.call("DELETE", f"/boot/{number}/rescue")  # one set by an earlier try: set again, with this key
         say(f"Robot: rescue for server {number}, then a reset ({args.reset_type})")
@@ -285,6 +320,10 @@ def main(argv=None):
     parser.add_argument("--reset-type", choices=("hw", "power"), default="hw")
     parser.add_argument("--layout", choices=("qual", "lab"), default="qual",
                         help="qual: the qualification's (Hetzner's default); lab: partition 3 of each drive left free")
+    parser.add_argument("--kept", action="append", default=[], metavar="DIR",
+                        help="a directory whose files count as held (host_receipts.py fetch put them there)")
+    parser.add_argument("--discard-receipts", action="store_true",
+                        help="reinstall even if the server holds receipts this computer does not, or cannot be checked")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
     credentials = load(ROBOT_CREDENTIALS, ("username", "password", "ssh_fingerprint"))

@@ -515,6 +515,41 @@ echo "pgBackRest 2.50 - '$3' command - '$4' option help"
             self.assertFalse(self.own_bucket(env=v6, repo1_s3_bucket="sandboxes", repo1_s3_endpoint=endpoint, repo1_storage_port="9000"), endpoint)
             self.assertTrue(self.own_bucket(env=v6, repo1_s3_bucket="sandboxes", repo1_s3_endpoint=endpoint, repo1_storage_port="9001"), endpoint)
 
+    def test_control_s_internal_listener_on_every_address_of_a_machine_with_two_is_a_warning(self):
+        # `ip -4 -o addr show scope global`, for the addresses in the test's file.
+        os.makedirs(os.path.join(self.dir, "stubs"), exist_ok=True)
+        ip = self.file("stubs/ip", f"""#!/bin/sh
+[ "$*" = "-4 -o addr show scope global" ] || exit 2
+n=1; while read -r a dev; do echo "$n: $dev    inet $a/24 scope global $dev"; n=$((n + 1)); done <"{self.dir}/addresses"
+""")
+        os.chmod(ip, stat.S_IRWXU)
+
+        def bound(args, addresses, accepted=""):
+            self.file("addresses", addresses)
+            self.file("control.env", f"ORTAM_INTERNAL_ADDRESS={accepted}\nORTAM_CONTROL_ARGS=\"--listen 0.0.0.0:8443 {args}\"\n")
+            return self.fact("internal_listener_bound", CONTROL_ENV=f"{self.dir}/control.env")
+
+        two = "192.0.2.10 eth0\n10.0.0.5 eth1\n"
+        self.assertFalse(bound("--internal-listen 0.0.0.0:8081", two))
+        self.assertFalse(bound("--internal-listen=0.0.0.0:8081", two))
+        self.assertFalse(bound('--internal-listen \\"0.0.0.0:8081\\"', two), "quoted, as systemd takes it")
+        self.assertTrue(bound("--internal-listen 10.0.0.5:8081", two))
+        self.assertTrue(bound("", two), "Control's default, loopback")
+        self.assertTrue(bound("--internal-listen 0.0.0.0:8081", two, accepted="0.0.0.0"), "every address, as setup was told")
+        # Its own setting only: not one of the caller's, when control.env has none.
+        self.file("addresses", two)
+        self.file("control.env", "ORTAM_CONTROL_ARGS=\"--internal-listen 0.0.0.0:8081\"\n")
+        self.assertFalse(self.fact("internal_listener_bound", CONTROL_ENV=f"{self.dir}/control.env", ORTAM_INTERNAL_ADDRESS="0.0.0.0"))
+        # One address, and a Sandbox's interface's, which goes with its VM.
+        self.assertTrue(bound("--internal-listen 0.0.0.0:8081", "192.0.2.10 eth0\n10.200.2.169 otap170\n"))
+        # An address of scope global on loopback is not reached from other machines either.
+        self.assertTrue(bound("--internal-listen 0.0.0.0:8081", "192.0.2.10 eth0\n192.0.2.99 lo\n"))
+        # ip that fails says nothing about the addresses: not a pass.
+        self.file("stubs/ip", "#!/bin/sh\nexit 1\n")
+        self.assertFalse(bound("--internal-listen 0.0.0.0:8081", two))
+        listed = subprocess.run(["bash", "-c", WIRING, "doctor", DOCTOR], capture_output=True, text=True)
+        self.assertIn("warn_unless internal_listener_bound\n", listed.stdout, listed.stderr)
+
     def test_the_repository_is_off_the_server_and_keeps_a_week(self):
         self.pgbackrest(repo1_type="s3")
         self.assertTrue(self.fact("repository_off_server"))

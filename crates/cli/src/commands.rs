@@ -196,7 +196,7 @@ async fn logged_in(ctx: &Ctx, command: Command) -> Result<u8> {
         Command::Quarantine(QuarantineCommand::Promote { id, force }) => {
             let promoted: Value = ctx
                 .api
-                .post(&format!("/v1/quarantined-disks/{id}/promote"), Some(&json!({ "force": force })))
+                .post_save(&format!("/v1/quarantined-disks/{id}/promote"), Some(&json!({ "force": force })))
                 .await?;
             ctx.print(&promoted, || {
                 format!(
@@ -537,7 +537,7 @@ async fn create(ctx: &Ctx, args: CreateArgs) -> Result<()> {
     if !no_start {
         let _: Value = ctx
             .api
-            .post(&format!("{path}/start"), None)
+            .post_start(&format!("{path}/start"), None)
             .await
             .with_context(|| {
                 format!("Sandbox {id} was created but did not start; try `ortam start {id}`")
@@ -659,7 +659,7 @@ async fn start(ctx: &Ctx, arg: &str, recover: bool) -> Result<()> {
     let path = format!("/v1/sandboxes/{}", sandbox.id);
     let started: Value = match ctx
         .api
-        .post(
+        .post_start(
             &format!("{path}/start"),
             Some(&json!({ "recover": recover })),
         )
@@ -691,7 +691,7 @@ async fn stop(ctx: &Ctx, arg: &str) -> Result<()> {
     let label = sandbox.label();
     let stopped: Value = ctx
         .api
-        .post(&format!("/v1/sandboxes/{}/stop", sandbox.id), None)
+        .post_save(&format!("/v1/sandboxes/{}/stop", sandbox.id), None)
         .await?;
     // Only a disk ahead of storage has changes to lose: one never started has none.
     ctx.print(&stopped, || match stopped["local_ahead_of_s3"].as_bool() {
@@ -930,7 +930,7 @@ async fn snapshot_create(ctx: &Ctx, arg: &str) -> Result<()> {
     let sandbox = ctx.sandbox(arg).await?;
     let snapshot: Value = ctx
         .api
-        .post(&format!("/v1/sandboxes/{}/snapshots", sandbox.id), None)
+        .post_save(&format!("/v1/sandboxes/{}/snapshots", sandbox.id), None)
         .await?;
     ctx.print(&snapshot, || {
         format!(

@@ -269,6 +269,25 @@ class Runner(unittest.TestCase):
         (self.evidence / f"qual-{name}-{COMMIT[:7]}-1.json").write_text(
             json.dumps({"outcome": outcome, "unexpected": list(unexpected)}))
 
+    def test_the_documented_order_runs_through_with_every_item_after_what_it_needs(self):
+        # docs/qualification.md, Order: each command, in ORDER, finds what it needs once the ones
+        # before it ended well, and none is refused for an item that comes later.
+        self.inv.buckets["fresh"], self.inv.backup_buckets["fresh"] = "qual-sbxf-1", "qual-bakf-1"
+        self.inv.published = {"repository": "https://git.example.invalid/ortam", "tag": "v0.1.2", "commit": "e" * 40}
+        self.inv.buckets["post"], self.inv.backup_buckets["post"] = "qual-sbxp-1", "qual-bakp-1"
+        self.inv.prepare()
+        with mock.patch.object(qual, "fresh_install_problem", lambda inv: None):
+            for item in items.ORDER:
+                self.assertIsNone(qual.prerequisite_problem(self.inv, item), item)
+                if items.RECEIPT[item]:
+                    self.receipt(qual.receipt_name(self.inv, item))
+                else:
+                    carry = qual.carry_path(self.inv, items.CARRIES[item])
+                    body = json.loads(carry.read_text()) if carry.exists() else {"facts": [], "steps": [], "values": {}, "commands": []}
+                    body["commands"].append(item)
+                    carry.write_text(json.dumps(body))
+        self.assertLess(items.ORDER.index("f"), items.ORDER.index("f-reset"))
+
     def test_an_install_item_checks_its_own_machines_as_reinstalled(self):
         seen = []
         with mock.patch.object(qual, "machine_problems", lambda inv, label: seen.append(label) or [f"{label}: not ready"]):
@@ -345,10 +364,10 @@ class Runner(unittest.TestCase):
         cli, key = Path(self.dir.name) / "ortam", Path(self.dir.name) / "id"
         self.inv.cli, self.inv.identity = cli, key
         delayed = "md1 : active raid1 nvme1n1p3[0] nvme0n1p3[1]\n      465370432 blocks [2/2] [UU]\n      \tresync=DELAYED\n\n"
-        answers = {"mdstat": (0, delayed), "test -s": (1, ""), "empty": (1, "")}
+        answers = {"mdstat": (0, "md1\n" + delayed), "test -s": (1, ""), "empty": (1, "")}
         def run(machine, script, **k):
             return next(v for needle, v in answers.items() if needle in script)
-        with mock.patch("common.Machine.run", run):
+        with mock.patch("common.Machine.run", run), mock.patch.object(qual, "RESYNC_WAIT_SECS", 0):
             found = qual.attempt_problem(self.inv, "a-layout1")
             self.assertIn("ortam_cli does not exist", found)
             self.assertIn("ssh_identity does not exist", found)
@@ -357,12 +376,32 @@ class Runner(unittest.TestCase):
             cli.write_text(""), key.write_text("")
             (self.inv.run_dir / qual.REINSTALLED.format(label="fresh-1")).write_text("x\n")
             found = qual.attempt_problem(self.inv, "a-layout1")
+            self.assertNotIn("resync", found)  # the buckets stand in the way: no wait for the resync
+            answers["empty"] = (0, "")
+            found = qual.attempt_problem(self.inv, "a-layout1")
             self.assertIn("/dev/md1 resync DELAYED", found)
+            answers["empty"] = (1, "")
             self.assertIn("c-prepare" and "holds no /root/qual-keys-layout1.env", qual.attempt_problem(self.inv, "c-prepare"))
-            running = "md1 : active raid1 nvme1n1p3[0] nvme0n1p3[1]\n      [=>....]  resync =  5.1% (1/2) finish=35.7min\n"
+            running = "md1\nmd1 : active raid1 nvme1n1p3[0] nvme0n1p3[1]\n      [=>....]  resync =  5.1% (1/2) finish=35.7min\n"
             answers.update({"mdstat": (0, running), "test -s": (0, ""), "empty": (0, "")})
             self.assertIsNone(qual.attempt_problem(self.inv, "a-layout1"))
             self.assertIsNone(qual.attempt_problem(self.inv, "d"))
+
+    def test_an_item_waits_for_a_delayed_resync_to_run_and_no_longer(self):
+        machine = mock.Mock(label="fresh-1", raid={"array": "/dev/md2", "member": "/dev/nvme1n1p3"})
+        delayed = "md2 : active raid1 a[0] b[1]\n      1 blocks [2/2] [UU]\n      \tresync=DELAYED\n\n"
+        running = "md2 : active raid1 a[0] b[1]\n      [=>...]  resync =  5.1% (1/2)\n\n"
+        machine.run.side_effect = [(0, "md2\n" + delayed), (0, "md2\n" + delayed), (0, "md2\n" + running)]
+        with mock.patch.object(qual, "RESYNC_POLL_SECS", 0):
+            self.assertIsNone(qual.resync_wait(machine))
+            machine.run.side_effect = None
+            machine.run.return_value = (0, "md2\n" + delayed)
+            with mock.patch.object(qual, "RESYNC_WAIT_SECS", 0):
+                self.assertEqual(qual.resync_wait(machine), "DELAYED")
+            machine.run.return_value = (1, "")
+            self.assertEqual(qual.resync_wait(machine), "unreadable")
+            machine.run.side_effect = subprocess.TimeoutExpired("ssh", 60)  # blocked, never void
+            self.assertEqual(qual.resync_wait(machine), "unreadable")
 
     def test_only_a_waiting_resync_holds_the_take_out(self):
         mdstat = ("md0 : active raid1 nvme1n1p1[0] nvme0n1p1[1]\n      33520640 blocks [2/2] [UU]\n      \tresync=DELAYED\n\n"
@@ -667,6 +706,288 @@ class Runner(unittest.TestCase):
         self.assertEqual(status_problems(st), ["node_fenced:node-1", "wipe_debt:node-2", "quarantined_disks"])
         st.update(backup_late=True, oldest_backup_too_old=True, bucket={"level": "warning"})
         self.assertEqual(status_problems(st, fenced=("node-1",))[1:4], ["backup_late", "oldest_backup_too_old", "bucket_warning"])
+
+
+class PostPublish(unittest.TestCase):
+    """The release checklist's step 9: the published release installed as install.md says."""
+
+    PUBLISHED = {"repository": "https://git.example.invalid/ortam", "tag": "v0.1.1", "commit": "d" * 40}
+    S3 = {"endpoint": "https://fsn1.example.invalid", "region": "fsn1", "bucket_layout3": "qual-bucket-three",
+          "bucket_layout1": "qual-bucket-one", "backup_layout3": "qual-backup-three", "backup_layout1": "qual-backup-one",
+          "bucket_post": "qual-bucket-post", "backup_post": "qual-backup-post"}
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        self.inv = Inventory(inventory(self.dir.name, published_release=self.PUBLISHED, s3=self.S3))
+
+    def test_it_needs_the_published_release_and_its_own_buckets(self):
+        with mock.patch.object(qual, "installed_problem", lambda inv, item: None):
+            self.assertIsNone(qual.prerequisite_problem(self.inv, "post-publish"))
+            for change in ({"s3": {k: v for k, v in self.S3.items() if not k.endswith("_post")}},
+                           {"published_release": None}):
+                data = {"published_release": self.PUBLISHED, "s3": self.S3, **change}
+                inv = Inventory(inventory(self.dir.name, **{k: v for k, v in data.items() if v is not None}))
+                self.assertIn("published_release, bucket_post", qual.prerequisite_problem(inv, "post-publish"))
+        self.assertEqual(qual.INSTALL_BUCKETS["post-publish"], "post")
+        self.assertEqual(items.CLEAN["post-publish"], ("fresh-2",))
+        self.assertIn(self.PUBLISHED["repository"], self.inv.private_values())
+        for bad in ({**self.PUBLISHED, "tag": "0.1.1"}, {**self.PUBLISHED, "commit": "d"}, {**self.PUBLISHED, "repository": "http://x"}):
+            with self.assertRaises(ValueError):
+                Inventory(inventory(self.dir.name, published_release=bad, s3=self.S3))
+
+    def test_its_receipt_names_the_tag(self):
+        evidence = Path(self.dir.name) / "evidence"
+        evidence.mkdir()
+        def ends(ctx):
+            ctx.fact("published_tag", "v0.1.1")
+            ctx.fact("published_commit", "d" * 40)
+            ctx.fact("published_tree_is_release", True)
+        with mock.patch.object(receipt, "EVIDENCE", evidence), mock.patch.object(qual, "head_is_release", lambda inv: None), \
+                mock.patch.object(qual, "machines_problem", lambda inv, item: None), \
+                mock.patch.object(qual, "fresh_machines_problem", lambda inv, item: None), \
+                mock.patch.object(qual, "attempt_problem", lambda inv, item: None), \
+                mock.patch.dict(items.ITEMS, {"post-publish": ends}):
+            self.assertEqual(qual.run_item(self.inv, "post-publish"), 0)
+        body = json.loads((evidence / f"qual-post-publish-v0.1.1-{COMMIT[:7]}-1.json").read_text())
+        self.assertEqual(body["experiment"], "qual-post-publish-v0.1.1")
+        self.assertEqual(body["unexpected"], [])
+        self.assertEqual(body["facts"]["published_tag"], "v0.1.1")
+
+    def test_setup_gets_the_internal_address_where_the_releases_page_gives_it(self):
+        ctx = mock.Mock(inv=self.inv)
+        for page_has_it in (True, False):
+            control = FakeMachine("fresh-2")
+            control.address = "198.51.100.8"
+            control.put = lambda *a, **k: None
+            control.run = lambda script, check=True, **k: (control.ran.append(script) or ((0 if page_has_it else 1), "")) \
+                if "grep -qF -- --internal-address" in script else (control.ran.append(script) or ("" if check else (0, "")))
+            items.setup_control(ctx, control, "rel", "post")
+            setup = [c for c in control.ran if "deploy/setup.sh control" in c][0]
+            self.assertEqual("--internal-address 198.51.100.8" in setup, page_has_it)
+            self.assertIn("rel/docs/operations/install.md", [c for c in control.ran if "grep" in c][0])
+        control.run = lambda script, check=True, **k: (255, "") if "grep" in script else ("" if check else (0, ""))
+        with self.assertRaises(Stop):  # an SSH failure is never taken for a release without the option
+            items.setup_control(ctx, control, "rel", "post")
+
+    def test_setup_downloads_from_its_own_location_only_after_the_publish(self):
+        ctx = mock.Mock(inv=self.inv)
+        for artifacts in (True, False):
+            control = FakeMachine("fresh-2")
+            control.address = "198.51.100.8"
+            control.put = lambda *a, **k: None
+            items.setup_control(ctx, control, "rel", "post", artifacts=artifacts)
+            setup = [c for c in control.ran if "deploy/setup.sh control" in c][0]
+            self.assertEqual("--artifacts-url" in setup, artifacts)
+            self.assertIn("qual-bucket-post", setup)
+
+    def run_post_publish(self, answers, cli_version="ortam 0.1.1\n", expected=None, cli_status=0):
+        """post_publish against a FakeMachine, every product step replaced: returns (machine,
+        the steps' calls, the Stop or None)."""
+        machine = FakeMachine("fresh-2", answers)
+        machine.describe = lambda: {}
+        calls = mock.Mock()
+        release = "100644 blob " + "1" * 40 + "\tcrates/a.rs\0"
+        ctx = mock.Mock(inv=self.inv)
+        ctx.fact.side_effect = lambda name, value, of=None: value
+        local = lambda args, **k: mock.Mock(stdout=cli_version if args[-1] == "--version" else release,
+                                            returncode=cli_status if args[-1] == "--version" else 0)
+        with mock.patch.object(self.inv, "machine", lambda label: machine), mock.patch.object(items.subprocess, "run", local), \
+                mock.patch.object(items, "export_expected", lambda inv, release: expected or {}), \
+                mock.patch.multiple(items, toolchain=calls.toolchain, unpack=calls.unpack, record_release=calls.record_release,
+                                    release_version=calls.release_version, prepare=calls.prepare, setup_control=calls.setup_control,
+                                    join=calls.join, wipe_and_group=calls.wipe_and_group, smoke=calls.smoke,
+                                    markers_in_disk=calls.markers_in_disk, doctor_facts=calls.doctor_facts,
+                                    status_problems=calls.status_problems, Cluster=calls.Cluster):
+            try:
+                items.post_publish(ctx)
+            except Stop as e:
+                return machine, calls, ctx, e
+        return machine, calls, ctx, None
+
+    GOOD = {"rev-parse HEAD": "d" * 40 + "\n", "refs/tags/": "d" * 40 + "\n",
+            "ls-tree": "100644 blob " + "1" * 40 + "\tcrates/a.rs\0"}
+
+    def test_the_published_release_installs_with_setups_own_download_and_no_server_named(self):
+        machine, calls, ctx, stopped = self.run_post_publish(self.GOOD)
+        self.assertIsNone(stopped)
+        self.assertIn("git clone -q --branch v0.1.1 https://git.example.invalid/ortam ortam", machine.ran)
+        self.assertEqual(calls.setup_control.call_args.kwargs, {"artifacts": False})
+        self.assertEqual(calls.setup_control.call_args.args[3:], ("post",))
+        self.assertEqual(calls.smoke.call_args.args[2:], ("a-smoke-p",))  # no server named
+        facts = {c.args[0]: c.args[1] for c in ctx.fact.call_args_list}
+        self.assertTrue(facts["published_tag_as_announced"] and facts["published_tree_is_release"] and facts["published_cli_is_tag"])
+
+    def test_nothing_is_built_unless_the_tag_and_its_files_are_the_release(self):
+        cases = (({**self.GOOD, "rev-parse HEAD": "e" * 40 + "\n"}, "ortam 0.1.1\n"),  # another commit
+                 ({**self.GOOD, "refs/tags/": ""}, "ortam 0.1.1\n"),  # a branch of that name, no such tag
+                 ({**self.GOOD, "refs/tags/": "e" * 40 + "\n"}, "ortam 0.1.1\n"),  # the tag names another commit
+                 ({**self.GOOD, "ls-tree": "100644 blob " + "2" * 40 + "\tcrates/a.rs\0"}, "ortam 0.1.1\n"),  # other files
+                 (self.GOOD, "ortam 0.1.0\n"))  # another release's CLI
+        guards = ("published_tag_as_announced",) * 3 + ("published_tree_is_release", "published_cli_is_tag")
+        for (answers, cli), guard in zip(cases, guards):
+            machine, calls, ctx, stopped = self.run_post_publish(answers, cli)
+            self.assertIsNotNone(stopped, answers)
+            self.assertEqual(stopped.kind, "refused")
+            facts = {c.args[0]: c.args[1] for c in ctx.fact.call_args_list}
+            self.assertIs(facts[guard], False, guard)
+            for step in (calls.unpack, calls.prepare, calls.setup_control):
+                step.assert_not_called()
+            self.assertFalse(any("build-release.sh" in c for c in machine.ran))
+        calls.toolchain.assert_not_called()  # the CLI is checked before the machine is touched
+        machine, calls, ctx, stopped = self.run_post_publish(self.GOOD, cli_status=1)  # its version, but it failed
+        self.assertEqual(stopped.kind, "refused")
+        calls.toolchain.assert_not_called()
+        self.assertEqual(machine.ran, [])
+
+    def test_the_published_tree_is_the_release_commits_as_export_sh_changes_it(self):
+        release = {"crates/a.rs": ("100644", "1" * 40), "deploy/setup.sh": ("100755", "2" * 40),
+                   "deploy/artifacts/url": ("100644", "3" * 40), "docs/evidence/x.json": ("100644", "4" * 40),
+                   "docs/evidence/sub/y.json": ("100644", "a" * 40), ".github/publish/labels.tsv": ("100644", "5" * 40)}
+        expected = {"deploy/artifacts/url": "6" * 40, "docs/evidence/x.json": "7" * 40, "docs/evidence/sub/y.json": "a" * 40}
+        published = {k: v for k, v in release.items() if k != ".github/publish/labels.tsv"}
+        exported = {**published, "deploy/artifacts/url": ("100644", "6" * 40), "docs/evidence/x.json": ("100644", "7" * 40)}
+        self.assertTrue(items.tree_is_export(exported, release, expected))  # y.json had nothing to scrub
+        for wrong in (published,  # the receipt as the private commit has it, and its download location: not exported
+                      {**exported, "docs/evidence/x.json": release["docs/evidence/x.json"]},
+                      {**exported, "deploy/artifacts/url": release["deploy/artifacts/url"]},
+                      {**exported, "crates/a.rs": ("100644", "8" * 40)}, {**exported, "deploy/setup.sh": ("100644", "2" * 40)},
+                      {**exported, "docs/evidence/x.json": ("100644", "9" * 40)},
+                      {**exported, "deploy/artifacts/url": ("100644", "9" * 40)},
+                      {**exported, "docs/evidence/x.json": ("100755", "7" * 40)},
+                      {**exported, "extra": ("100644", "9" * 40)}, {**exported, "docs/evidence/new.json": ("100644", "9" * 40)},
+                      {**exported, ".github/publish/labels.tsv": release[".github/publish/labels.tsv"]},
+                      {k: v for k, v in exported.items() if k != "crates/a.rs"}):
+            self.assertFalse(items.tree_is_export(wrong, release, expected), wrong)
+        out = "100644 blob " + "1" * 40 + "\tcrates/a\tb \"c\".rs\0" + "040000 tree " + "2" * 40 + "\tx\0"
+        self.assertEqual(items.tree(out), {'crates/a\tb "c".rs': ("100644", "1" * 40), "x": ("040000", "2" * 40)})
+
+    def test_the_export_expectation_is_scrub_py_with_the_commits_labels_and_the_tags_download(self):
+        repo = Path(self.dir.name) / "repo"
+        (repo / "docs/evidence").mkdir(parents=True)
+        (repo / ".github/publish").mkdir(parents=True)
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        (repo / ".github/publish/labels.tsv").write_text("# private\n203.0.113.7\tlab-host\n")
+        (repo / "docs/evidence/x.json").write_bytes(b'{"host": "203.0.113.7"}\n')
+        (repo / "docs/evidence/y.json").write_bytes(b'{"plain": 1}\n')
+        subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+        release = items.tree(subprocess.run(["git", "-C", str(repo), "ls-files", "-s", "-z"], capture_output=True, text=True).stdout
+                             .replace(" 0\t", "\t").replace("100644 ", "100644 blob "))
+        expected = items.export_expected(self.inv, release, repo)
+        self.assertEqual(expected["docs/evidence/x.json"], items.blob_id(b'{"host": "lab-host"}\n'))
+        self.assertEqual(expected["docs/evidence/y.json"], release["docs/evidence/y.json"][1])
+        self.assertEqual(expected["deploy/artifacts/url"], items.blob_id(
+            b"# Where setup downloads the base image and kernel archives that base.json and kernel.json pin:\n"
+            b"# the release's assets on GitHub.\nhttps://git.example.invalid/ortam/releases/download/v0.1.1\n"))
+        self.assertFalse(any(self.inv.run_dir.glob("*labels*")) if self.inv.run_dir.exists() else False)
+        del release[".github/publish/labels.tsv"]  # a commit without labels: receipts are exported as they are
+        self.assertEqual(set(items.export_expected(self.inv, release, repo)), {"deploy/artifacts/url"})
+        self.assertEqual(items.blob_id(b"x\n"), subprocess.run(["git", "hash-object", "--stdin"], input=b"x\n",
+                                                                 capture_output=True).stdout.decode().strip())
+
+    def test_unreadable_labels_make_the_item_void_not_stopped(self):
+        with self.assertRaises(ValueError):
+            items.scrubber(b"")  # scrub.py exits on labels that list nothing
+
+    def test_a_bucket_named_like_its_receipt_is_refused_before_the_run(self):
+        s3 = {**self.S3, "bucket_post": "qual-post-publish-v0.1.1"}
+        self.assertIsNotNone(qual.vocabulary_problem(Inventory(inventory(self.dir.name, published_release=self.PUBLISHED, s3=s3))))
+        self.assertIsNone(qual.vocabulary_problem(self.inv))
+        for bad in ({**self.PUBLISHED, "tag": "v0.1.1\n"}, {**self.PUBLISHED, "commit": "d" * 40 + "\n"},
+                    {**self.PUBLISHED, "repository": "https://git.example.invalid/ortam.git"},
+                    {**self.PUBLISHED, "repository": "https://git.example.invalid/ortam/"}):
+            with self.assertRaises(ValueError):
+                Inventory(inventory(self.dir.name, published_release=bad, s3=self.S3))
+        self.assertIsNone(Inventory(inventory(self.dir.name, published_release=None, s3=self.S3)).published)
+
+
+class Reboots(unittest.TestCase):
+    """F: a reboot through systemd stops f-1 first (server_shutdown, never Lost); f-reset, a hard
+    reset, keeps the power cut's path (Lost, then Stopped with vm_lost)."""
+
+    def run_item(self, fn, during, after):
+        """`fn` with the reboot and the start replaced: f-1 reads `during` through the reboot and
+        `after` (in turn, the last repeated) once the server is back. Returns (facts, Stop or None, the command)."""
+        inv, ctx, cluster, how = mock.Mock(), mock.Mock(), mock.Mock(), []
+        ctx.inv = inv
+        ctx.fact.side_effect = lambda name, value, of=None: value
+        shows = iter(after)
+        last = {}
+        def show(name):
+            nonlocal last
+            last = next(shows, last)
+            return last
+        cluster.show.side_effect = show
+        def reboot(ctx, cluster, two, nid, boot, command):
+            how.append(command)
+            return during
+        with mock.patch.multiple(items, Cluster=lambda inv, name: cluster, record_installed=mock.Mock(),
+                                 f_place=lambda *a: ("digest", "boot"), f_reboot=reboot, f_start_and_check=mock.Mock()), \
+                mock.patch.object(items, "wait_until", self.wait):
+            try:
+                fn(ctx)
+                stopped = None
+            except Stop as e:
+                stopped = e
+        return {c.args[0]: c.args[1] for c in ctx.fact.call_args_list}, stopped, how[0]
+
+    STOPPED = {"state": "Stopped", "stop_reason": "server_shutdown", "save_status": "current"}
+
+    @staticmethod
+    def wait(what, check, timeout, interval):
+        for _ in range(10):
+            found = check()
+            if found:
+                return found
+        raise Stop(what, "timed_out")
+
+    def unexpected(self, facts):
+        r = Receipt("f", COMMIT, 1, [])
+        for name, value in facts.items():
+            r.fact(name, value)
+        return r.unexpected()
+
+    def test_a_systemd_reboot_stops_the_sandbox_first(self):
+        facts, stopped, how = self.run_item(items.f, [{"state": "Running"}, {"state": "Stopping"}], [self.STOPPED])
+        self.assertEqual(how, "systemctl reboot")
+        self.assertIsNone(stopped)
+        self.assertEqual(self.unexpected(facts), [])
+        facts, _, _ = self.run_item(items.f, [{"state": "Running"}, {"state": "Lost"}], [self.STOPPED])
+        self.assertEqual(self.unexpected(facts), ["f_lost_through_planned_reboot"])
+        facts, _, _ = self.run_item(items.f, [{"state": "Running"}], [{**self.STOPPED, "stop_reason": "vm_lost"}])
+        self.assertEqual(self.unexpected(facts), ["f_planned_stop_reason"])
+        facts, _, _ = self.run_item(items.f, [{"state": "Running"}], [{"state": "Lost"}, self.STOPPED])  # Lost after the return
+        self.assertEqual(self.unexpected(facts), ["f_lost_through_planned_reboot"])
+        # A 64 MiB save fits the shutdown's 120 s: failed at the first Stopped read is a finding,
+        # even if its retry after the boot makes it current.
+        facts, _, _ = self.run_item(items.f, [{"state": "Running"}], [{**self.STOPPED, "save_status": "failed"}, self.STOPPED])
+        self.assertEqual(self.unexpected(facts), ["f_planned_save_status"])
+        # The same, read while the server was away, and current by the time it is back.
+        facts, _, _ = self.run_item(items.f, [{"state": "Stopping"}, {**self.STOPPED, "save_status": "failed"}], [self.STOPPED])
+        self.assertEqual(self.unexpected(facts), ["f_planned_save_status"])
+        facts, _, _ = self.run_item(items.f, [{"state": "Running", "save_retry": {"host_detail": "x"}}], [self.STOPPED])
+        self.assertEqual(self.unexpected(facts), ["f_save_retry_error_seen"])
+        facts, stopped, _ = self.run_item(items.f, [{"state": "Running"}], [{"state": "Stopping"}])
+        self.assertEqual(stopped.kind, "timed_out")
+        self.assertEqual(facts["f_planned_stop_reason"], "none")
+
+    def test_a_hard_reset_keeps_the_power_cuts_path(self):
+        lost = {"state": "Lost", "recovery_state": "local_disk_intact"}
+        facts, stopped, how = self.run_item(items.f_reset, [{"state": "Running"}],
+                                            [lost, {"state": "Stopped", "stop_reason": "vm_lost", "save_status": "current"}])
+        self.assertIn("echo 1 > /proc/sys/kernel/sysrq; echo b > /proc/sysrq-trigger", how)
+        self.assertTrue(how.startswith("setsid -f ") and how.endswith("</dev/null >/dev/null 2>&1"))  # SSH returns at once
+        self.assertIsNone(stopped)
+        self.assertEqual(self.unexpected(facts), [])
+        self.assertEqual((facts["f_state_after_reboot"], facts["f_stop_reason"]), ("Lost", "vm_lost"))
+        # Lost and saved before the loop after the return read it: the reads through the reset hold it.
+        facts, _, _ = self.run_item(items.f_reset, [{"state": "Running"}, {"state": "Lost", "recovery_state": "rollback_to_restore_point"},
+                                                    lost], [{"state": "Stopped", "stop_reason": "vm_lost", "save_status": "current"}])
+        self.assertEqual((facts["f_state_after_reboot"], facts["f_recovery_state_after_reboot"]), ("Lost", "local_disk_intact"))
+        facts, _, _ = self.run_item(items.f_reset, [{"state": "Running"}], [self.STOPPED])  # a clean stop after a reset: wrong path
+        self.assertIn("f_stop_reason", self.unexpected(facts))
+        self.assertEqual(facts["f_stop_reason"], "server_shutdown")
+        self.assertEqual(items.NEEDS["f-reset"], ("f",))
 
 
 class Inventories(unittest.TestCase):

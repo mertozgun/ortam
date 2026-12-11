@@ -1,0 +1,20 @@
+--- a/src/server/session.rs
++++ b/src/server/session.rs
+@@ -829,6 +829,17 @@
+             }
+             self.flush()?;
+ 
++            // The handler may have taken long to answer what the client sent (a login that
++            // waits for a Sandbox to start): the client's inactivity counts from what it sent.
++            if self.common.received_data
++                && let (futures::future::Either::Right(ref mut sleep), Some(d)) = (
++                    inactivity_timer.as_mut().as_pin_mut(),
++                    self.common.config.inactivity_timeout,
++                )
++            {
++                sleep.as_mut().reset(tokio::time::Instant::now() + d);
++            }
++
+             crate::flush_or_timeout(
+                 &mut self.common.packet_writer,
+                 &mut stream_write,

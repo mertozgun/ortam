@@ -6,6 +6,7 @@ import hashlib
 import json
 import select
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -58,6 +59,22 @@ STEPS = {
         ("smoke", "this computer", "a Sandbox on node-1: no marker in its disk; exec, ssh, stop, start"),
         ("check", "dr-1", "ortam-doctor; cluster status; the Sandbox deleted"),
     ],
+    "post-publish": [
+        ("clone", "fresh-2", "install.md step 1: build tools, rustup, the clone of the public repository at the published "
+                             "tag; the tag names published_release's commit, and its files are the release commit's as "
+                             "export.sh changes them (receipts scrubbed, deploy/artifacts/url): else nothing is built"),
+        ("build", "fresh-2", "install.md step 1: build-release.sh in that checkout"),
+        ("prepare", "fresh-2", "H on fresh-2, with the published release's host-prepare.sh"),
+        ("control", "fresh-2", "install.md step 3 with two new buckets and setup's own download location (no "
+                               "--artifacts-url: the release's assets on GitHub), setup's prompts answered by "
+                               "remote/answer_setup.py"),
+        ("join", "fresh-2", "install.md step 4: fresh-2 joins its own Control as node-1"),
+        ("login", "this computer", "install.md step 5"),
+        ("wipe", "fresh-2", "H on fresh-2"),
+        ("smoke", "this computer", "a Sandbox, no server named: no marker in its disk; exec, ssh, stop with its save current, "
+                                   "start with the same bytes"),
+        ("check", "fresh-2", "ortam-doctor; cluster status; the Sandbox deleted"),
+    ],
     "x-fixed": [(name, where, what + " (the fixed release)") for name, where, what in crosscheck.STEPS["x"]],
     "b": [
         ("copy", "fresh-2", "both tarballs copied from fresh-1 to fresh-2 and unpacked"),
@@ -109,9 +126,18 @@ STEPS = {
     ],
     "f": [
         ("place", "this computer", "f-1 on layout 3's node-1 (fresh-2, a server that runs only a node), data written"),
-        ("reboot", "fresh-2", "fresh-2 rebooted; cluster status watched until node-1 is back online"),
-        ("back", "this computer", "f-1 started from its own disk with the same bytes, a Snapshot; ortam-resume; doctor once "
-                                  "the clock is synchronized; status; f-1 deleted"),
+        ("reboot", "fresh-2", "fresh-2 rebooted through systemd (systemctl reboot); cluster status watched until node-1 is "
+                              "back online"),
+        ("back", "this computer", "f-1 Stopped (server_shutdown) with its save current, never Lost; started from its own disk "
+                                  "with the same bytes, a Snapshot; ortam-resume; doctor once the clock is synchronized; "
+                                  "status; f-1 deleted"),
+    ],
+    "f-reset": [
+        ("place", "this computer", "f-1 again on layout 3's node-1 (fresh-2), data written"),
+        ("reset", "fresh-2", "fresh-2 reset without a stop or a sync (sysrq b): a power cut's path; cluster status watched "
+                             "until node-1 is back online"),
+        ("back", "this computer", "f-1 Lost (local_disk_intact), then Stopped (vm_lost) once Control's save ends; started from "
+                                  "its own disk with the same bytes, a Snapshot; ortam-resume; doctor; status; f-1 deleted"),
     ],
     "n-layout3": [
         ("place-3", "this computer", "n-3, a Sandbox on layout 3's node-1 (fresh-2)"),
@@ -153,7 +179,8 @@ STEPS["p"] = partition.STEPS
 # receipt (e-start's into E's, c-prepare's and c-login's into C's).
 RECEIPT = {"a-layout1": "a-layout1", "b": "b", "d": "d", "b-fixed": "b-fixed", "n-fixed": "n-fixed", "x-fixed": "x-fixed",
            "g": "g", "e-start": None, "e-finish": "e", "p": "p", "c-prepare": None, "c-login": None, "c-verify": "c",
-           "a-layout3": "a-layout3", "n-layout3": "n-layout3", "f": "f", "a-fresh-fixed": "a-fresh-fixed"}
+           "a-layout3": "a-layout3", "n-layout3": "n-layout3", "f": "f", "f-reset": "f-reset", "a-fresh-fixed": "a-fresh-fixed",
+           "post-publish": "post-publish"}
 CARRIES = {"e-start": "e", "c-prepare": "c", "c-login": "c"}
 # What must have run, in this attempt, to its end without an unexpected fact: receipts' names, or
 # commands whose facts are carried (docs/qualification.md, Order). Layout 1 is installed at the
@@ -172,15 +199,17 @@ NEEDS = {"b": ("a-layout1",), "d": ("b",),
          # dr-1's server holds a-fresh-fixed's install first and is reinstalled for C.
          "c-prepare": ("d", "b-fixed", "n-fixed", "x-fixed", "g", "e", "p", "a-fresh-fixed"), "c-login": ("c-prepare",),
          "c-verify": ("c-login",),
-         "a-layout3": ("c",), "n-layout3": ("a-layout3",), "f": ("a-layout3", "n-layout3"),
+         "a-layout3": ("c",), "n-layout3": ("a-layout3",), "f": ("a-layout3", "n-layout3"), "f-reset": ("f",),
          # On dr-1's server before C: a single-machine install of its own, its keys' copy on fresh-1
          # (qual.py checks fresh-1 was reinstalled in this attempt and answers).
-         "a-fresh-fixed": ()}
+         "a-fresh-fixed": (),
+         # The release checklist's step 9, after the publish: one machine and two buckets of its own.
+         "post-publish": ()}
 
 
 # The machines an install item installs on: they must hold nothing of an earlier install.
 CLEAN = {"a-layout3": ("l3-control", "fresh-2"), "a-layout1": ("fresh-1",), "b": ("fresh-2",), "c-prepare": ("dr-1",),
-         "a-fresh-fixed": ("dr-1",)}
+         "a-fresh-fixed": ("dr-1",), "post-publish": ("fresh-2",)}
 
 
 def marker_seed(inv, label):
@@ -366,22 +395,35 @@ def setup_tail(ctx, machine, copy, name):
     say(f"setup's terminal, redacted: {ctx.inv.run_dir / f'setup-{name}.tail'}")
 
 
-def setup_control(ctx, control, rel, layout):
+def internal_address(machine, rel, page):
+    """` --internal-address <the machine's address>` where the release's own page has setup given it
+    (install.md step 3, disaster-recovery.md step 4, from v0.1.2 on), else nothing: a release before
+    it has no such option."""
+    code, _ = machine.run(f"grep -qF -- --internal-address {q(rel)}/docs/operations/{page}", check=False)
+    if code not in (0, 1):  # the page unreadable, or SSH failed: never taken as an older release
+        raise Stop(f"{machine.label}: {rel}/docs/operations/{page} could not be read (exit {code})", "command_failed")
+    return f" --internal-address {q(machine.address)}" if code == 0 else ""
+
+
+def setup_control(ctx, control, rel, layout, artifacts=True):
     """Step 3, scripted from install.md: the keys file of two lines made on the machine from the
     storage keys there, then setup, whose prompts remote/answer_setup.py answers at a terminal of
     its own (it shows the Master Key and the passphrase, then has them pasted back). `--artifacts-url`,
-    as install.md allows, because the release is not published yet."""
+    as install.md allows, because the release is not published yet; without `artifacts`, setup's
+    own download location (deploy/artifacts/url: the published release's assets)."""
     inv = ctx.inv
     bucket, backups = inv.buckets[layout], inv.backup_buckets[layout]
     ctx.fact("operator_steps", SCRIPTED)
     put_helper(control, "answer_setup.py")
+    internal = internal_address(control, rel, "install.md")
     try:
         control.run(f"cd {q(rel)} && trap 'rm -f s3.credentials' EXIT && (umask 077; sudo sed -n "
                     f"'s/^ORTAM_S3_ACCESS_KEY=/access_key=/p; s/^ORTAM_S3_SECRET_KEY=/secret_key=/p' {S3_ENV} > s3.credentials) && "
                     f"sudo python3 ~/qual-answer_setup.py {KEYS_COPY.format(layout=layout)} deploy/setup.sh control "
-                    f"--address {q(control.address)} --s3-endpoint {q(inv.s3_endpoint)} --s3-region {q(inv.s3_region)} "
-                    f"--s3-bucket {q(bucket)} --backup-bucket {q(backups)} --s3-credentials-file s3.credentials "
-                    f"--artifacts-url {q(inv.artifacts_url)}", timeout=7200, secret=True)
+                    f"--address {q(control.address)}{internal} "
+                    f"--s3-endpoint {q(inv.s3_endpoint)} --s3-region {q(inv.s3_region)} "
+                    f"--s3-bucket {q(bucket)} --backup-bucket {q(backups)} --s3-credentials-file s3.credentials"
+                    + (f" --artifacts-url {q(inv.artifacts_url)}" if artifacts else ""), timeout=7200, secret=True)
     except Stop:
         setup_tail(ctx, control, KEYS_COPY.format(layout=layout), layout)
         raise
@@ -920,26 +962,23 @@ def e_finish(ctx):
     cluster.delete("e-1")
 
 
-def f(ctx):
-    """install.md, After a reboot, on a server set up by setup.sh; and what monitoring.md says an
-    operator sees of a server that stops reporting."""
-    # Layout 3's server: a server that runs only a node, set up by the scripts.
-    two = ctx.inv.machine("fresh-2")
-    cluster = Cluster(ctx.inv, "layout3")
-    nid = "node-1"
-    record_installed(ctx, two)
-    ctx.step("place")
+def f_place(ctx, cluster, two, nid):
+    """f-1 on the node, data written: (its digest, the server's boot id)."""
     cluster.create("f-1", nid)
     cluster.write_data("f-1", 64, "v1")
-    digest = cluster.digest("f-1")
-    boot = two.run("cat /proc/sys/kernel/random/boot_id").strip()
-    ctx.step("reboot")
+    return cluster.digest("f-1"), two.run("cat /proc/sys/kernel/random/boot_id").strip()
+
+
+def f_reboot(ctx, cluster, two, nid, boot, how):
+    """The server rebooted by `how` (a command run as root that does not return), watched until it
+    is back: what monitoring.md says an operator sees of a server that stops reporting. Returns f-1
+    as Control showed it every 2 s through the reboot."""
     # The largest gap between two heartbeats Control recorded, from its status across the reboot:
     # a reboot shorter than the node timeout plus its sweep is never marked unreachable.
     heartbeats = [when(cluster.node_status(nid)["last_heartbeat_at"])]
     began = time.monotonic()
     try:
-        two.run("systemctl reboot", sudo=True, check=False, timeout=60)
+        two.run(how, sudo=True, check=False, timeout=60)
     except subprocess.TimeoutExpired:
         pass  # the connection went down with the machine
     # The new boot is looked for over SSH in a thread of its own, so that a probe of the
@@ -958,7 +997,7 @@ def f(ctx):
             time.sleep(5)
     threading.Thread(target=look_for_new_boot, daemon=True).start()
     unreachable, health_ok, heartbeat_when_back = None, True, None
-    reads = []  # f-1 as Control shows it through the reboot: for a save retry error only
+    reads = []
     while True:
         if time.monotonic() - began > 1800:
             new_boot.set()
@@ -983,39 +1022,15 @@ def f(ctx):
     ctx.fact("f_max_heartbeat_gap_secs", max(((b - a).total_seconds() for a, b in zip(stamps, stamps[1:])), default=-1))
     ctx.fact("f_seconds_to_online", time.monotonic() - began)
     ctx.fact("f_health_200_throughout", health_ok)
-    ctx.step("back")
-    # install.md, After a reboot; contract.md: a Sandbox left running is Lost with
-    # local_disk_intact once the server reports again (at its first heartbeat back after an
-    # absence longer than the node timeout, its second after a shorter one), then Stopped with
-    # stop_reason vm_lost once Control's background save of its disk ends. The receipt holds the
-    # first Lost read's recovery_state, whether any read carried a save retry error, and the
-    # stop_reason and save_status it ended with; the start waits for the save, which a Start
-    # would cancel.
-    back = []  # after the node is back: what the state facts are taken from
+    return reads
 
-    def settled():
-        shown = cluster.show("f-1")
-        back.append(shown)
-        return shown if shown["state"] == "Stopped" and shown.get("stop_reason") == "vm_lost" else None
-    try:
-        shown = wait_until("f-1 to be Stopped (vm_lost) once its save ends", settled, timeout=600, interval=2)
-    except Stop as e:
-        if e.kind != "timed_out":
-            raise
-        shown = None
-    lost = next((r for r in back if r["state"] == "Lost"), None)
-    ctx.fact("f_state_after_reboot", lost["state"] if lost else (back[0]["state"] if back else None))
-    ctx.fact("f_recovery_state_after_reboot", (lost or {}).get("recovery_state") or "none")
-    ctx.fact("f_save_retry_error_seen", any((r.get("save_retry") or {}).get("host_detail") for r in reads + back))
-    ctx.fact("f_stopped_after_save", shown is not None)
-    ctx.fact("f_stop_reason", ((shown or (back[-1] if back else {})).get("stop_reason")) or "none")
-    ctx.fact("f_save_status_when_stopped", (shown or {}).get("save_status") or "none")
-    if shown is None:
-        raise Stop("f-1 did not become Stopped (vm_lost) within 10 minutes of the reboot", "timed_out")
-    # As a user starts it (install.md, After a reboot): no server named. In the first seconds
-    # after the server is back a start may be refused; only that refusal is asked again.
-    # Once Control's save retry made it Stopped, its start waits until the node reports the
-    # disk again (`next_start` warm), as the smoke test's does.
+
+def f_start_and_check(ctx, cluster, two, digest):
+    """As a user starts it (install.md, After a reboot): no server named, from its own disk with its
+    bytes, a Snapshot; then ortam-resume, doctor, status, and f-1 deleted."""
+    # In the first seconds after the server is back a start may be refused; only that refusal is
+    # asked again. A Stopped Sandbox's start waits until the node reports the disk again
+    # (`next_start` warm), as the smoke test's does.
     deadline = time.monotonic() + 120
     while True:
         if cluster.show("f-1")["state"] == "Stopped":
@@ -1038,6 +1053,92 @@ def f(ctx):
     doctor_facts(ctx, "f", [two])
     ctx.fact("f_status_problems", status_problems(settled))
     cluster.delete("f-1")
+
+
+# Layout 3's server, which runs only a node, set up by the scripts.
+F_SERVER, F_NODE = "fresh-2", "node-1"
+
+
+def f(ctx):
+    """install.md, After a reboot, through systemd (reboot-a-server.md): the node has Control stop
+    each running Sandbox before the server goes down, so f-1 is Stopped with stop_reason
+    server_shutdown, its save current at the first Stopped read, and never Lost; it starts from its
+    own disk with its bytes."""
+    two, cluster = ctx.inv.machine(F_SERVER), Cluster(ctx.inv, "layout3")
+    record_installed(ctx, two)
+    ctx.step("place")
+    digest, boot = f_place(ctx, cluster, two, F_NODE)
+    ctx.step("reboot")
+    reads = f_reboot(ctx, cluster, two, F_NODE, boot, "systemctl reboot")
+    ctx.step("back")
+    back = []
+
+    def stopped():
+        shown = cluster.show("f-1")
+        back.append(shown)
+        return shown if shown["state"] == "Stopped" else None
+    try:
+        shown = wait_until("f-1 to be Stopped", stopped, timeout=600, interval=2)
+    except Stop as e:
+        if e.kind != "timed_out":
+            raise
+        shown = None
+    # The first Stopped read, through the reboot or after it: a 64 MiB save ends well inside the
+    # 120 s the shutdown gives the saves, so it must be current there, not failed and retried
+    # after the boot.
+    last = next((r for r in reads + back if r["state"] == "Stopped"), back[-1] if back else {})
+    ctx.fact("f_lost_through_planned_reboot", any(r["state"] == "Lost" for r in reads + back))
+    ctx.fact("f_save_retry_error_seen", any((r.get("save_retry") or {}).get("host_detail") for r in reads + back))
+    ctx.fact("f_planned_stop_reason", last.get("stop_reason") or "none")
+    ctx.fact("f_planned_save_status", last.get("save_status") or "none")
+    if shown is None:
+        raise Stop("f-1 was not Stopped within 10 minutes of the reboot", "timed_out")
+    f_start_and_check(ctx, cluster, two, digest)
+
+
+def f_reset(ctx):
+    """A reboot that does not go through systemd (a hard reset: sysrq 'b', no sync, no stop): the
+    path of a power cut or a crash (contract.md). f-1 is Lost with local_disk_intact once the
+    server reports (at its first heartbeat back after an absence longer than the node timeout, its
+    second after a shorter one), then Stopped with stop_reason vm_lost once Control's background
+    save of its disk ends; it starts from its own disk with its bytes. The receipt holds the last
+    Lost read's recovery state, whether any read carried a save retry error, and the stop reason and
+    save status it ended with; the start waits for the save, which a Start would cancel."""
+    two, cluster = ctx.inv.machine(F_SERVER), Cluster(ctx.inv, "layout3")
+    record_installed(ctx, two)
+    ctx.step("place")
+    digest, boot = f_place(ctx, cluster, two, F_NODE)
+    ctx.step("reset")
+    # Detached, a second later: the reset ends the kernel inside the write, and an SSH session that
+    # waited for it would hang until its keepalive gave up, blind to the first minute of the reset.
+    reads = f_reboot(ctx, cluster, two, F_NODE, boot,
+                     "setsid -f sh -c 'sleep 1; echo 1 > /proc/sys/kernel/sysrq; echo b > /proc/sysrq-trigger' "
+                     "</dev/null >/dev/null 2>&1")
+    ctx.step("back")
+    back = []  # after the node is back: what the state facts are taken from
+
+    def settled():
+        shown = cluster.show("f-1")
+        back.append(shown)
+        return shown if shown["state"] == "Stopped" and shown.get("stop_reason") == "vm_lost" else None
+    try:
+        shown = wait_until("f-1 to be Stopped (vm_lost) once its save ends", settled, timeout=600, interval=2)
+    except Stop as e:
+        if e.kind != "timed_out":
+            raise
+        shown = None
+    # The last Lost read, through the reset or after it: its recovery state is the one Control
+    # had when the server was back (Control may save the disk before this loop's first read).
+    lost = next((r for r in reversed(reads + back) if r["state"] == "Lost"), None)
+    ctx.fact("f_state_after_reboot", lost["state"] if lost else (back[0]["state"] if back else None))
+    ctx.fact("f_recovery_state_after_reboot", (lost or {}).get("recovery_state") or "none")
+    ctx.fact("f_save_retry_error_seen", any((r.get("save_retry") or {}).get("host_detail") for r in reads + back))
+    ctx.fact("f_stopped_after_save", shown is not None)
+    ctx.fact("f_stop_reason", ((shown or (back[-1] if back else {})).get("stop_reason")) or "none")
+    ctx.fact("f_save_status_when_stopped", (shown or {}).get("save_status") or "none")
+    if shown is None:
+        raise Stop("f-1 did not become Stopped (vm_lost) within 10 minutes of the reset", "timed_out")
+    f_start_and_check(ctx, cluster, two, digest)
 
 
 # ---------------------------------------------------------------- N: what a Sandbox reaches
@@ -1183,6 +1284,158 @@ def a_fresh_fixed(ctx):
     cluster.delete("a-smoke-f")
 
 
+# What export.sh changes in the release commit's files: the receipts in docs/evidence/ go through
+# scrub.py with the commit's labels.tsv, deploy/artifacts/url names the release's download, and
+# labels.tsv is left out (export-ignore).
+EVIDENCE_DIR = "docs/evidence/"
+ARTIFACTS_URL = "deploy/artifacts/url"
+LABELS = ".github/publish/labels.tsv"
+
+
+def blob_id(data):
+    """git's object name of a file with these bytes."""
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
+def tree(text):
+    """`git ls-tree -r -z` output as {path: (mode, object)}."""
+    found = {}
+    for entry in filter(None, text.split("\0")):
+        meta, path = entry.split("\t", 1)
+        mode, _, obj = meta.split()
+        found[path] = (mode, obj)
+    return found
+
+
+def artifacts_url_file(published):
+    """deploy/artifacts/url as export.sh writes it for the release published under this tag."""
+    return ("# Where setup downloads the base image and kernel archives that base.json and kernel.json pin:\n"
+            "# the release's assets on GitHub.\n"
+            f"{published['repository']}/releases/download/{published['tag']}\n").encode()
+
+
+def tree_is_export(published, release, expected):
+    """The published tree has the release commit's paths and modes, labels.tsv left out, and each
+    file the release commit's bytes, but the files export.sh changes, whose blob ids `expected`
+    gives (each of them compared, changed or not)."""
+    want = {p: v for p, v in release.items() if p != LABELS}
+    if set(published) != set(want):
+        return False
+    return all(published[p][0] == mode and published[p][1] == expected.get(p, obj) for p, (mode, obj) in want.items())
+
+
+def git_blobs(ids, repo):
+    """{blob id: bytes} from this repository, in one `git cat-file --batch`."""
+    out = subprocess.run(["git", "-C", str(repo), "cat-file", "--batch"], input="".join(f"{i}\n" for i in ids).encode(),
+                         capture_output=True, check=True).stdout
+    found, at = {}, 0
+    for i in ids:
+        header_end = out.index(b"\n", at)
+        name, kind, size = out[at:header_end].decode().split()
+        if name != i or kind != "blob":
+            raise ValueError(f"{i}: not a blob of this repository")
+        found[i] = out[header_end + 1:header_end + 1 + int(size)]
+        at = header_end + 1 + int(size) + 1
+    return found
+
+
+def scrubber(labels_text):
+    """scrub.py's Scrubber for these labels (read as scrub.py reads its file; kept in a directory
+    of its own that is removed at once: labels.tsv holds the lab's private names)."""
+    import importlib.util
+    import tempfile
+    path = HERE.parent / ".github" / "publish" / "scrub.py"
+    spec = importlib.util.spec_from_file_location("ortam_scrub", path)
+    scrub = importlib.util.module_from_spec(spec)
+    before, sys.dont_write_bytecode = sys.dont_write_bytecode, True
+    try:
+        spec.loader.exec_module(scrub)
+    finally:
+        sys.dont_write_bytecode = before
+    with tempfile.TemporaryDirectory() as d:
+        labels = Path(d) / "labels.tsv"
+        labels.write_bytes(labels_text)
+        try:
+            return scrub.Scrubber(scrub.read_labels(str(labels)))
+        except SystemExit:  # scrub.py's die(): an unreadable labels.tsv makes the item void, not stopped
+            raise ValueError("labels.tsv of the release commit could not be read") from None
+
+
+def export_expected(inv, release, repo=None):
+    """{path: blob id} of the files export.sh changes, as it changes them for this release: each
+    receipt through scrub.py with labels.tsv of the release commit (as it is there, when the commit
+    has none), and deploy/artifacts/url naming the tag's release download."""
+    repo = repo or HERE.parent
+    evidence = sorted(p for p in release if p.startswith(EVIDENCE_DIR) and release[p][0] != "120000")
+    expected = {ARTIFACTS_URL: blob_id(artifacts_url_file(inv.published))}
+    if LABELS not in release:
+        return expected
+    blobs = git_blobs(sorted({release[p][1] for p in evidence} | {release[LABELS][1]}), repo)
+    scrub = scrubber(blobs[release[LABELS][1]])
+    expected.update({p: blob_id(scrub.bytes(blobs[release[p][1]])) for p in evidence})
+    return expected
+
+
+def post_publish(ctx):
+    """The release checklist's step 9, after the publish: install.md layout 1 on a fresh server
+    from the public repository at the published tag, with setup's own download location, then the
+    smoke. The receipt names the tag and the commit it names, and whether that commit's files are
+    the release commit's (git_commit) as export.sh changes them; neither holding, nothing is built.
+    The CLI here must be the tag's version (install.md step 5)."""
+    inv = ctx.inv
+    pub = inv.published
+    one = inv.machine("fresh-2")
+    cluster = Cluster(inv, "post")
+    ctx.fact("published_tag", pub["tag"])
+    release = tree(subprocess.run(["git", "-C", str(HERE.parent), "ls-tree", "-r", "-z", inv.commit], capture_output=True,
+                                  text=True, check=True).stdout)
+    expected = export_expected(inv, release)
+    try:
+        done = subprocess.run([str(inv.cli), "--version"], capture_output=True, text=True, timeout=60)
+        cli = done.stdout.strip() if done.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        cli = None
+    if not ctx.fact("published_cli_is_tag", cli == f"ortam {pub['tag'][1:]}"):
+        raise Stop("ortam_cli is not the published release's CLI", "refused")
+    ctx.step("clone")
+    began = time.monotonic()
+    toolchain(one)
+    one.run(f"git clone -q --branch {q(pub['tag'])} {q(pub['repository'])} ortam", timeout=1800)
+    head = one.run("git -C ortam rev-parse HEAD").strip()
+    # No such tag prints nothing; a failed SSH stops the item, never taken as a missing tag.
+    tagged = one.run(f"git -C ortam rev-parse --verify -q {q('refs/tags/' + pub['tag'] + '^{commit}')} || true").strip()
+    ctx.fact("published_commit", head)
+    if not ctx.fact("published_tag_as_announced", head == tagged == pub["commit"]):
+        raise Stop("the checkout is not the published tag's commit as published_release names it", "refused")
+    published = tree(one.run("git -C ortam ls-tree -r -z HEAD"))
+    if not ctx.fact("published_tree_is_release", tree_is_export(published, release, expected)):
+        raise Stop("the published tag's files are not the release commit's as export.sh changes them", "refused")
+    ctx.step("build")
+    rel = unpack(one, one.run(". ~/.cargo/env && cd ortam && deploy/build-release.sh", timeout=7200))
+    ctx.fact("a_build_minutes", (time.monotonic() - began) / 60)
+    record_release(ctx, one, rel, "published")
+    ctx.fact("a_release_version", release_version(one, rel))
+    ctx.step("prepare")
+    prepare(ctx, one, rel)
+    ctx.step("control")
+    for key, value in one.describe().items():
+        ctx.fact(key, value, of=one.label)
+    setup_control(ctx, one, rel, "post", artifacts=False)
+    ctx.step("join")
+    began = join(ctx, one, one, rel, "node-1")
+    ctx.step("login")
+    cluster.login(one)
+    ctx.step("wipe")
+    wipe_and_group(ctx, cluster, [(one, "node-1", began)])
+    ctx.step("smoke")
+    smoke(ctx, cluster, "a-smoke-p")  # install.md step 5: ortam create, no server named
+    markers_in_disk(ctx, cluster, "a-smoke-p", one)
+    ctx.step("check")
+    doctor_facts(ctx, "a", [one])
+    ctx.fact("a_status_problems", status_problems(cluster.status()))
+    cluster.delete("a-smoke-p")
+
+
 def n_fixed(ctx):
     """N on layout 2 once it runs the fixed release: every answer as expected."""
     ctx.fact("fixed_commit", ctx.inv.fixed_commit)
@@ -1207,7 +1460,7 @@ DR_STEPS = (
         "/etc/pgbackrest.conf with layout 1's backup bucket, Control's storage keys and the backup passphrase; WAL archiving on."),
     (3, "Restore the database", "On dr-1: restore the database, until pg_is_in_recovery() prints f."),
     (4, "Run setup", "On dr-1: setup.sh control with --address the inventory's address of dr-1 (c-login connects "
-        "there), layout 1's bucket settings and --artifacts-url; on the restored database it leaves ortam-control "
+        "there), --internal-address that address where the page gives it, layout 1's bucket settings and --artifacts-url; on the restored database it leaves ortam-control "
         "off and prints what comes next; then rm s3.credentials."),
     (5, "Mark the database restored", "On dr-1: mark-restored, with ortam-control stopped (setup left it off); compare "
         "its list with node-1 and node-2; run it again with --nodes-verified."),
@@ -1314,11 +1567,13 @@ def setup_control_restored(ctx, target, rel):
     layout 1, its prompts answered as at install; then the keys file removed."""
     inv = ctx.inv
     put_helper(target, "answer_setup.py")
+    internal = internal_address(target, rel, "disaster-recovery.md")
     try:
         target.run(f"cd {q(rel)} && trap 'rm -f s3.credentials' EXIT && (umask 077; sudo sed -n "
                    f"'s/^ORTAM_S3_ACCESS_KEY=/access_key=/p; s/^ORTAM_S3_SECRET_KEY=/secret_key=/p' {S3_ENV} > s3.credentials) && "
                    f"sudo python3 ~/qual-answer_setup.py /root/qual-keys-restored.env deploy/setup.sh control "
-                   f"--address {q(target.address)} --s3-endpoint {q(inv.s3_endpoint)} --s3-region {q(inv.s3_region)} "
+                   f"--address {q(target.address)}{internal} "
+                   f"--s3-endpoint {q(inv.s3_endpoint)} --s3-region {q(inv.s3_region)} "
                    f"--s3-bucket {q(inv.buckets['layout1'])} --backup-bucket {q(inv.backup_buckets['layout1'])} "
                    f"--s3-credentials-file s3.credentials --artifacts-url {q(inv.artifacts_url)} && rm s3.credentials",
                    timeout=7200, secret=True)
@@ -1495,6 +1750,10 @@ def c_verify(ctx):
 
 ITEMS = {"a-layout1": a_layout1, "b": b, "d": d, "b-fixed": b_fixed, "n-fixed": n_fixed, "x-fixed": crosscheck.run, "g": g,
          "e-start": e_start, "e-finish": e_finish, "p": partition.partition, "c-prepare": c_prepare, "c-login": c_login,
-         "c-verify": c_verify, "a-layout3": a_layout3, "n-layout3": n_layout3, "f": f, "a-fresh-fixed": a_fresh_fixed}
-ORDER = ("a-layout1", "b", "d", "b-fixed", "n-fixed", "x-fixed", "g", "e-start", "e-finish", "p", "c-prepare", "c-login",
-         "c-verify", "a-layout3", "n-layout3", "f", "a-fresh-fixed")
+         "c-verify": c_verify, "a-layout3": a_layout3, "n-layout3": n_layout3, "f": f, "f-reset": f_reset,
+         "a-fresh-fixed": a_fresh_fixed,
+         "post-publish": post_publish}
+# The order of docs/qualification.md, Order: a-fresh-fixed runs on dr-1's server beside the first
+# lane and before C, which reinstalls that server.
+ORDER = ("a-layout1", "b", "d", "b-fixed", "n-fixed", "x-fixed", "g", "e-start", "e-finish", "p", "a-fresh-fixed", "c-prepare",
+         "c-login", "c-verify", "a-layout3", "n-layout3", "f", "f-reset", "post-publish")

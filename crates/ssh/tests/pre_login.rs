@@ -61,8 +61,9 @@ impl Drop for Ended {
     }
 }
 
+/// Up to 30 s: as root the guest starts in a cgroup and mount namespace of its own.
 async fn wait_for(path: &Path) {
-    for _ in 0..100 {
+    for _ in 0..600 {
         if path.exists() {
             return;
         }
@@ -95,14 +96,12 @@ async fn agent(dir: &Path, name: &str, refused: usize) -> (Ended, PathBuf, Strin
 async fn openssh_logins_with_refused_agent_keys_and_as_vs_code_does() {
     let dir = tempfile::tempdir().unwrap();
     let guest = dir.path().join("guest.sock");
-    let _guest = Ended(
+    let _guest = ortam_testkit::Guest::spawn(
         Command::new(ortam_testkit::program("ortam-guest"))
             .arg("--unix-socket")
             .arg(&guest)
             .arg("--cred-root")
-            .arg(dir.path().join("creds"))
-            .spawn()
-            .unwrap(),
+            .arg(dir.path().join("creds")),
     );
     wait_for(&guest).await;
 

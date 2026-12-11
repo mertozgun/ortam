@@ -1,0 +1,121 @@
+{
+  "experiment": "exp52-start-progress",
+  "git_commit": "585db9c5c27eed1cf2173f2c76d3750f83295114",
+  "host_kernel": "6.8.0-149-generic",
+  "checks": {
+    "A the Stop saved the disk": {
+      "passed": true,
+      "detail": {
+        "stop_s": 150.3,
+        "fill_gib": 20,
+        "disk_gib": 24
+      }
+    },
+    "B1 a cold Start that restores for longer than 300 s answers 200 when the Sandbox runs": {
+      "passed": true,
+      "detail": {
+        "status": 200,
+        "answered_s": 434.9,
+        "state": "Running",
+        "whole": true,
+        "restore_ms": 433008,
+        "boot_ms": 1556,
+        "error": null,
+        "mbit": 400
+      }
+    },
+    "B2 an Execute sent during that Start waits for it and is launched": {
+      "passed": true,
+      "detail": {
+        "status": 202,
+        "answered_s": 424.4,
+        "error": null
+      }
+    },
+    "B3 the node logged the restore's longest time between two writes": {
+      "passed": true,
+      "detail": [
+        {
+          "bytes": 22503489536,
+          "writing_s": 432.2,
+          "longest_gap_ms": 1270,
+          "outcome": "done"
+        }
+      ]
+    },
+    "C1 a restore whose object store stops answering fails about its stall bound after the pause, with restore_stalled": {
+      "passed": true,
+      "detail": {
+        "status": 503,
+        "error": "restore_stalled: node 'node-1' wrote nothing of the disk it restored for 150 s, as object storage or Control's links to it did not come; the Start was taken back; try again: {\"error\":\"restore_stalled\",\"retry_after_secs\":30}",
+        "answered_s": 165.4,
+        "after_pause_s": 150.2,
+        "stall_bound_s": 150
+      }
+    },
+    "C2 the Sandbox is Stopped after it": {
+      "passed": true,
+      "detail": {
+        "state": "Stopped"
+      }
+    },
+    "C3 once the store answers, the next Start brings the files back": {
+      "passed": true,
+      "detail": {
+        "status": 200,
+        "answered_s": 134.0,
+        "restore_ms": 132156
+      }
+    }
+  },
+  "restore_fills": [
+    {
+      "bytes": 1000341504,
+      "writing_s": 2.0,
+      "longest_gap_ms": 25,
+      "outcome": "done"
+    },
+    {
+      "bytes": 22503489536,
+      "writing_s": 432.2,
+      "longest_gap_ms": 1270,
+      "outcome": "done"
+    },
+    {
+      "bytes": 9826205696,
+      "writing_s": 14.5,
+      "longest_gap_ms": 107,
+      "outcome": "failed"
+    },
+    {
+      "bytes": 22509780992,
+      "writing_s": 36.3,
+      "longest_gap_ms": 190,
+      "outcome": "done"
+    }
+  ],
+  "node_log_errors": [],
+  "all_passed": true,
+  "images": [
+    {
+      "what": "base",
+      "pin": "deploy/artifacts/base.json",
+      "how": "reused",
+      "version": "ubuntu-24.04-e6bc099fef6b",
+      "sha256": "e6bc099fef6bd1371e87910038a3640576c9428501af09af23874f2e22635384",
+      "archive_sha256": "e948117f2409f0e253cf68433246871b5dfd7969e4297980d5e7c84f55cc8145",
+      "matches_pin": true,
+      "seconds": 0.7
+    },
+    {
+      "what": "kernel 6.8.0-151",
+      "pin": "deploy/artifacts/kernel.json",
+      "how": "reused",
+      "version": "linux-6.8.0-151-generic-5b908c7e9c63",
+      "sha256": "5b908c7e9c63ef1bbfb1c7ae25a6c68eae266fe7ab4f59ad4ce2688845bd31cb",
+      "archive_sha256": "282bd7ea902e474d6cff7522f7ed06e3e24c00998587d6f3ef63619739b098f3",
+      "matches_pin": true,
+      "seconds": 0.4
+    }
+  ]
+}

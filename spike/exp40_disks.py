@@ -26,9 +26,11 @@ random-write rate and latency as found, after a discard and after preconditionin
 `--stall-gib N` adds one more Sandbox that writes N GiB at once; Control's links lead through a
 proxy that holds each object of a pack beyond its first 256 (2 GiB of changed slots, more than
 any other Sandbox here changes in an interval) for `--stall-delay` seconds: that Sandbox's save
-holds one lane up to its 540 s, as an upload over a slow link does, and the other saves must go
-through the other lane. The stall counts when one save of that Sandbox held a lane for its whole
-540 s within the measured time; the light saves that began and ended within that hold are counted
+holds one lane while its slowed upload goes on (a save is bounded by its progress, ADR 0027), as
+an upload over a slow link does, and the other saves must go through the other lane. The stall
+counts when one save of that Sandbox held a lane for at least 540 s within the measured time (a
+hold that goes on past it counts up to its end); this is G1's premise, one lane taken, not a test
+of the bound on a save's progress (exp53 is); the light saves that began and ended within that hold are counted
 apart (`light_saves_during_stall`), and `g1_gate` asks them to converge too. With 8 uploads at
 once, (N GiB / 8 MiB - 256) x delay / 8 should exceed 540 s; the receipt says how long the save
 held its lane. The stalled Sandbox writes as the measured time begins, right after one of its
@@ -53,8 +55,10 @@ from lab_stack import API, STATE_ROOT, Stack, http_json, run_cmd
 S3_PORT = 9000
 # Not 9001: RustFS listens there too (its console).
 PROXY_PORT = 9050
-# ortam_proto::AUTOSAVE_UPLOAD_DEADLINE_SECS: how long a save may hold its lane.
-AUTOSAVE_UPLOAD_DEADLINE_SECS = 540
+# How long G1's slowed upload must hold one lane at least. A save is bounded by its progress now
+# (ADR 0027): the proxy's slowed PUTs still end, so the save holds its lane while its upload goes
+# on; this checks that one lane was held that long, not that the upload ended.
+STALL_HOLD_SECS = 540
 # With --sandwich: how long the light writers' latency may take to settle before the first control.
 SETTLE_MOST_SECS = 20 * 60
 
@@ -775,12 +779,13 @@ def g1(args):
         report["stalled_share_of_measured_time"] = round(covered(lanes_held, measured_from, measured_to), 3) if stalled else None
         report["stalled_proxy_spans"] = {"longest_secs": round(proxy.longest_slowed_secs(), 1), "share": round(proxy.slowed_share(writers_from, writers_to), 3)} if stalled else None
         # The stall (coordinator, 2026-12-04): one save of the stalled Sandbox held a lane for a
-        # whole deadline (540 s, give or take the log's rounding) inside the measured time. The
+        # whole `STALL_HOLD_SECS` (540 s, give or take the log's rounding) inside the measured time. The
         # light saves that began and ended within that hold are counted apart, and G1 is judged
         # on them: they converge as the threshold asks.
-        inside = [span for span in lanes_held if measured_from <= span[0] and span[1] <= measured_to]
+        # A hold that goes on past the measured time (the slowed upload still moves) counts up to it.
+        inside = [(span[0], min(span[1], measured_to)) for span in lanes_held if measured_from <= span[0] < measured_to]
         longest = max(inside, key=lambda span: span[1] - span[0], default=None)
-        whole_hold = longest is not None and longest[1] - longest[0] >= AUTOSAVE_UPLOAD_DEADLINE_SECS - 5
+        whole_hold = longest is not None and longest[1] - longest[0] >= STALL_HOLD_SECS - 5
         report["stall_met"] = None if not stalled else whole_hold
         if stalled:
             during = [s for s in saves if longest and longest[0] <= epoch(s["at"]) - s["total_ms"] / 1000 and epoch(s["at"]) <= longest[1]]
@@ -917,7 +922,7 @@ def main():
     # still counts it as held.
     # Half of it, so a held object and its forwarding stay well inside it under load.
     assert args.stall_delay <= 30, "--stall-delay must be 30 s or less"
-    assert not args.stall_gib or args.minutes * 60 >= args.interval + AUTOSAVE_UPLOAD_DEADLINE_SECS + 60, "--stall-gib needs --minutes for an interval and the whole deadline"
+    assert not args.stall_gib or args.minutes * 60 >= args.interval + STALL_HOLD_SECS + 60, "--stall-gib needs --minutes for an interval and the whole hold"
     assert not args.drive_state or args.pool_device, "--drive-state needs --pool-device"
     assert not args.sandwich or args.sandwich_rounds >= 1, "--sandwich-rounds must be at least 1"
     assert not (args.sandwich and args.stall_gib), "--sandwich takes no --stall-gib"

@@ -33,7 +33,7 @@ It also found two small API holes: `protected` could be set at Create and never 
 - No eviction of stopped disks exists yet. When it is built it must never take a disk that is ahead of storage.
 - While the holding server is down, nothing can be retried. The Sandbox stays `failed` and says so.
 - Only a Stop whose node answered "stopped, upload failed" ends `Stopped`. A Stop whose call to the node failed, or whose upload Control could not verify, stays `Stopping` and becomes `Lost` with its disk intact once the node confirms the VM is gone, as before; that disk is then saved as in point 9.
-- One attempt has 9 minutes for its upload, like an autosave, and starts over when it runs out. A change too large to upload in that time on the server's link is never saved by the retry; the same limit applies to the Final upload at Stop (10 minutes).
+- One attempt goes on while it moves data, like an autosave, and gives up once it has moved nothing for 150 s or an hour after it began ([ADR 0027](0027-size-and-disk.md)); the next attempt starts over. The same bound applies to the Final upload at Stop.
 - Between a retry's upload and Control's commit the node's sidecar already says the disk is clean. If Control does not commit and a later Start writes to the disk and then fails before the node records it, the node's own refusal to remove a dirty disk does not cover those writes. Control still holds the Sandbox as ahead and sends no removal, so nothing is lost; one of two safeguards is off in that window.
 
 ### 1b. A lost VM's disk is saved too (2026-12-03)

@@ -16,7 +16,7 @@ pub use cert::{
 };
 pub use rcgen::{KeyPair, PublicKeyData};
 pub use rustls::ServerConfig;
-pub use serve::{Limits, Peer, serve, serve_seen_from};
+pub use serve::{Limits, Peer, serve, serve_seen_as, serve_seen_from};
 pub use tls::{
     ClientCerts, Hosts, Identity, authority_of, close_after_each_request, host_port, mtls_client,
     mtls_client_builder, NO_USABLE_CA, os_roots, os_tls, pinned_client, public_server_config, sender_protocol,

@@ -94,7 +94,7 @@ A node fetches the default base image and the default kernel when it first hears
 
 - **Base images** are volumes of the node's volume group, `base_<version>`, tagged with the SHA-256 they were verified against. A download needs room in the group by the [room rule](capacity.md#disk-the-room-rule), and waits up to two minutes for room that is being wiped. A volume is marked complete only after the hash matched; an incomplete one is given up and wiped, also when the node finds one at its start.
 - **Kernels** are files in `--kernel-dir` (default: `kernels` in the node's `--state-dir`): `<version>.img`, the read-only image every VM of that kernel attaches as `/lib/modules`; `<version>.vmlinuz`, the kernel copied out of it; and `<version>.sha256`, written last, which marks the kernel as verified. To make a node fetch a kernel again, delete its three files.
-- A Start that has to wait for a download longer than Control's five-minute limit for a Start fails. The download goes on; start again when it is done.
+- A download during a Start counts as one step of it ([Start](../contract.md#start)): one that takes longer than 300 s from the Start's beginning and 240 s since its last progress makes the Start answer `502`. The download goes on; start again when it is done.
 - A node refuses a Start whose base image or kernel it holds under another SHA-256 than the registered one; the error names both hashes. It also refuses a save that would compare against a base copy recorded under a hash that is not its version's.
 - `GET /v1/nodes` lists the bases and kernels each node holds.
 

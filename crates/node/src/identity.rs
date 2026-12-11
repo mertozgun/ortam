@@ -6,7 +6,8 @@
 
 use anyhow::{Context, Result, bail};
 use ortam_pki::{CONTROL_NAME, Hosts, Identity, JoinToken, KeyPair, PeerCert, PublicKeyData as _};
-use ortam_proto::{NODE_MAX_INTERNAL_REQUESTS, NodeJoinReq, NodeJoinResp};
+use ortam_proto::{NODE_MAX_INTERNAL_REQUESTS, NodeEnrollmentResp, NodeJoinReq, NodeJoinResp};
+use ortam_proto::local::SSH_LOGIN_TURNS;
 use ortam_proto::secret_file;
 use sha2::{Digest as _, Sha256};
 use std::os::unix::fs::DirBuilderExt as _;
@@ -112,6 +113,41 @@ pub async fn join(args: JoinArgs) -> Result<()> {
         serde_json::json!({ "node_id": joined.node_id, "identity_dir": args.identity_dir })
     );
     Ok(())
+}
+
+#[derive(clap::Args, Clone)]
+pub struct EnrollmentArgs {
+    /// The id this server enrolled under.
+    #[arg(long)]
+    node_id: String,
+    /// Control's internal listener, `https://host:port`.
+    #[arg(long)]
+    control_url: String,
+    /// Where `ortam-node join` stored this node's key and certificate.
+    #[arg(long)]
+    identity_dir: PathBuf,
+}
+
+/// `ortam-node enrollment`: asks Control, with this node's certificate, which address it calls
+/// the node at (the `--rpc-addr` it was enrolled with), and prints it: `host:port`.
+pub async fn enrollment(args: EnrollmentArgs) -> Result<()> {
+    println!("{}", enrolled_rpc_addr(&args).await?);
+    Ok(())
+}
+
+async fn enrolled_rpc_addr(args: &EnrollmentArgs) -> Result<String> {
+    let identity = NodeIdentity::load(&args.identity_dir, &args.node_id)?;
+    let resp = ControlClient::new(&args.control_url, &identity)?
+        .get("/internal/v1/nodes/enrollment")
+        .send()
+        .await
+        .context("reach Control")?;
+    let status = resp.status();
+    if !status.is_success() {
+        bail!("Control refused ({status}): {}", resp.text().await.unwrap_or_default());
+    }
+    let answer: NodeEnrollmentResp = resp.json().await.context("read Control's answer")?;
+    Ok(answer.rpc_addr)
 }
 
 /// The key of a join with the token `id`, kept until the join succeeds: a retry of the same
@@ -275,8 +311,6 @@ pub struct ControlClient {
     waits_for_turn: bool,
 }
 
-/// How many of the node's turns logins to a Sandbox that runs here have.
-const SSH_LOGIN_TURNS: usize = 3;
 /// How many logins to a Sandbox that does not run here may wait at once for the Start they
 /// may cause.
 pub const SSH_START_TURNS: usize = 2;
@@ -350,8 +384,16 @@ impl ControlClient {
     }
 
     pub fn post(&self, path: &str) -> ControlRequest {
+        self.request(self.http.post(format!("{}{path}", self.base)))
+    }
+
+    pub fn get(&self, path: &str) -> ControlRequest {
+        self.request(self.http.get(format!("{}{path}", self.base)))
+    }
+
+    fn request(&self, request: reqwest::RequestBuilder) -> ControlRequest {
         ControlRequest {
-            request: self.http.post(format!("{}{path}", self.base)),
+            request,
             turn: self.requests.clone(),
             turn_wait: self.turn_wait,
             waits_for_turn: self.waits_for_turn,
@@ -456,11 +498,12 @@ mod tests {
     const DAY: Duration = Duration::from_secs(24 * 3600);
 
     /// Control's internal listener, as far as a node needs it: the join route issues a
-    /// certificate for the request's key under the name `node-7`, and `/whoami` answers with
-    /// the name of the client certificate. The first join is recorded in `joins` and then
+    /// certificate for the request's key under the name `node-7`, `/whoami` answers with the
+    /// name of the client certificate, and the enrollment route answers a client certificate
+    /// with `10.0.0.7:9101`. The first join is recorded in `joins` and then
     /// answered with an error, like a connection that broke after Control enrolled the node.
     async fn control_stand_in(ca: Arc<Ca>, joins: Arc<std::sync::Mutex<Vec<Vec<u8>>>>) -> String {
-        use axum::{Extension, Json, Router, http::StatusCode, routing::post};
+        use axum::{Extension, Json, Router, http::StatusCode, routing::{get, post}};
         use ortam_pki::{ClientCerts, Peer};
         let key = ortam_pki::generate_key().unwrap();
         let cert = ca.issue(CONTROL_NAME, &key.subject_public_key_info(), DAY).unwrap();
@@ -490,6 +533,13 @@ mod tests {
                 "/whoami",
                 post(|Extension(peer): Extension<Peer>| async move {
                     peer.cert.map(|c| c.name.clone()).unwrap_or_default()
+                }),
+            )
+            .route(
+                "/internal/v1/nodes/enrollment",
+                get(|Extension(peer): Extension<Peer>| async move {
+                    let name = peer.cert.ok_or(StatusCode::FORBIDDEN)?.name.clone();
+                    Ok::<_, StatusCode>(Json(NodeEnrollmentResp { node_id: name, rpc_addr: "10.0.0.7:9101".into() }))
                 }),
             );
         let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -543,6 +593,15 @@ mod tests {
         let control = ControlClient::new(&control_url, &identity).unwrap();
         let who = control.post("/whoami").send().await.unwrap().text().await.unwrap();
         assert_eq!(who, ortam_pki::node_name("node-7"));
+        // And asks it where it is enrolled (`ortam-node enrollment`), with the same identity.
+        let asking = EnrollmentArgs {
+            node_id: "node-7".into(),
+            control_url: control_url.clone(),
+            identity_dir: args.identity_dir.clone(),
+        };
+        assert_eq!(enrolled_rpc_addr(&asking).await.unwrap(), "10.0.0.7:9101");
+        let other = EnrollmentArgs { node_id: "node-8".into(), ..asking };
+        assert!(enrolled_rpc_addr(&other).await.is_err(), "an identity that does not match --node-id is not used");
         // A renewed certificate is presented from the next request on.
         let renewed = ca.issue(&ortam_pki::node_name("node-7"), &asked[0], 2 * DAY).unwrap();
         identity.install_renewed(&renewed.pem).unwrap();

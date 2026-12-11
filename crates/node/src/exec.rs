@@ -442,18 +442,18 @@ mod tests {
     use std::process::Command;
 
     /// The guest agent, on a Unix socket.
-    async fn start_guest(dir: &Path) -> (std::path::PathBuf, std::process::Child) {
+    async fn start_guest(dir: &Path) -> (std::path::PathBuf, ortam_testkit::Guest) {
         let sock = dir.join("guest.sock");
-        let guest = Command::new(ortam_testkit::program("ortam-guest"))
-            .args(["--unix-socket", sock.to_str().unwrap()])
-            .spawn()
-            .unwrap();
-        for _ in 0..40 {
+        let guest = ortam_testkit::Guest::spawn(Command::new(ortam_testkit::program("ortam-guest")).args(["--unix-socket", sock.to_str().unwrap()]));
+        // Up to 30 s: as root the guest starts in a cgroup and mount namespace of its own, and a
+        // test run that builds it under full load once took more than 2 s to listen.
+        for _ in 0..600 {
             if sock.exists() {
                 break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         }
+        assert!(sock.exists(), "ortam-guest did not listen on {} within 30 s", sock.display());
         (sock, guest)
     }
 
@@ -515,7 +515,7 @@ mod tests {
     #[tokio::test]
     async fn async_exec_streams_live_output_before_completion() {
         let dir = tempfile::tempdir().unwrap();
-        let (sock, mut guest) = start_guest(dir.path()).await;
+        let (sock, _guest) = start_guest(dir.path()).await;
         let execs: ExecMap = Arc::new(Mutex::new(BTreeMap::new()));
         let spools = open_spools(&dir.path().join("out"));
         let exec_id = Uuid::new_v4();
@@ -611,9 +611,6 @@ mod tests {
         .unwrap();
         assert_eq!(String::from_utf8_lossy(&tail), "SECOND_CHUNK\n");
         assert_eq!(total, "FIRST_CHUNK\nSECOND_CHUNK\n".len() as u64);
-
-        let _ = guest.kill();
-        let _ = guest.wait();
     }
 
     /// A guest that never reports the end of an Execution: the node closes the connection
@@ -683,7 +680,7 @@ mod tests {
     #[tokio::test]
     async fn a_command_that_prints_more_than_is_kept_is_not_held_up() {
         let dir = tempfile::tempdir().unwrap();
-        let (sock, mut guest) = start_guest(dir.path()).await;
+        let (sock, _guest) = start_guest(dir.path()).await;
         let execs: ExecMap = Arc::new(Mutex::new(BTreeMap::new()));
         let limits = Limits { floor: 4096, shared: 4096, sandbox: 8192, ..Limits::for_slots(1) };
         let spools = Spools::open(dir.path().join("out"), limits, &BTreeMap::new()).unwrap();
@@ -724,8 +721,6 @@ mod tests {
         assert_eq!((end.outcome.as_deref(), end.exit_code), (Some("exited"), Some(3)));
         assert_eq!((end.stdout_bytes, end.stdout_truncated, end.stderr_bytes, end.stderr_truncated), (8192, true, 0, true));
         assert_eq!(spools.usage(), (1, 1, 8192));
-        let _ = guest.kill();
-        let _ = guest.wait();
     }
 
     #[tokio::test]

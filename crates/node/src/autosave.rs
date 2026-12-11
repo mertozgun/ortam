@@ -9,6 +9,7 @@ use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use crate::save_clock::{Expired, SaveClock};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 use uuid::Uuid;
@@ -77,6 +78,14 @@ impl AutosaveSlots {
     /// Cancels the Sandbox's save in flight, whatever its run (a restore fence's).
     pub fn cancel(&self, sandbox_id: Uuid) {
         if let Some(f) = self.0.lock().unwrap().get(&sandbox_id) {
+            f.set();
+        }
+    }
+
+    /// Cancels the Sandbox's save in flight if it is the one `save` is the cancel of: a later save
+    /// in its slot is left alone.
+    pub fn cancel_this(&self, sandbox_id: Uuid, save: &SlotCancel) {
+        if let Some(f) = self.0.lock().unwrap().get(&sandbox_id).filter(|f| Arc::ptr_eq(&f.cancel, &save.0)) {
             f.set();
         }
     }
@@ -188,23 +197,23 @@ impl AutosaveSlot {
 pub enum UploadStopped {
     /// A Stop, Snapshot or Delete for the Sandbox arrived.
     Cancelled,
-    /// The upload ran past its deadline; Control is about to stop waiting for it.
-    TimedOut,
+    /// The save's clock gave up: it stalled, or its ceiling came (Control is about to stop waiting).
+    GaveUp(Expired),
 }
 
 impl AutosaveSlot {
-    /// Runs `upload` to its end, or drops it as soon as this autosave is cancelled or
-    /// `time_left` runs out. Dropping the upload stops it.
+    /// Runs `upload` to its end, or drops it as soon as this autosave is cancelled or `clock`
+    /// gives up. Dropping the upload stops it.
     pub async fn run<T>(
         &self,
-        time_left: Duration,
+        clock: &SaveClock,
         upload: impl Future<Output = T>,
     ) -> Result<T, UploadStopped> {
-        // A cancel or the deadline that came in the same poll as the upload's end wins.
+        // A cancel or the clock that came in the same poll as the upload's end wins.
         tokio::select! {
             biased;
             () = self.cancelled() => Err(UploadStopped::Cancelled),
-            () = tokio::time::sleep(time_left) => Err(UploadStopped::TimedOut),
+            expired = clock.expired() => Err(UploadStopped::GaveUp(expired)),
             done = upload => Ok(done),
         }
     }
@@ -221,6 +230,20 @@ impl Drop for AutosaveSlot {
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// A cancel of one save never reaches a later save in the Sandbox's slot.
+    #[test]
+    fn a_cancel_of_a_save_leaves_the_save_after_it_alone() {
+        let (slots, id) = (AutosaveSlots::default(), Uuid::from_u128(1));
+        let first = slots.begin(id, SaveKind::Snapshot, (1, 1)).unwrap();
+        let of_first = first.cancel_handle();
+        drop(first);
+        let later = slots.begin(id, SaveKind::Autosave, (1, 1)).unwrap();
+        slots.cancel_this(id, &of_first);
+        assert!(!later.is_cancelled());
+        slots.cancel_this(id, &later.cancel_handle());
+        assert!(later.is_cancelled());
+    }
 
     #[test]
     fn one_autosave_per_sandbox_until_the_slot_is_dropped() {
@@ -345,7 +368,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn upload_runs_to_its_end_or_is_dropped_on_cancel_and_on_deadline() {
+    async fn upload_runs_to_its_end_or_is_dropped_on_cancel_and_when_its_clock_gives_up() {
         let slots = AutosaveSlots::default();
         let id = Uuid::from_u128(9);
         let never_ending_upload = |dropped: &Arc<AtomicBool>| {
@@ -356,8 +379,9 @@ mod tests {
             }
         };
 
+        let long = SaveClock::with(Instant::now(), Duration::from_secs(60), Duration::from_secs(600));
         let slot = slots.begin(id, SaveKind::Autosave, (1, 1)).unwrap();
-        assert_eq!(slot.run(Duration::from_secs(60), async { 7 }).await, Ok(7));
+        assert_eq!(slot.run(&long, async { 7 }).await, Ok(7));
 
         let dropped = Arc::new(AtomicBool::new(false));
         let canceller = slots.clone();
@@ -365,20 +389,21 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
             canceller.cancel(id);
         });
-        let stopped = slot.run(Duration::from_secs(60), never_ending_upload(&dropped)).await;
+        let stopped = slot.run(&long, never_ending_upload(&dropped)).await;
         assert_eq!(stopped, Err(UploadStopped::Cancelled));
         assert!(dropped.load(Ordering::SeqCst), "a cancelled upload must be dropped");
 
         // A cancel stays: a later run of a cancelled save is cancelled at once.
         let dropped = Arc::new(AtomicBool::new(false));
-        assert_eq!(slot.run(Duration::from_secs(60), never_ending_upload(&dropped)).await, Err(UploadStopped::Cancelled));
+        assert_eq!(slot.run(&long, never_ending_upload(&dropped)).await, Err(UploadStopped::Cancelled));
         drop(slot);
 
         let slot = slots.begin(id, SaveKind::Autosave, (1, 1)).unwrap();
         let dropped = Arc::new(AtomicBool::new(false));
-        let stopped = slot.run(Duration::from_millis(20), never_ending_upload(&dropped)).await;
-        assert_eq!(stopped, Err(UploadStopped::TimedOut));
-        assert!(dropped.load(Ordering::SeqCst), "an upload past its deadline must be dropped");
+        let stalls = SaveClock::with(Instant::now(), Duration::from_millis(20), Duration::from_secs(600));
+        let stopped = slot.run(&stalls, never_ending_upload(&dropped)).await;
+        assert_eq!(stopped, Err(UploadStopped::GaveUp(Expired::Stalled)));
+        assert!(dropped.load(Ordering::SeqCst), "an upload whose save stalled must be dropped");
     }
 
 }

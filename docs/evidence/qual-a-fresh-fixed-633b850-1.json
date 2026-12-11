@@ -1,0 +1,88 @@
+{
+ "experiment": "qual-a-fresh-fixed",
+ "git_commit": "633b850a75351961e5d835f3c49728a2d95cde5a",
+ "harness_commit": "633b850a75351961e5d835f3c49728a2d95cde5a",
+ "attempt": 1,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "build",
+  "prepare",
+  "control",
+  "join",
+  "login",
+  "wipe",
+  "smoke",
+  "check"
+ ],
+ "facts": {
+  "fixed_commit": "633b850a75351961e5d835f3c49728a2d95cde5a",
+  "tarball_sha256": {
+   "t-fixed": "56108237001aa058e0b12de68735cb32077277cadbfa6dbc1c6482faf5e298a4"
+  },
+  "program_sha256": {
+   "p-fixed-ortam-control": "1cdea11090cbe2ff69deee20147dae092a840c6fbade2e026bfcf50fb39a934f",
+   "p-fixed-ortam-node": "24f00b9abef43d1b9411d64f7e2284df9dd08e2ab34bb3152acbb452609ecada",
+   "p-fixed-ortam-ssh": "2c642a2a2e412503d92af6c5f5d4b834f76b0a35d5114ce341b81a275f28e186",
+   "p-fixed-ortam-guest": "606a4c048f1d9bf537a829426d81cc7985c7787e283c720c66c8595d686ca03d",
+   "p-fixed-ortam-resume": "1d7077cf4227f0cfe0d82e2198394f05544ed1b72c42f3c3b5ad7ad9fde3270e",
+   "p-fixed-ortam": "4e0e05b8b1c68cc5a3d832634731fb1c522caec80b5060ef0775d984c84ccd51"
+  },
+  "a_build_minutes": 3.1,
+  "a_release_version": "0.1.2",
+  "h_taken_out_of_mirror": {
+   "dr-1": true
+  },
+  "h_markers_written": {
+   "dr-1": 860
+  },
+  "h_drive_model": {
+   "dr-1": "SAMSUNG MZQLB960HAJR-00007"
+  },
+  "machine_kernel": {
+   "dr-1": "6.8.0-149-generic"
+  },
+  "machine_cpu": {
+   "dr-1": "Intel(R) Xeon(R) E-2176G CPU @ 3.70GHz"
+  },
+  "machine_threads": {
+   "dr-1": 12
+  },
+  "machine_memory_gib": {
+   "dr-1": 63
+  },
+  "operator_steps": "scripted from the docs",
+  "h_wipe_minutes": {
+   "dr-1": 17.3
+  },
+  "h_group_gib": {
+   "dr-1": 861.2
+  },
+  "h_lab_group": {
+   "dr-1": false
+  },
+  "h_markers_left_on_device": {
+   "dr-1": 0
+  },
+  "resume_active": {
+   "dr-1": true
+  },
+  "a_ssh_exit": 0,
+  "a_stop_save_status": "current",
+  "a_restarted_where_its_disk_is": true,
+  "a_start_same_bytes": true,
+  "h_markers_in_sandbox_disk": {
+   "dr-1": 0
+  },
+  "a_doctor_ok": {
+   "dr-1": true
+  },
+  "a_doctor_failed": {
+   "dr-1": []
+  },
+  "a_status_problems": []
+ },
+ "rejected": [],
+ "unexpected": []
+}

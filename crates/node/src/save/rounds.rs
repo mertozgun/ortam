@@ -1,6 +1,7 @@
 //! One save of a running disk, on its lane's thread (ADR 0025, point 7): the first cut and its
 //! whole slots, the plan and its moves, rounds until a last one, the upload from the lane.
 
+use crate::save_clock::Moved;
 use super::copy::{Bits, Cancel, Drives, LaneSource, Last, Pool, Rate, SLOT, SLOT_BLOCKS, Stage};
 use ortam_capture::cut::{Cut, Device, Disk, Known, Refused, Settled};
 use ortam_capture::guard::boot_ms;
@@ -193,6 +194,8 @@ pub struct Lane<'a> {
     pub hold: Duration,
     /// What the lane learns of copies is kept for saves on the same drives.
     pub drives: &'a Drives,
+    /// What the save moves, for its clock.
+    pub moved: Moved,
 }
 
 /// One save. `stage` is what the lane's thread waits for before it gives the lane back.
@@ -233,7 +236,7 @@ pub fn save<E: Env, D: Device>(
     report.compared = !by_marks;
     let prev = if report.incremental { env.prev_manifest()? } else { None };
     let reference = Arc::new(reference);
-    let shared = Arc::new(Stage::new(view, lane.file, lane.table.clone(), reference.clone(), lane.cancel.clone(), lane.pool.busy())?);
+    let shared = Arc::new(Stage::new(view, lane.file, lane.table.clone(), reference.clone(), lane.cancel.clone(), lane.pool.busy())?.moving(lane.moved.clone()));
     *stage = Some(shared.clone());
     let stage = &*shared;
     lane.pool.set(Some(shared.clone()));

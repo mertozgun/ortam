@@ -249,25 +249,43 @@ pub async fn require_api_key(
     next: Next,
 ) -> Response {
     let (path, route) = crate::route_access(table, &req);
+    // The connection counts as logged in while its requests carry a valid key: one without,
+    // or with a revoked key, makes it give way to newcomers again (`ortam_pki::serve`).
+    let connection = req.extensions().get::<Peer>().cloned();
+    let logged_out = || {
+        if let Some(connection) = &connection {
+            connection.logged_out();
+        }
+    };
     let Some((access, keyed)) = route else {
+        logged_out();
         return api_err(StatusCode::METHOD_NOT_ALLOWED, "method not allowed").into_response();
     };
     if access == Access::Public {
+        logged_out();
         return next.run(req).await;
     }
-    let Some(peer) = req.extensions().get::<Peer>().map(|peer| peer.addr.ip()) else {
+    let Some(connection) = connection.clone() else {
         error!(event = "auth_error", path, "the router is not served by ortam_pki::serve");
         return api_err(StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response();
     };
+    let peer = connection.addr.ip();
     // A source with too many refused keys still has its key checked, and only a request that
     // fails the check gets the `429`: clients behind one address (the Sandboxes of a server,
     // an office) must not be locked out by one of them. The check is one indexed lookup and
     // runs before any body is read, so the listener's connection caps bound what it costs.
     let throttled = throttle.refusal(peer);
     let caller = match (authenticate(db, req.headers()).await, throttled) {
-        (Ok(Ok(caller)), _) => caller,
-        (Ok(Err(_)), Some(refusal)) => return refusal,
+        (Ok(Ok(caller)), _) => {
+            connection.logged_in();
+            caller
+        }
+        (Ok(Err(_)), Some(refusal)) => {
+            logged_out();
+            return refusal;
+        }
         (Ok(Err(failure)), None) => {
+            logged_out();
             // A request without any key is not a refused key.
             if failure.reason != "missing_authorization" {
                 throttle.failed(peer, "api_key");
@@ -286,6 +304,7 @@ pub async fn require_api_key(
                 .into_response();
         }
         (Err(e), _) => {
+            logged_out();
             error!(event = "auth_error", method = %req.method(), path, "API key lookup failed: {e}");
             return api_err(StatusCode::INTERNAL_SERVER_ERROR, "internal error").into_response();
         }

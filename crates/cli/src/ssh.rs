@@ -29,7 +29,7 @@ use uuid::Uuid;
 /// How long a lookup waits for a start someone else began: as long as the API gives a start.
 /// Counted from when the start is first seen, not from the lookup: the lookup's own start can
 /// first wait minutes for room.
-const START_WAIT: Duration = Duration::from_secs(300);
+const START_WAIT: Duration = crate::api::PROGRESS_TIMEOUT;
 const START_POLL: Duration = Duration::from_millis(500);
 /// A host's block is written at every connection to it. One not written for this long is
 /// of a Sandbox nobody connects to any more, and is removed.
@@ -515,7 +515,7 @@ pub async fn prepare(
                 if view.state == "Stopped" {
                     note!("ortam: starting {label}");
                 }
-                match api.post::<Value>(&format!("{path}/start"), None).await {
+                match api.post_start::<Value>(&format!("{path}/start"), None).await {
                     Ok(started) => {
                         if let Some(from) = started["recovered_from"].as_str() {
                             note!(

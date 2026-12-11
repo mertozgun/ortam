@@ -11,8 +11,14 @@ use std::time::{Duration, Instant};
 
 /// The largest page the API serves.
 const PAGE_SIZE: usize = 200;
-/// Stop waits for the disk to be saved, which the API allows ten minutes.
+/// A change the API answers from the database, or with one call to a server that does not save.
 const CHANGE_TIMEOUT: Duration = Duration::from_secs(660);
+/// A change bounded by progress: one that may start a Sandbox (Start, an Execute that wakes one),
+/// which the API answers when the Sandbox runs, after a Start that goes forward up to an hour and
+/// what it may do before it sends the Start (the contract's Start: 4,200 s); or one that saves a
+/// disk (Stop, Snapshot, promote), which it answers once the save that goes on up to an hour is
+/// committed. A minute more for the way there and back.
+pub const PROGRESS_TIMEOUT: Duration = Duration::from_secs(4260);
 /// Reads are answered from the database, or by one short call to a server.
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -23,7 +29,7 @@ const FIRST_RETRY_PAUSE: Duration = Duration::from_millis(500);
 /// How long a change waits, from the first such answer, while the API says that no server can
 /// take it right now and when to ask again (`503` with `Retry-After`). A server that wipes the
 /// space a Start needs can take minutes, and says how long. This time is not counted in
-/// `CHANGE_TIMEOUT`, so the try after the wait still has all of it.
+/// the change's own timeout, so the try after the wait still has all of it.
 const REFUSED_WAIT: Duration = Duration::from_secs(600);
 /// The header that makes sending a change again safe: the API runs a request it has seen
 /// under the same key at most once at a time, and answers a repeat of one that succeeded with
@@ -225,6 +231,9 @@ impl Api {
             )]))
             .user_agent(concat!("ortam/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(CONNECT_TIMEOUT)
+            // A Start can take an hour to answer: probes keep the connection known to the
+            // firewalls and NATs on the way.
+            .tcp_keepalive(Duration::from_secs(30))
             // The API answers from the address it was given. A redirect would carry the key
             // to wherever it points, over plain HTTP too.
             .redirect(reqwest::redirect::Policy::none());
@@ -282,6 +291,17 @@ impl Api {
         self.call(Method::POST, path, body).await
     }
 
+    /// [`Api::post`] of a change that may start a Sandbox, given [`PROGRESS_TIMEOUT`].
+    pub async fn post_start<T: DeserializeOwned>(&self, path: &str, body: Option<&Value>) -> Result<T> {
+        self.call_until(Method::POST, path, body, None, PROGRESS_TIMEOUT).await
+    }
+
+    /// [`Api::post`] of a change that saves a disk (a Stop, a Snapshot, a promote): a save is
+    /// bounded by its progress and the same hour as a Start, so it is given [`PROGRESS_TIMEOUT`] too.
+    pub async fn post_save<T: DeserializeOwned>(&self, path: &str, body: Option<&Value>) -> Result<T> {
+        self.call_until(Method::POST, path, body, None, PROGRESS_TIMEOUT).await
+    }
+
     /// One request of a command. A read is sent once. A change is sent with a new
     /// `Idempotency-Key` and, when no answer comes or the API cannot take it right now, sent
     /// again under the same key, so it takes effect once however many tries it needs. All
@@ -293,17 +313,17 @@ impl Api {
         path: &str,
         body: Option<&Value>,
     ) -> Result<T> {
-        self.call_until(method, path, body, None).await
+        self.call_until(method, path, body, None, CHANGE_TIMEOUT).await
     }
 
-    /// [`Api::post`] whose waits before sending again end when `stop` turns `true`.
-    pub async fn post_until<T: DeserializeOwned>(
+    /// [`Api::post_start`] whose waits before sending again end when `stop` turns `true`.
+    pub async fn post_start_until<T: DeserializeOwned>(
         &self,
         path: &str,
         body: Option<&Value>,
         stop: &StopWaiting,
     ) -> Result<T> {
-        self.call_until(Method::POST, path, body, Some(stop)).await
+        self.call_until(Method::POST, path, body, Some(stop), PROGRESS_TIMEOUT).await
     }
 
     async fn call_until<T: DeserializeOwned>(
@@ -312,12 +332,13 @@ impl Api {
         path: &str,
         body: Option<&Value>,
         stop: Option<&StopWaiting>,
+        timeout: Duration,
     ) -> Result<T> {
         if method == Method::GET {
             return self.send(method, path, body, None, READ_TIMEOUT).await;
         }
         let key = uuid::Uuid::new_v4().to_string();
-        let mut give_up = Instant::now() + CHANGE_TIMEOUT;
+        let mut give_up = Instant::now() + timeout;
         let (mut retries, mut pause) = (RETRIES, FIRST_RETRY_PAUSE);
         // Whether any try so far may have reached the API. No later failure takes that back
         // (a refusal can come from in front of the handler that ran the earlier try), so the

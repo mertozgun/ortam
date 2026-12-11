@@ -116,6 +116,7 @@ esac
 RUNUSER = """#!/bin/sh
 case "$*" in
     "-u postgres -- env -i PATH="*" pgbackrest "*) shift 3; exec "$@" ;;
+    "-u postgres -- pgbackrest "*) shift 3; exec "$@" ;;
     "-u ortam-control -- "*" check --schema")
         cp "$4" "$ROOT/checked-program"
         ls -l "$4" | cut -c1-10 >"$ROOT/checked-mode"
@@ -151,9 +152,24 @@ except OSError:
     sys.exit(1)
 """
 
+# `ip -4 -o addr show [scope global]`, for the addresses in $ROOT/addresses, each with its
+# interface; loopback's are of scope host.
+IP = """#!/bin/sh
+case "$*" in "-4 -o addr show" | "-4 -o addr show scope global") ;; *) echo "unexpected: ip $*" >&2; exit 1 ;; esac
+n=1
+while read -r a dev; do
+scope=global
+case "$a" in 127.*) scope=host ;; esac
+[ "$scope" = global ] || [ "$*" = "-4 -o addr show" ] || continue
+echo "$n: $dev    inet $a/24 brd 0.0.0.0 scope $scope $dev\\       valid_lft forever preferred_lft forever"
+n=$((n + 1))
+done <"$ROOT/addresses"
+"""
+
 PROGRAMS = ["ortam-control", "ortam", "ortam-node", "ortam-resume", "ortam-guest", "ortam-ssh"]
 UNITS = ["ortam-control.service", "ortam-backup@.service", "ortam-backup-full.timer",
-         "ortam-resume@.service", "ortam-node.service", "ortam-ssh.service", "ortam-vm.slice"]
+         "ortam-resume@.service", "ortam-node.service", "ortam-ssh.service", "ortam-vm.slice",
+         "ortam-vm-.service.d/shutdown.conf"]
 # Every file of a release on a machine, below $ROOT, and where the release has it.
 FILES = ([(f"bin/{p}", f"release/bin/{p}") for p in PROGRAMS] + [(f"units/{u}", f"release/deploy/systemd/{u}") for u in UNITS]
          + [("sbin/ortam-doctor", "release/deploy/doctor.sh"), ("sbin/ortam-backup", "release/deploy/pgbackrest/backup-and-report.sh")])
@@ -175,6 +191,9 @@ class Harness(unittest.TestCase):
         for d in ("units", "bin", "sbin", "proc", "running", "enabled", "reload-due", "etc/udev/rules.d"):
             os.makedirs(os.path.join(self.root, d))
         self.write("stubs/systemctl", SYSTEMCTL, 0o755)
+        # One address of its own, besides loopback's (Listeners gives others).
+        self.write("stubs/ip", IP, 0o755)
+        self.write("addresses", "127.0.0.1 lo\n192.0.2.10 eth0\n")
         # Its calls kept apart from systemctl's: only an upgrade of a node makes them.
         self.write("stubs/udevadm", '#!/bin/sh\necho "udevadm $*" >>"$ROOT/udevadm"\n', 0o755)
         self.write("stubs/stat", STAT, 0o755)
@@ -192,8 +211,12 @@ class Harness(unittest.TestCase):
 
     @staticmethod
     def program(name, release):
-        """A program of a release: it says its version as the release's programs do."""
-        return f"#!/bin/sh\n# {name} {release}\necho '{name} 0.1.0-{release}'\n"
+        """A program of a release: it says its version as the release's programs do. ortam-node
+        enrollment answers what $ROOT/enrolled holds, as Control would, or fails without it."""
+        enrollment = ('[ "$1" != enrollment ] || { echo "enrollment by $0: $*" >>"$ROOT/calls"; '
+                      '[ -e "$ROOT/enrolled" ] || { echo "Error: Control refused (404 Not Found): " >&2; exit 1; }; '
+                      'cat "$ROOT/enrolled"; exit; }\n') if name == "ortam-node" else ""
+        return f"#!/bin/sh\n# {name} {release}\n{enrollment}echo '{name} 0.1.0-{release}'\n"
 
     def write(self, path, text, mode=0o644):
         path = os.path.join(self.root, path)
@@ -371,6 +394,18 @@ class Upgrade(Harness):
         self.assertEqual(self.setup("upgrade_main").returncode, 0)
         self.assertEqual(os.listdir(os.path.join(self.root, "etc/udev/rules.d")), [])
         self.assertFalse(self.exists("udevadm"))
+
+    def test_an_upgrade_from_a_release_without_the_drop_in_of_the_vm_units_installs_it(self):
+        # The release before had no drop-in for the VM units, nor its directory.
+        self.installed(control=True, node=True)
+        drop_in = "units/ortam-vm-.service.d/shutdown.conf"
+        self.remove(drop_in)
+        os.rmdir(os.path.join(self.root, "units/ortam-vm-.service.d"))
+        self.write("etc/ortam/installed", "".join(f"{line}\n" for line in self.read("etc/ortam/installed").splitlines() if not line.endswith(drop_in)))
+        ran = self.setup("upgrade_main")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertEqual(self.read(drop_in), self.read("release/deploy/systemd/ortam-vm-.service.d/shutdown.conf"))
+        self.assert_release_new("control node")
 
     def test_an_interrupted_upgrade_is_finished_from_the_release_it_was_upgrading_to(self):
         self.installed(control=True, node=True)
@@ -820,6 +855,92 @@ class SetupSteps(Harness):
         self.assertIn(f"--backup-bucket elsewhere differs from the recorded backups: setup does not change a setting; see {self.root}/etc/pgbackrest.conf", ran.stderr)
         self.assertIn("repo1-s3-bucket=backups", self.read("etc/pgbackrest.conf").splitlines())
 
+    def test_a_backup_bucket_that_holds_a_repository_already_is_refused_before_the_keys_are_shown(self):
+        self.write("stubs/dpkg-query", "#!/bin/sh\necho ' /etc/pgbackrest.conf 00000000000000000000000000000000'\n", 0o755)
+        self.write("etc/ortam/control/s3.credentials", "access_key=AK\nsecret_key=SK\n")
+        # `repo-ls <path>` with the configuration it is given: what $ROOT/repo/<bucket>/<path> lists, or
+        # its exit code in $ROOT/repo-ls-fails. The configuration is kept to be looked at. Run
+        # with `env -i`: $ROOT is written in.
+        self.write("stubs/pgbackrest", f'#!/bin/sh\nROOT={self.root}\n'
+                   'case "$*" in *repo-ls*) ;; *) exit 0 ;; esac\n'
+                   'cp "${1#--config=}" "$ROOT/repo-ls-config"\n'
+                   'ls -l "${1#--config=}" | cut -c1-10 >"$ROOT/repo-ls-mode"\n'
+                   '[ ! -e "$ROOT/repo-ls-fails" ] || { echo "ERROR: [039]: no answer" >&2; exit "$(cat "$ROOT/repo-ls-fails")"; }\n'
+                   'for last; do :; done\n'
+                   'bucket=$(sed -n "s/^repo1-s3-bucket=//p" "${1#--config=}")\n'
+                   'cat "$ROOT/repo/$bucket/$last" 2>/dev/null || true\n', 0o755)
+        self.write("repo/backups/archive/ortam", "16-1\narchive.info\narchive.info.copy\n")
+        ran = self.setup("eval", 'S3_ENDPOINT=https://fsn1.example.com S3_REGION=fsn1 S3_BUCKET=sandboxes BACKUP_BUCKET=backups; '
+                                 'pgbackrest_config; key_copy() { echo "shown"; }; key_copy', ROOT=self.root)
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn("setup: the backup bucket backups already holds a pgBackRest repository of stanza ortam", ran.stderr)
+        self.assertIn("Give --backup-bucket an empty bucket of its own", ran.stderr)
+        self.assertNotIn("shown", ran.stdout)
+        self.assertEqual([f for f in os.listdir(os.path.join(self.root, "etc")) if f.startswith("pgbackrest.conf")], [])
+        # It asked with the configuration that would have been written, keys and all, in a file
+        # only postgres reads (made so before the keys went in).
+        self.assertIn("repo1-s3-bucket=backups", self.read("repo-ls-config").splitlines())
+        self.assertIn("repo1-s3-key=AK", self.read("repo-ls-config").splitlines())
+        self.assertEqual(self.read("repo-ls-mode"), "-rw-r-----\n")
+        self.assertRegex(self.read("chowns"), r"^postgres:postgres \S+/etc/pgbackrest\.conf\.\S+$")
+        # Another bucket: on.
+        ran = self.pgbackrest_config("other")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn("repo1-s3-bucket=other", self.read("etc/pgbackrest.conf").splitlines())
+        # A run again, or a restore, has the configuration: the repository is its own, and
+        # the bucket is not listed.
+        self.write("repo/other/archive/ortam", "16-1\narchive.info\n")
+        self.remove("repo-ls-config")
+        ran = self.pgbackrest_config("")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn("is in place", ran.stdout)
+        self.assertFalse(self.exists("repo-ls-config"))
+        self.remove("etc/pgbackrest.conf")
+        self.remove("repo/backups/archive/ortam")
+        self.write("repo/backups/backup/ortam", "backup.info\nbackup.info.copy\n")
+        ran = self.pgbackrest_config("backups")
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn("already holds a pgBackRest repository", ran.stderr)
+        self.assertFalse(self.exists("etc/pgbackrest.conf"))
+        # A bucket that cannot be listed: stanza-create will say why.
+        self.write("repo-ls-fails", "39")
+        ran = self.pgbackrest_config("backups")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn("repo1-s3-bucket=backups", self.read("etc/pgbackrest.conf").splitlines())
+        # Empty: written.
+        self.remove("etc/pgbackrest.conf")
+        self.remove("repo-ls-fails")
+        self.remove("repo/backups/backup/ortam")
+        ran = self.pgbackrest_config("backups")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn("repo1-s3-bucket=backups", self.read("etc/pgbackrest.conf").splitlines())
+
+    def test_a_stanza_that_does_not_match_is_named_and_what_pgbackrest_decrypted_is_shown_escaped(self):
+        self.write("etc/pgbackrest.conf", "[global]\nrepo1-s3-bucket=backups\n[ortam]\npg1-path=/x\n")
+        garbage = "printf 'ERROR: [029]: unable to load info file: key/value found outside of section at line 1: \\273\\033[2J\\001\\n' >&2"
+        for code, said in ((29, "setup: pgBackRest could not create the stanza ortam (exit 29; its error is above). This usually means that the repository in the backup bucket backups was not made with this server's database and the passphrase in"),
+                           (95, "(exit 95; its error is above). This usually means"),
+                           (28, "(exit 28; its error is above). This usually means"),
+                           (56, "setup: pgBackRest could not create the stanza ortam (exit 56; its error is above)\n")):
+            self.write("stubs/pgbackrest", f'#!/bin/sh\ncase "$*" in\n'
+                       f'  *stanza-create*) {garbage}; exit {code} ;;\n'
+                       f'  *help*) echo "current: backups" ;;\n'
+                       f'  *) echo "unexpected: pgbackrest $*" >&2; exit 1 ;;\nesac\n', 0o755)
+            ran = subprocess.run(["bash", "-c", SETUP, f"{self.release}/deploy/test", "pgbackrest_stanza"],
+                                 env={**os.environ, "ROOT": self.root, "RELEASE": self.release, "PATH": f"{self.root}/stubs:{os.environ['PATH']}"},
+                                 capture_output=True)
+            stderr = ran.stderr.decode("ascii")
+            self.assertEqual(ran.returncode, 1, stderr)
+            self.assertIn("key/value found outside of section at line 1: \\xbb\\x1b[2J\\x01", stderr)
+            self.assertIn(said, stderr)
+            self.assertEqual("This usually means" in stderr, code != 56, stderr)
+            self.assertNotIn("archiving works", ran.stdout.decode())
+        self.write("stubs/pgbackrest", '#!/bin/sh\necho "pgbackrest $*" >>"$ROOT/pgbackrest-calls"\n', 0o755)
+        ran = self.setup("pgbackrest_stanza")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn("archiving works", ran.stdout)
+        self.assertEqual([line.split()[-1] for line in self.read("pgbackrest-calls").splitlines()], ["stanza-create", "check"])
+
     def test_a_backup_bucket_given_is_another_than_the_sandboxes(self):
         # Checked with the other settings, before anything is written. Not given, only where a
         # pgBackRest configuration of the stanza is there (a restore's).
@@ -907,6 +1028,185 @@ class SetupServices(Harness):
             # Not recorded until the run that restarts it finished (control_main, at its end).
             self.assertEqual(self.record()[0]["parts"], "node")
             self.setup("record_with", "control")
+
+
+class Listeners(Harness):
+    """Control's internal listener and a node's RPC listener are put on the address the servers
+    know them by, when it is an IPv4 address of the machine; on every address otherwise, said."""
+
+
+    NODE_ENV = 'ORTAM_NODE_ARGS="--node-id node-1 --listen 0.0.0.0:9101 --control-url https://10.0.0.9:8081 --vg ortam_vg"\n'
+    EVERY = "listens on every address of this machine"
+
+    def setUp(self):
+        super().setUp()
+        # A Sandbox's interface's address too, which goes with its VM.
+        self.write("addresses", "127.0.0.1 lo\n192.0.2.10 eth0\n10.0.0.5 eth1\n10.200.2.169 otap170\n")
+
+    def control_settings(self, internal):
+        return self.setup("eval", f"ADDRESS=control.example S3_ENDPOINT=https://s3.example S3_REGION=r1 S3_BUCKET=sandboxes "
+                                  f"BACKUP_BUCKET=backups S3_CREDENTIALS=creds INTERNAL_ADDRESS={internal}; control_settings")
+
+    def test_control_s_internal_listener_is_put_on_the_address_given(self):
+        ran = self.control_settings("10.0.0.5")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn(" --internal-listen 10.0.0.5:8081 ", self.read("etc/ortam/control.env"))
+        self.assertNotIn(self.EVERY, ran.stdout)
+        # Run again: the same, or none, is taken; another is refused, as every setting recorded.
+        for internal in ("10.0.0.5", ""):
+            ran = self.control_settings(internal)
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        ran = self.control_settings("192.0.2.10")
+        self.assertEqual(ran.returncode, 1)
+        self.assertIn("--internal-address 192.0.2.10 differs from the recorded 10.0.0.5", ran.stderr)
+        self.assertIn(" --internal-listen 10.0.0.5:8081 ", self.read("etc/ortam/control.env"))
+
+    def test_an_internal_address_not_of_this_machine_is_refused(self):
+        for internal in ("198.51.100.7", "control.example", "10.0.0.50", "10.200.2.169"):
+            ran = self.control_settings(internal)
+            self.assertEqual(ran.returncode, 1, internal)
+            self.assertIn(f"--internal-address {internal} is not an IPv4 address of this machine", ran.stderr)
+            self.assertIn("or 0.0.0.0 if they reach it through NAT", ran.stderr)
+            self.assertFalse(self.exists("etc/ortam/control.env"))
+
+    def test_a_machine_with_more_than_one_address_needs_an_internal_address(self):
+        ran = self.control_settings("")
+        self.assertEqual(ran.returncode, 1)
+        self.assertIn("this machine has more than one IPv4 address (192.0.2.10 10.0.0.5): give --internal-address", ran.stderr)
+        self.assertFalse(self.exists("etc/ortam/control.env"))
+        # Every address, when told so: recorded, and taken again.
+        for internal in ("0.0.0.0", "0.0.0.0", ""):
+            ran = self.control_settings(internal)
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+            self.assertIn(" --internal-listen 0.0.0.0:8081 ", self.read("etc/ortam/control.env"))
+            self.assertIn("\nORTAM_INTERNAL_ADDRESS=0.0.0.0\n", self.read("etc/ortam/control.env"))
+        ran = self.control_settings("10.0.0.5")
+        self.assertEqual(ran.returncode, 1)
+        self.assertIn("--internal-address 10.0.0.5 differs from the recorded 0.0.0.0", ran.stderr)
+
+    def test_a_machine_with_one_address_listens_on_every_address_without_one(self):
+        # Every address is that one: no Sandbox reaches the listener at another.
+        self.write("addresses", "127.0.0.1 lo\n192.0.2.99 lo\n192.0.2.10 eth0\n10.200.2.169 otap170\n")
+        ran = self.control_settings("")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn(" --internal-listen 0.0.0.0:8081 ", self.read("etc/ortam/control.env"))
+        self.assertNotIn(self.EVERY, ran.stdout)
+
+    def first_node_setup(self):
+        self.installed(control=False, node=True, old="new")
+        for path, source in FILES:
+            self.write(path, self.read(source), 0o755 if path.startswith(("bin/", "sbin/")) else 0o644)
+        self.remove("etc/ortam/node.env")
+        self.calls()
+        return self.setup("eval", "node_id() { echo node-1; }; wipe_progress() { :; }; CONTROL_ADDRESS=10.0.0.9; node_units")
+
+    def test_a_new_node_listens_on_the_address_it_is_enrolled_at(self):
+        self.write("enrolled", "10.0.0.5:9101\n")
+        ran = self.first_node_setup()
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn('"--node-id node-1 --listen 10.0.0.5:9101 --control-url https://10.0.0.9:8081 --vg ortam_vg"', self.read("etc/ortam/node.env"))
+        self.assertNotIn(self.EVERY, ran.stdout)
+        # Asked with the node's identity, before the node starts.
+        calls = self.calls()
+        self.assertEqual(calls[0], f"enrollment by {self.root}/bin/ortam-node: enrollment --node-id node-1 "
+                                   f"--control-url https://10.0.0.9:8081 --identity-dir {self.root}/var/lib/ortam/identity")
+        self.assertLess(0, calls.index("start ortam-node.service with ortam-node new"))
+        # Settings written are kept: Control is not asked again.
+        ran = self.setup("eval", "node_id() { echo node-1; }; wipe_progress() { :; }; CONTROL_ADDRESS=10.0.0.9; node_units")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertFalse([c for c in self.calls() if c.startswith("enrollment")])
+
+    def test_a_new_node_not_enrolled_at_an_address_of_this_machine_listens_on_every_address(self):
+        for enrolled, said in (("198.51.100.7:9101", "the node is enrolled at 198.51.100.7:9101, which is not port 9101 of an IPv4 address of this machine"),
+                               ("node-1.example.com:9101", "the node is enrolled at node-1.example.com:9101, which is not port 9101 of an IPv4 address of this machine"),
+                               (None, "Control did not say the address it calls the node at (Error: Control refused (404 Not Found): )")):
+            if enrolled:
+                self.write("enrolled", enrolled + "\n")
+            elif self.exists("enrolled"):
+                self.remove("enrolled")
+            ran = self.first_node_setup()
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+            self.assertIn(" --listen 0.0.0.0:9101 ", self.read("etc/ortam/node.env"))
+            self.assertIn(f"ortam-node {self.EVERY} (0.0.0.0:9101): {said}", ran.stdout)
+
+    def upgrade(self, node_env):
+        self.installed(control=False, node=True)
+        self.write("etc/ortam/node.env", node_env)
+        ran = self.setup("upgrade_main")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        return ran
+
+    def test_upgrade_puts_a_node_on_every_address_on_the_one_it_is_enrolled_at(self):
+        self.write("enrolled", "10.0.0.5:9101\n")
+        ran = self.upgrade(self.NODE_ENV)
+        self.assertEqual(self.read("etc/ortam/node.env"), self.NODE_ENV.replace("--listen 0.0.0.0:9101", "--listen 10.0.0.5:9101"))
+        self.assertNotIn(self.EVERY, ran.stdout)
+        # Asked with this release's ortam-node, before the node stops; started again with it.
+        calls = self.calls()
+        asked = [c for c in calls if c.startswith("enrollment")]
+        self.assertEqual(asked, [f"enrollment by {self.release}/bin/ortam-node: enrollment --node-id node-1 "
+                                 f"--control-url https://10.0.0.9:8081 --identity-dir {self.root}/var/lib/ortam/identity"])
+        self.assertLess(calls.index(asked[0]), calls.index("stop ortam-node.service"))
+        self.assertIn("start ortam-node.service with ortam-node new", calls)
+        # The option's other spelling too, and a port of the operator's, kept.
+        ran = self.upgrade(self.NODE_ENV.replace("--listen 0.0.0.0:9101", "--listen=0.0.0.0:9101"))
+        self.assertIn(" --listen=10.0.0.5:9101 ", self.read("etc/ortam/node.env"))
+        ran = self.upgrade(self.NODE_ENV.replace("--listen 0.0.0.0:9101", "--listen\t0.0.0.0:9101"))
+        self.assertIn(" --listen\t10.0.0.5:9101 ", self.read("etc/ortam/node.env"))
+        ran = self.upgrade('ORTAM_NODE_ARGS=--listen 0.0.0.0:9101 --node-id node-1 --control-url https://10.0.0.9:8081\n')
+        self.assertEqual(self.read("etc/ortam/node.env"), 'ORTAM_NODE_ARGS=--listen 10.0.0.5:9101 --node-id node-1 --control-url https://10.0.0.9:8081\n')
+        self.write("enrolled", "10.0.0.5:19101\n")
+        ran = self.upgrade(self.NODE_ENV.replace("0.0.0.0:9101", "0.0.0.0:19101"))
+        self.assertIn(" --listen 10.0.0.5:19101 ", self.read("etc/ortam/node.env"))
+        # Single quotes, as systemd takes them too; and the port setup waits on is the one in it.
+        ran = self.upgrade("ORTAM_NODE_ARGS='--listen 0.0.0.0:19101 --node-id node-1 --control-url https://10.0.0.9:8081'\n")
+        self.assertEqual(self.read("etc/ortam/node.env"), "ORTAM_NODE_ARGS='--listen 10.0.0.5:19101 --node-id node-1 --control-url https://10.0.0.9:8081'\n")
+        self.assertEqual(self.setup("node_port").stdout, "19101\n")
+
+    def test_upgrade_leaves_a_node_on_an_address_of_its_own_or_when_it_cannot_learn_one(self):
+        self.write("enrolled", "10.0.0.5:9101\n")
+        own = self.NODE_ENV.replace("--listen 0.0.0.0:9101", "--listen 192.0.2.10:9101")
+        self.upgrade(own)
+        self.assertEqual(self.read("etc/ortam/node.env"), own)
+        self.assertFalse([c for c in self.calls() if c.startswith("enrollment")])
+        for enrolled, said in (("198.51.100.7:9101", "the node is enrolled at 198.51.100.7:9101, which is not port 9101 of an IPv4 address of this machine"),
+                               ("10.0.0.5:19101", "the node is enrolled at 10.0.0.5:19101, which is not port 9101 of an IPv4 address of this machine"),
+                               ("10.200.2.169:9101", "the node is enrolled at 10.200.2.169:9101, which is not port 9101 of an IPv4 address of this machine"),
+                               (None, "Control did not say the address it calls the node at (Error: Control refused (404 Not Found): ); "
+                                      "when it answers, run sudo deploy/setup.sh upgrade from this release")):
+            if enrolled:
+                self.write("enrolled", enrolled + "\n")
+            else:
+                self.remove("enrolled")
+            ran = self.upgrade(self.NODE_ENV)
+            self.assertEqual(self.read("etc/ortam/node.env"), self.NODE_ENV)
+            self.assertIn(f"ortam-node {self.EVERY} (0.0.0.0:9101): {said}", ran.stdout)
+            # Said again at the end, after what the doctor prints.
+            self.assertIn(f"\nNote: ortam-node {self.EVERY} (0.0.0.0:9101): {said}", ran.stdout.split("run this release")[1])
+            self.assertTrue(ran.stdout.endswith("This machine runs release new.\n"), ran.stdout)
+        # Once Control answers, the upgrade run again puts it there.
+        self.write("enrolled", "10.0.0.5:9101\n")
+        ran = self.setup("upgrade_main")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertEqual(self.read("etc/ortam/node.env"), self.NODE_ENV.replace("--listen 0.0.0.0:9101", "--listen 10.0.0.5:9101"))
+
+    def test_upgrade_leaves_control_s_internal_listener_and_says_when_it_is_on_every_address(self):
+        one = "127.0.0.1 lo\n192.0.2.10 eth0\n10.200.2.169 otap170\n"
+        two = "127.0.0.1 lo\n192.0.2.10 eth0\n10.0.0.5 eth1\n"
+        for listen, accepted, addresses, said in (("0.0.0.0:8081", "", two, True), ("'0.0.0.0:8081'", "", two, True), ("10.0.0.5:8081", "", two, False),
+                                                  ("0.0.0.0:8081", "0.0.0.0", two, False), ("0.0.0.0:8081", "", one, False)):
+            self.installed(control=True, node=False)
+            self.write("addresses", addresses)
+            # A control.env of a release before this one has no ORTAM_INTERNAL_ADDRESS, and the
+            # caller's environment does not stand in for it.
+            accepted_line = f"ORTAM_INTERNAL_ADDRESS={accepted}\n" if accepted else ""
+            env = (f'ORTAM_API_URL=https://control.example:8443\n{accepted_line}'
+                   f'ORTAM_CONTROL_ARGS="--listen 0.0.0.0:8443 --internal-listen {listen}"\n')
+            self.write("etc/ortam/control.env", env)
+            ran = self.setup("upgrade_main", ORTAM_INTERNAL_ADDRESS="0.0.0.0")
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+            self.assertEqual(self.read("etc/ortam/control.env"), env)
+            self.assertEqual(f"Control's internal listener {self.EVERY} (0.0.0.0:8081): setup does not move it" in ran.stdout, said, (listen, accepted, ran.stdout))
 
 
 class StaleTemporaries(Harness):

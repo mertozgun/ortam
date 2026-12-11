@@ -14,9 +14,12 @@ mod identity;
 mod jail;
 mod kernel;
 mod net;
+mod progress;
 mod record;
 mod save;
+mod save_clock;
 mod saved;
+mod shutdown;
 mod spool;
 mod turns;
 mod udev;
@@ -50,7 +53,7 @@ use volumes::{Kind, Volumes};
 use ortam_proto::local;
 use ortam_proto::vsock::{Frame, GuestReq, GuestResp, read_frame, write_frame};
 use ortam_proto::{
-    AUTOSAVE_UPLOAD_DEADLINE_SECS, BaseLinkReq, BaseLinkResp, EvictableDisk, ManifestRef,
+    BaseLinkReq, BaseLinkResp, EvictableDisk, ManifestRef,
     NodeActivationReport, NodeDeleteSandboxReq, NodeDeleteSandboxResp, NodeDiscardQuarantineReq,
     MAX_EVICTIONS_PER_REQUEST, NodeDiscardQuarantineResp, NodeEvictDisksReq, NodeEvictDisksResp, NodeExecCancelReq,
     NodeExecReq, NodeExecStatusResp, NodeHeartbeatReq, NodeHeartbeatResp, NodePromoteQuarantineReq,
@@ -71,6 +74,7 @@ use std::net::SocketAddrV4;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
+use crate::save_clock::SaveClock;
 use std::time::{Duration, Instant};
 use tokio::sync::Mutex as AsyncMutex;
 use tracing::{debug, info, warn};
@@ -175,6 +179,8 @@ enum Command {
     /// Enrolls this server as a node, once, with a token from `ortam-control node-token`.
     /// Run it again with a new token when the certificate expired or the node was revoked.
     Join(identity::JoinArgs),
+    /// Prints the address Control calls this node at, as enrolled (`node-token --rpc-addr`).
+    Enrollment(identity::EnrollmentArgs),
     /// What a node set up on this host for its Sandboxes' network.
     #[command(subcommand)]
     Network(net::NetworkCommand),
@@ -303,6 +309,8 @@ struct NodeState {
     /// whether a Stop has begun. An idle Stop looks here after it has journaled Stopping, so a
     /// login and an idle Stop never both go ahead.
     login_handoffs: Arc<Mutex<BTreeMap<Uuid, Instant>>>,
+    /// How far each Start under way is, for the heartbeat.
+    starts: Arc<progress::Starts>,
     /// Each running VM's counter readings of the last minute, and its cgroup. Memory only:
     /// after a node restart nothing is known for a minute.
     activity: Arc<Mutex<BTreeMap<Uuid, VmActivity>>>,
@@ -328,6 +336,8 @@ struct NodeState {
     enrollment_trusted: Arc<AtomicBool>,
     /// The visits of the restore fence's passes under way (`FENCE_VISITS_OUTSTANDING`).
     fence_visits: Arc<tokio::sync::Semaphore>,
+    /// A shutdown of the server, once one has begun.
+    shutdown: Arc<shutdown::Shutdown>,
 }
 
 #[derive(Default)]
@@ -487,10 +497,12 @@ impl NodeState {
 
     /// Downloads and authenticates an S3 manifest using Control's short-lived presigned GET link
     /// (Decision 3: ZERO S3 keys on compute nodes, and URLs are never logged!).
+    /// What it downloads counts for `moved` (a save's clock: a manifest downloaded is progress).
     async fn fetch_and_open_manifest(
         &self,
         mref: &ManifestRef,
         base: &BaseRef,
+        moved: &save_clock::Moved,
     ) -> Result<RootManifest> {
         let key = decode_key_hex(&mref.key_hex).context("invalid ManifestRef key_hex")?;
         let bytes = self
@@ -498,6 +510,7 @@ impl NodeState {
             .get_url(&mref.get_url)
             .await
             .with_context(|| format!("download presigned manifest {}", mref.s3_key))?;
+        moved.add(bytes.len() as u64);
         ortam_storage::open_manifest(
             &bytes,
             &mref.sha256_hex,
@@ -528,8 +541,12 @@ impl NodeState {
             size_bytes: sealed_bytes.len() as u64,
         };
         let asked: Asked<PresignManifestPutResp> =
-            self.ask_for_links(op, "/internal/v1/uploads/presign-manifest", &req).await?;
+            self.ask_for_links(&op, "/internal/v1/uploads/presign-manifest", &req).await?;
+        let length = sealed_bytes.len() as u64;
         self.put_manifest(&asked.links.link, asked.at, sealed_bytes).await?;
+        if let Some(clock) = &op.clock {
+            clock.moved().add(length);
+        }
         Ok(stats)
     }
 
@@ -586,8 +603,11 @@ impl NodeState {
         let key = decode_key_hex(target_pack_key_hex)
             .context("invalid Control-assigned target_pack_key_hex")?;
         let st = self.clone();
+        // Each object stored is progress of the save, also once it reads nothing more.
+        let moved = op.clock.as_ref().map(|clock| clock.moved().clone()).unwrap_or_default();
+        let uploaded_one: Arc<dyn Fn(u64) + Send + Sync> = Arc::new(move |bytes| moved.add(bytes));
 
-        PackUploader::upload(
+        PackUploader::upload_telling(
             self.presigned.clone(),
             source,
             base,
@@ -596,8 +616,9 @@ impl NodeState {
             target_pack_id,
             target_pack_chunks_per_object,
             key,
+            uploaded_one,
             move |first_object_index, sizes| {
-                let st = st.clone();
+                let (st, op) = (st.clone(), op.clone());
                 Box::pin(async move {
                     let req = PresignUploadBatchReq {
                         sandbox_id: op.sandbox_id,
@@ -608,7 +629,7 @@ impl NodeState {
                         sizes,
                     };
                     let path = "/internal/v1/uploads/presign-batch";
-                    let asked: Asked<PresignUploadBatchResp> = st.ask_for_links(op, path, &req).await?;
+                    let asked: Asked<PresignUploadBatchResp> = st.ask_for_links(&op, path, &req).await?;
                     Ok(Asked { at: asked.at, links: asked.links.links })
                 })
             },
@@ -627,11 +648,11 @@ impl NodeState {
             op_id: restore_point_id,
             cluster_epoch: req.cluster_epoch,
             barrier_token: req.barrier_token,
-            deadline: None,
+            clock: None,
         };
         let st = self.clone();
         let ask = move |objects| {
-            let st = st.clone();
+            let (st, op) = (st.clone(), op.clone());
             let req = PresignRestoreReq {
                 sandbox_id: op.sandbox_id,
                 cluster_epoch: op.cluster_epoch,
@@ -640,15 +661,18 @@ impl NodeState {
                 objects,
             };
             let path = "/internal/v1/restores/presign-objects";
-            Box::pin(async move { st.ask_for_links(op, path, &req).await }) as LinksFuture<PresignRestoreResp>
+            Box::pin(async move { st.ask_for_links(&op, path, &req).await }) as LinksFuture<PresignRestoreResp>
         };
         let (client, holds) = (self.presigned.clone(), TargetHolds::Zeros);
-        DeltaRestorer::restore(client, target, holds, manifest, &req.pack_keys, ask).await
+        // Given up once the server begins to shut down (`disks::refused_or_stalled`).
+        let shutdown = self.shutdown.clone();
+        let ends = ortam_storage::Ends { stall: disks::RESTORE_STALL, given_up: Arc::new(move || shutdown.draining()) };
+        DeltaRestorer::restore(client, target, holds, manifest, &req.pack_keys, ask, ends).await
     }
 
     /// Uploads a save: the slots of `plan` as the pack, then its manifest, which builds on
-    /// `prev` or, without it, on the base image. The same for every kind of save, which fails at
-    /// its deadline.
+    /// `prev` or, without it, on the base image. The same for every kind of save, which gives up
+    /// when its clock says so: dropped, the upload stops.
     async fn upload_capture(
         &self,
         op: Operation,
@@ -657,14 +681,13 @@ impl NodeState {
         prev: Option<&RootManifest>,
         save: SaveTarget<'_>,
     ) -> Result<(ortam_storage::UploadResult, UploadedManifestStats)> {
-        let deadline = op.deadline.context("a save without a deadline")?;
+        let clock = op.clock.clone().context("a save without a clock")?;
         let upload = async {
-            let up = self.upload_snapshot_delta(op, source, save.base, plan, prev, save.pack_id, save.pack_chunks_per_object, save.pack_key_hex).await?;
+            let up = self.upload_snapshot_delta(op.clone(), source, save.base, plan, prev, save.pack_id, save.pack_chunks_per_object, save.pack_key_hex).await?;
             let m_stats = self.seal_and_upload_manifest(op, &up.manifest, save.restore_point_id, save.manifest_key_hex).await?;
             Ok((up, m_stats))
         };
-        let late = || format!("the upload is not finished {AUTOSAVE_UPLOAD_DEADLINE_SECS} s after it was asked for");
-        tokio::time::timeout_at(deadline, upload).await.with_context(late)?
+        disks::give_up(&clock, upload, "the upload").await?
     }
 
     /// What Control allocated for a Snapshot or a save of a stopped disk.
@@ -864,7 +887,7 @@ async fn answer_ssh(st: &NodeState, request: local::NodeRequest) -> local::NodeA
                 };
                 // One limit for both questions to Control, inside the time `ortam-ssh` waits
                 // (`local::SSH_AUTHORIZE_LIMIT`).
-                let limit = Duration::from_secs(ortam_proto::START_RPC_TIMEOUT_SECS + 15);
+                let limit = Duration::from_secs(ortam_proto::START_ANSWERED_WITHIN_SECS + 15);
                 let until = tokio::time::Instant::now() + limit;
                 let late = || format!("Control did not answer the login within {limit:?}");
                 // Anyone can present some key. Only a key Control lets into a Sandbox of this
@@ -1087,6 +1110,10 @@ async fn start_sandbox_inner(
     st: &NodeState,
     req: NodeStartSandboxReq,
 ) -> std::result::Result<NodeStartSandboxResp, OpErr> {
+    // The server shuts down: no VM begins that the shutdown would have to stop.
+    if st.shutdown.draining() {
+        return Err(OpErr::Later(ortam_proto::SERVER_SHUTTING_DOWN, SHUTTING_DOWN_RETRY_SECS));
+    }
     // Decision 5: Fsync-persisted (cluster_epoch, barrier_token) fence rejects ANY delayed or
     // omitted-epoch pre-restore Start RPC (even across repeated restores of the same backup!).
     st.verify_rpc_cluster_fence("Start", req.sandbox_id, req.cluster_epoch, req.barrier_token)?;
@@ -1189,6 +1216,9 @@ async fn start_sandbox_inner(
         .to_string_lossy()
         .into_owned();
 
+    // Reported with the journal's `Starting` from its first heartbeat until this Start ends.
+    let under_way = st.starts.begin(req.sandbox_id, req_pair);
+    let progress = under_way.progress.clone();
     if let Err(e) = st.write_journal(&SandboxJournal {
         sandbox_id: req.sandbox_id,
         highest_epoch,
@@ -1284,21 +1314,27 @@ async fn start_sandbox_inner(
     // Nothing of the Sandbox's disk is touched yet: a Start refused for its manifest or its
     // kernel leaves the disk as it is. The manifest first: its link lives shorter than a kernel
     // and a base image can take to fetch.
+    // The manifest is the first part of the restore, and bounded like the rest of it.
     let opened = async {
         let Some(mref) = req.restore_manifest.as_ref().filter(|_| !warm_hit) else {
             return Ok(None);
         };
         let base = BaseRef::new(&req.base_version, &req.base_sha256)?;
-        let opened = st.fetch_and_open_manifest(mref, &base).await;
+        let opened = st
+            .unless_draining(tokio::time::timeout(disks::RESTORE_STALL, st.fetch_and_open_manifest(mref, &base, &save_clock::Moved::default())))
+            .await?
+            .map_err(|_| ortam_storage::RestoreStalled(disks::RESTORE_STALL))
+            .context("download the restore manifest")?;
         anyhow::Ok(Some(opened.context("download & open pinned S3 restore manifest")?))
     };
     let manifest = match opened.await {
         Ok(manifest) => manifest,
         Err(e) => {
             reset_journal_idle();
-            return Err(OpErr::StartRejected(e));
+            return Err(disks::refused_or_stalled(e));
         }
     };
+    progress.step();
     let kernel = match st.ensure_kernel(&req.kernel_version, &req.kernel_sha256).await {
         Ok(kernel) => kernel,
         Err(e) => {
@@ -1306,6 +1342,7 @@ async fn start_sandbox_inner(
             return Err(OpErr::StartRejected(e));
         }
     };
+    progress.step();
     // Set once the booting record is written: from then on a refusal puts back the record of a
     // disk ahead of storage.
     let booting_written = std::sync::atomic::AtomicBool::new(false);
@@ -1343,6 +1380,7 @@ async fn start_sandbox_inner(
                 None => OpErr::StartRejected(e),
             });
         }
+        progress.step();
         let built = st.build_disk(&req, manifest.as_ref()).await;
         restored_from_s3 = manifest.is_some();
         restore_ms = t_rest.elapsed().as_millis() as u64;
@@ -1434,7 +1472,15 @@ async fn start_sandbox_inner(
         reset_journal_idle();
         return Err(e);
     }
+    // A shutdown that began while the disk was got ready: no VM boots that it would have to stop.
+    if st.shutdown.draining() {
+        st.remove_vm_meta(req.sandbox_id);
+        st.slots.lock().unwrap().release(tap_idx);
+        reset_journal_idle();
+        return Err(OpErr::Later(ortam_proto::SERVER_SHUTTING_DOWN, SHUTTING_DOWN_RETRY_SECS));
+    }
 
+    progress.step();
     let t_boot = Instant::now();
     let boot_res: Result<()> = async {
         let network = st.network.clone();
@@ -1655,13 +1701,18 @@ async fn api_stop_sandbox(
     Json(req): Json<NodeStopSandboxReq>,
 ) -> Result<Json<NodeStopSandboxResp>, (StatusCode, Json<serde_json::Value>)> {
     let st_task = st.clone();
-    let (waiting, asked) = SaveAsked::now();
+    let (waiting, asked) = SaveAsked::now(st.shutdown.saves_given_up());
+    // A shutdown of the server waits for it.
+    let under_way = st.shutdown.stop_under_way();
     let res = tokio::spawn(async move {
+        let _under_way = under_way;
         // A running save holds the lock only until it holds the disk's marks: the Stop cancels it
         // under the lock, once it goes ahead (`stop_sandbox_inner`).
         let lock = st_task.sandbox_lock(req.sandbox_id);
-        let _guard = lock.lock().await;
-        stop_sandbox_inner(&st_task, req, asked).await
+        let guard = asked.lock(&lock, req.sandbox_id).await?;
+        let stopped = stop_sandbox_inner(&st_task, req, asked).await;
+        drop(guard);
+        stopped
     })
     .await
     .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e))?;
@@ -1758,27 +1809,84 @@ where
     }
 }
 
-/// When a Stop or Promote came in, and whether the Control that asked still waits for the answer.
+/// When a Stop or Promote came in, whether the Control that asked still waits for the answer, and
+/// whether a shutdown of the server gave up its save.
 struct SaveAsked {
-    at: Instant,
     control_waits: tokio::sync::oneshot::Receiver<()>,
+    given_up: tokio::sync::watch::Receiver<bool>,
+    /// The save's clock, from when the request came.
+    clock: Arc<SaveClock>,
 }
 
 impl SaveAsked {
     /// The handler keeps the sender: it goes with the handler when Control closes the connection.
-    fn now() -> (tokio::sync::oneshot::Sender<()>, Self) {
+    /// `given_up` is the shutdown's (`shutdown::Shutdown::saves_given_up`).
+    fn now(given_up: tokio::sync::watch::Receiver<bool>) -> (tokio::sync::oneshot::Sender<()>, Self) {
         let (waiting, control_waits) = tokio::sync::oneshot::channel();
-        (waiting, Self { at: Instant::now(), control_waits })
+        (waiting, Self { control_waits, given_up, clock: clock_of_save(Instant::now()) })
+    }
+
+    /// Whether a shutdown of the server has given up the saves: nothing of one begins.
+    fn given_up(&self) -> bool {
+        *self.given_up.borrow()
+    }
+
+    /// The Sandbox's lock, waited for as long as the save's clock lets it: one held so long is a
+    /// stall of this save.
+    async fn lock<'a>(&self, lock: &'a Arc<AsyncMutex<()>>, id: Uuid) -> std::result::Result<tokio::sync::MutexGuard<'a, ()>, OpErr> {
+        tokio::select! {
+            biased;
+            expired = self.clock.expired() => Err(OpErr::Other(anyhow::anyhow!("the save of {id} gave up waiting for the Sandbox: {}", self.clock.why(expired)))),
+            guard = lock.lock() => Ok(guard),
+        }
     }
 
     /// Only the Control that asked commits the save, so an upload it no longer waits for fails at
-    /// once: the Sandbox's lock is held no longer, and a Stop does not call it "last saved".
+    /// once: the Sandbox's lock is held no longer, and a Stop does not call it "last saved". One
+    /// that a shutdown gave up fails too: the disk stays on the server, saved once it is back.
     async fn while_waited_for<T>(&mut self, upload: impl Future<Output = Result<T>>) -> Result<T> {
+        let mut given_up = self.given_up.clone();
+        let shutdown = async move {
+            // A shutdown that is gone gives up nothing.
+            if given_up.wait_for(|up| *up).await.is_err() {
+                std::future::pending::<()>().await;
+            }
+        };
         tokio::select! {
             biased;
             _ = &mut self.control_waits => bail!("the Control that asked does not wait for the save any more"),
+            _ = shutdown => bail!("the server shuts down: the disk stays on it and is saved once it is back"),
             uploaded = upload => uploaded,
         }
+    }
+}
+
+/// Whether the Control that asked for an autosave, a Snapshot or the save of a stopped disk still
+/// waits for it. Only the Control that waits commits a save, so one it no longer waits for (it
+/// closed the connection: it restarted, or gave up) is cancelled: it would hold its slot and lane
+/// for nothing, up to its hour, while the Control after it asks for saves of that Sandbox.
+struct ControlWaits(tokio::sync::oneshot::Receiver<()>);
+
+impl ControlWaits {
+    /// The handler keeps the sender and sends once the save has answered; dropped unsent, with the
+    /// handler, Control no longer waits.
+    fn now() -> (tokio::sync::oneshot::Sender<()>, Self) {
+        let (answered, waits) = tokio::sync::oneshot::channel();
+        (answered, Self(waits))
+    }
+
+    /// Cancels the save in `slot` once Control no longer waits, while it is in flight.
+    fn cancel_when_gone(self, st: &NodeState, id: Uuid, slot: &autosave::AutosaveSlot) {
+        let (save, slots) = (slot.cancel_handle(), st.autosaves.clone());
+        tokio::spawn(async move {
+            tokio::select! {
+                answered = self.0 => if answered.is_err() {
+                    info!(sandbox_id = %id, "the Control that asked for a save does not wait for it any more: it is cancelled");
+                    slots.cancel_this(id, &save);
+                },
+                () = save.cancelled() => {}
+            }
+        });
     }
 }
 
@@ -1975,9 +2083,11 @@ async fn stop_sandbox_inner(
         op_id: req.op_id,
         cluster_epoch: req.cluster_epoch,
         barrier_token: req.barrier_token,
-        deadline: Some(save_deadline(asked.at)),
+        clock: Some(asked.clock.clone()),
     };
     let upload_res: Result<(UploadedManifestStats, Option<ortam_proto::UploadedPackStats>)> = async {
+        // Not even its waits for the disk's marks, which take seconds.
+        anyhow::ensure!(!asked.given_up(), "the server shuts down: the disk stays on it and is saved once it is back");
         let base = BaseRef::new(&req.base_version, &req.base_sha256)?;
         let save = SaveTarget {
             base: &base,
@@ -2005,8 +2115,11 @@ async fn stop_sandbox_inner(
             let let_go = tokio::task::spawn_blocking(move || st_f.saves.forget(id, MARKS_PATIENCE)).await??;
             anyhow::ensure!(let_go, "a save or the resume helper still holds the disk of {id}");
         }
-        let saving = st.save_at_rest(op, Kind::Disk(req.sandbox_id), save, req.prev_restore_point_id, candidates, true, false);
-        let saved = asked.while_waited_for(saving).await?;
+        let saving = until_fenced(st, op.clone(), st.save_at_rest(op, Kind::Disk(req.sandbox_id), save, req.prev_restore_point_id, candidates, true, false));
+        let saved = asked.while_waited_for(saving).await;
+        let (longest_still_ms, node_ms) = (asked.clock.longest_still().as_millis() as u64, asked.clock.received().elapsed().as_millis() as u64);
+        info!(sandbox_id = %id, longest_still_ms, node_ms, moved_bytes = asked.clock.moved().bytes(), ok = saved.is_ok(), "a Stop's save ended");
+        let saved = saved?;
         let (up, m_stats) = saved.uploaded.context("a Stop's save uploads its manifest")?;
         // Under the Stop's lock, right before the record: a fence that closed meanwhile is seen here.
         let (st_note, target) = (st.clone(), req.target_restore_point_id);
@@ -2065,12 +2178,14 @@ async fn api_snapshot_sandbox(
 ) -> Result<Json<NodeSnapshotResp>, (StatusCode, Json<serde_json::Value>)> {
     let rpc_received_at = Instant::now();
     let st_task = st.clone();
+    let (answered, control) = ControlWaits::now();
     let res = tokio::spawn(async move {
         let lock = st_task.sandbox_lock(req.sandbox_id);
-        snapshot_sandbox_inner(&st_task, lock, req, rpc_received_at).await
+        snapshot_sandbox_inner(&st_task, lock, req, rpc_received_at, control).await
     })
     .await
     .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    let _ = answered.send(());
 
     match res {
         Ok(r) => Ok(Json(r)),
@@ -2083,6 +2198,7 @@ async fn snapshot_sandbox_inner(
     lock: Arc<AsyncMutex<()>>,
     req: NodeSnapshotReq,
     rpc_received_at: Instant,
+    control: ControlWaits,
 ) -> std::result::Result<NodeSnapshotResp, OpErr> {
     let id = req.sandbox_id;
     let req_pair = (req.cluster_epoch.max(1), req.generation);
@@ -2127,6 +2243,7 @@ async fn snapshot_sandbox_inner(
             }
         }
     };
+    control.cancel_when_gone(st, id, &slot);
     save::save_running(st, lock, req, rpc_received_at, slot).await
 }
 
@@ -2185,9 +2302,11 @@ async fn api_save_stopped(
 ) -> Result<Json<NodeSnapshotResp>, (StatusCode, Json<serde_json::Value>)> {
     let rpc_received_at = Instant::now();
     let st_task = st.clone();
-    let res = tokio::spawn(async move { save_disk_at_rest(&st_task, req, rpc_received_at, "SaveStopped").await })
+    let (answered, control) = ControlWaits::now();
+    let res = tokio::spawn(async move { save_disk_at_rest(&st_task, req, rpc_received_at, "SaveStopped", Some(control)).await })
         .await
         .map_err(|e| err_resp(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+    let _ = answered.send(());
 
     match res {
         Ok(r) => Ok(Json(r)),
@@ -2235,24 +2354,28 @@ struct AtRest {
 /// compares and uploads without the lock, so a Start, Stop or Delete never waits for its upload:
 /// under the lock they cancel the slot and wait for it to be free. It records the save only under
 /// the lock again, and only if it was not cancelled and the disk is the one it read.
-async fn save_disk_at_rest(st: &NodeState, req: NodeSnapshotReq, rpc_received_at: Instant, name: &'static str) -> std::result::Result<NodeSnapshotResp, OpErr> {
+async fn save_disk_at_rest(st: &NodeState, req: NodeSnapshotReq, rpc_received_at: Instant, name: &'static str, control: Option<ControlWaits>) -> std::result::Result<NodeSnapshotResp, OpErr> {
     let id = req.sandbox_id;
-    let deadline = save_deadline(rpc_received_at);
-    let late = || OpErr::Other(anyhow::anyhow!("the save of the stopped disk of {id} is not finished after {AUTOSAVE_UPLOAD_DEADLINE_SECS} s"));
+    let clock = clock_of_save(rpc_received_at);
+    let late = |expired| OpErr::Other(anyhow::anyhow!("the save of the stopped disk of {id} gave up: {}", clock.why(expired)));
     let lock = st.sandbox_lock(id);
-    // No slot is held while it waits: nothing needs to cancel a save that has not begun.
+    // No slot is held while it waits: nothing needs to cancel a save that has not begun. A lock
+    // held so long that the save moves nothing is a stall of it.
     let guard = tokio::select! {
         biased;
-        () = tokio::time::sleep_until(deadline) => return Err(late()),
+        expired = clock.expired() => return Err(late(expired)),
         guard = lock.clone().lock_owned() => guard,
     };
     let found = disk_at_rest(st, &req, name).await?;
     // A fence that closed while LVM was asked: no save of the disk begins.
     st.verify_rpc_cluster_fence(name, id, req.cluster_epoch, req.barrier_token)?;
     let slot = st.autosaves.begin(id, autosave::SaveKind::AtRest, found.pair).ok_or_else(|| OpErr::Conflict(format!("a save is already in flight for {id}")))?;
+    if let Some(control) = control {
+        control.cancel_when_gone(st, id, &slot);
+    }
     // The reservation stays until no reading of this save is left (one stuck in a drive keeps it).
     let held = HeldWhileRead::new(st, slot, id);
-    save_claimed(st, guard, &lock, held.slot(), req, rpc_received_at, name, found).await
+    save_claimed(st, guard, &lock, held.slot(), req, clock, name, found).await
 }
 
 /// The disk of a stopped Sandbox as a save at rest needs it: the fence, the base, the generation,
@@ -2301,14 +2424,13 @@ async fn save_claimed(
     lock: &Arc<AsyncMutex<()>>,
     slot: &autosave::AutosaveSlot,
     req: NodeSnapshotReq,
-    rpc_received_at: Instant,
+    clock: Arc<SaveClock>,
     name: &'static str,
     found: AtRest,
 ) -> std::result::Result<NodeSnapshotResp, OpErr> {
     let id = req.sandbox_id;
-    let deadline = save_deadline(rpc_received_at);
-    let cancelled = || OpErr::Conflict(format!("the save of the stopped disk of {id} was cancelled by a Start, Stop or Delete"));
-    let late = || OpErr::Other(anyhow::anyhow!("the save of the stopped disk of {id} is not finished after {AUTOSAVE_UPLOAD_DEADLINE_SECS} s"));
+    let cancelled = || OpErr::Conflict(format!("the save of the stopped disk of {id} was cancelled (a Start, Stop or Delete, or its Control no longer waits)"));
+    let late = |expired| OpErr::Other(anyhow::anyhow!("the save of the stopped disk of {id} gave up: {}", clock.why(expired)));
     let st_f = st.clone();
     // Still held: busy (409). Not known: LVM or device-mapper failed (5xx).
     match tokio::task::spawn_blocking(move || st_f.saves.forget(id, MARKS_PATIENCE)).await {
@@ -2326,36 +2448,46 @@ async fn save_claimed(
         op_id: req.snapshot_id,
         cluster_epoch: req.cluster_epoch,
         barrier_token: req.barrier_token,
-        deadline: Some(deadline),
+        clock: Some(clock.clone()),
     };
     let base = BaseRef::new(&req.base_version, &req.base_sha256)?;
     // A cancel ends the wait at once and the read at its next slot.
     let stopped = Arc::new(AtomicBool::new(false));
     let disk = Kind::Disk(id);
-    let compare = st.compare_at_rest(&disk, &req.base_version, req.prev_restore_point_id, req.prev_manifest.is_some(), false, None, op.deadline, stopped.clone());
+    let target = NodeState::save_target(&req, &base);
+    let prev = st.prev_of_save(&op, &disk, req.prev_restore_point_id, &target);
+    let prev = compare_while_wanted(async { Ok(prev.await) }, slot, &stopped, id).await?;
+    let compare = st.compare_at_rest(&disk, &req.base_version, req.prev_restore_point_id, req.prev_manifest.is_some(), false, None, &clock, stopped.clone());
     let compared = compare_while_wanted(compare, slot, &stopped, id).await?;
     let upload_started = Instant::now();
-    let saving = st.upload_compared(op, compared, NodeState::save_target(&req, &base), true);
-    let time_left = Duration::from_secs(AUTOSAVE_UPLOAD_DEADLINE_SECS).saturating_sub(rpc_received_at.elapsed());
+    let saving = st.upload_compared(op, compared, target, prev, true);
     // A cancel is a refusal (Control does not count it as a failed save), not an error.
-    let saved = match slot.run(time_left, saving).await {
+    let saved = match slot.run(&clock, saving).await {
         Ok(saved) => saved?,
         Err(UploadStopped::Cancelled) => return Err(cancelled()),
-        Err(UploadStopped::TimedOut) => return Err(late()),
+        Err(UploadStopped::GaveUp(expired)) => return Err(late(expired)),
     };
     // Nothing of this save reads the disk any more. The lock again, or the cancel of whoever
-    // holds it and waits for this slot, or the deadline.
+    // holds it and waits for this slot, or its clock (whoever holds the lock cancels this save).
     let _guard = tokio::select! {
         biased;
         () = slot.cancelled() => return Err(cancelled()),
-        () = tokio::time::sleep_until(deadline) => return Err(late()),
+        expired = clock.expired() => return Err(late(expired)),
         guard = lock.clone().lock_owned() => guard,
     };
-    // Every cancel takes this lock: none comes between this look and the record.
+    info!(sandbox_id = %id, longest_still_ms = clock.longest_still().as_millis() as u64, moved_bytes = clock.moved().bytes(), "a save of a stopped disk has its data uploaded");
+    // Every cancel that changes the disk (a Start, Stop or Delete) takes this lock: none comes
+    // between this look and the record. One of a Control that left (`ControlWaits`) may, as an
+    // answer lost on the way may: the save is recorded, and nobody commits it.
     if slot.is_cancelled() {
         return Err(cancelled());
     }
-    let now = disk_at_rest(st, &req, name).await?;
+    // Under the clock too: a look at LVM that hangs here ends the save before it records.
+    let now = tokio::select! {
+        biased;
+        expired = clock.expired() => return Err(late(expired)),
+        now = disk_at_rest(st, &req, name) => now?,
+    };
     if now != found {
         return Err(OpErr::Conflict(format!("not saving the stopped disk of {id}: it changed while it was read ({found:?}, now {now:?})")));
     }
@@ -2389,7 +2521,7 @@ async fn save_claimed(
         incremental: saved.incremental,
         changed_bytes: saved.changed_bytes,
         upload_ms: upload_started.elapsed().as_millis() as u64,
-        node_ms: rpc_received_at.elapsed().as_millis() as u64,
+        node_ms: clock.received().elapsed().as_millis() as u64,
     })
 }
 
@@ -2623,6 +2755,11 @@ async fn api_evict_disks(
             if evicted.len() == MAX_EVICTIONS_PER_REQUEST || !evict_more(&req, now.free_mib + now.wipe_debt_mib, still_evictable_mib) {
                 break;
             }
+            // The server shuts down: its disks stay, for their Sandboxes' first Starts once it is back.
+            if st.shutdown.draining() {
+                info!("not evicting local disks: the server shuts down");
+                break;
+            }
             // A Sandbox whose lock is held is being started, stopped, saved or deleted: its
             // disk is in use, and waiting for it would hold up the caller for as long.
             let lock = st.sandbox_lock(disk.sandbox_id);
@@ -2786,11 +2923,11 @@ async fn api_promote_quarantine(
     State(st): State<NodeState>,
     Json(req): Json<NodePromoteQuarantineReq>,
 ) -> Result<Json<NodePromoteQuarantineResp>, (StatusCode, Json<serde_json::Value>)> {
-    let (waiting, mut asked) = SaveAsked::now();
+    let (waiting, mut asked) = SaveAsked::now(st.shutdown.saves_given_up());
     let st_task = st.clone();
     let res = tokio::spawn(async move {
         let lock = st_task.sandbox_lock(req.sandbox_id);
-        let _guard = lock.lock().await;
+        let _guard = asked.lock(&lock, req.sandbox_id).await?;
         st_task.verify_rpc_cluster_fence(
             "PromoteQuarantine",
             req.sandbox_id,
@@ -2816,12 +2953,7 @@ async fn api_promote_quarantine(
         }
         let captured_at = Utc::now();
         let base = BaseRef::new(&req.base_version, &req.base_sha256).map_err(OpErr::Other)?;
-        st_task.ensure_base(&req.base_version, Some(&req.base_sha256)).await.map_err(|e| {
-            match clearing(&e) {
-                Some(secs) => OpErr::Later(ortam_proto::SPACE_BEING_CLEARED, secs),
-                None => OpErr::Other(e),
-            }
-        })?;
+        let clock = asked.clock.clone();
         let op = Operation {
             name: "PromoteQuarantine",
             sandbox_id: req.sandbox_id,
@@ -2829,8 +2961,28 @@ async fn api_promote_quarantine(
             op_id: req.op_id,
             cluster_epoch: req.cluster_epoch,
             barrier_token: req.barrier_token,
-            deadline: Some(save_deadline(asked.at)),
+            clock: Some(clock.clone()),
         };
+        // The base image's download tells no progress and is shared with Starts: a plain wait,
+        // which only the save's ceiling or the fence ends. It runs on its own, so that one this
+        // promote stops waiting for still ends as a download does, its staging volume settled.
+        let ensuring = {
+            let (st, version, sha256) = (st_task.clone(), req.base_version.clone(), req.base_sha256.clone());
+            tokio::spawn(async move { st.ensure_base(&version, Some(&sha256)).await })
+        };
+        let waiting = clock.waiting();
+        let based = asked
+            .while_waited_for(until_fenced(&st_task, op.clone(), async {
+                disks::give_up(&clock, ensuring, "the download of the base image").await?.map_err(anyhow::Error::from)?
+            }))
+            .await;
+        drop(waiting);
+        based.map_err(|e| {
+            match clearing(&e) {
+                Some(secs) => OpErr::Later(ortam_proto::SPACE_BEING_CLEARED, secs),
+                None => OpErr::Other(e),
+            }
+        })?;
         let save = SaveTarget {
             base: &base,
             prev: None,
@@ -2840,8 +2992,10 @@ async fn api_promote_quarantine(
             restore_point_id: req.target_restore_point_id,
             manifest_key_hex: &req.target_manifest_key_hex,
         };
-        let saving = st_task.save_at_rest(op, Kind::Quarantined(req.quarantine_id), save, None, None, false, false);
-        let saved = asked.while_waited_for(saving).await.map_err(OpErr::Other)?;
+        let saving = until_fenced(&st_task, op.clone(), st_task.save_at_rest(op, Kind::Quarantined(req.quarantine_id), save, None, None, false, false));
+        let saved = asked.while_waited_for(saving).await;
+        info!(sandbox_id = %req.sandbox_id, longest_still_ms = asked.clock.longest_still().as_millis() as u64, moved_bytes = asked.clock.moved().bytes(), ok = saved.is_ok(), "a promote's save ended");
+        let saved = saved.map_err(OpErr::Other)?;
         let (up, m_stats) = saved.uploaded.ok_or_else(|| OpErr::Other(anyhow::anyhow!("a promote uploads its manifest")))?;
         Ok::<NodePromoteQuarantineResp, OpErr>(NodePromoteQuarantineResp {
             ok: true,
@@ -3176,7 +3330,31 @@ fn normalize_journals(survived: &BTreeMap<Uuid, PersistedVm>, journals_dir: &Pat
     Ok(())
 }
 
-/// A stopped save's compare until it ends (by its deadline: `disks::give_up_at`) or the save is
+/// `save` until it ends, or until the node's fence refuses its operation (a restore fence, or a
+/// quarantine that became due), looked at every second: a Stop's Final and a promote hold the
+/// Sandbox's lock for their whole save, and the fence pass, which never waits for that lock,
+/// takes the Sandbox only once they let go of it. Their link asks see the fence too; their
+/// compare does not.
+async fn until_fenced<T>(st: &NodeState, op: Operation, save: impl std::future::Future<Output = Result<T>>) -> Result<T> {
+    let fenced = async {
+        loop {
+            tokio::time::sleep(FENCE_LOOK_EVERY).await;
+            if let Err(e) = st.verify_rpc_cluster_fence(op.name, op.sandbox_id, op.cluster_epoch, op.barrier_token) {
+                return anyhow::anyhow!("the save gave up for the node's fence: {e:?}");
+            }
+        }
+    };
+    tokio::select! {
+        biased;
+        fenced = fenced => Err(fenced),
+        saved = save => saved,
+    }
+}
+
+/// How often a save that holds the Sandbox's lock looks at the node's fence.
+const FENCE_LOOK_EVERY: Duration = Duration::from_secs(1);
+
+/// A stopped save's compare until it ends (when its clock gives up: `disks::give_up`) or the save is
 /// cancelled (409): then nobody waits for it, its read stops at its next slot, and the caller lets
 /// the Sandbox go.
 async fn compare_while_wanted<T>(compare: impl std::future::Future<Output = Result<T>>, slot: &autosave::AutosaveSlot, stopped: &AtomicBool, id: Uuid) -> Result<T, OpErr> {
@@ -3184,7 +3362,7 @@ async fn compare_while_wanted<T>(compare: impl std::future::Future<Output = Resu
         biased;
         () = slot.cancelled() => {
             stopped.store(true, Ordering::SeqCst);
-            Err(OpErr::Conflict(format!("the save of the stopped disk of {id} was cancelled by a Start, Stop or Delete")))
+            Err(OpErr::Conflict(format!("the save of the stopped disk of {id} was cancelled (a Start, Stop or Delete, or its Control no longer waits)")))
         }
         compared = compare => Ok(compared?),
     }
@@ -3544,6 +3722,8 @@ fn build_activation_reports(st: &NodeState) -> Vec<NodeActivationReport> {
                     unwritten_since: None,
                     unwritten_at: None,
                     last_minute: None,
+                    // Put in right before the report is sent.
+                    start_idle_ms: None,
                 },
             );
         }
@@ -3561,6 +3741,7 @@ fn build_activation_reports(st: &NodeState) -> Vec<NodeActivationReport> {
             unwritten_since: None,
             unwritten_at: None,
             last_minute: None,
+            start_idle_ms: None,
         });
     }
 
@@ -3866,13 +4047,27 @@ async fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Some(Command::Join(join)) => return identity::join(join).await,
+        Some(Command::Enrollment(args)) => return identity::enrollment(args).await,
         Some(Command::Network(command)) => return net::command(command),
         None => {}
     }
     let Some(args) = cli.serve else {
         bail!("nothing to do: pass the serving options (see --help) or run `ortam-node join`");
     };
+    // Before anything else: a shutdown while the node starts finds the VMs that survived its restart.
+    let early_term = early_term(args.state_dir.join("vms"))?;
+    let phase = early_term.phase.clone();
+    let served = serve(args, early_term).await;
+    // A start that failed while an early SIGTERM syncs the guests does not end the node before it.
+    if served.is_err() && phase.load(Ordering::SeqCst) == ENDING {
+        warn!("the node did not start: {:#}", served.as_ref().err().unwrap());
+        std::future::pending::<()>().await;
+    }
+    served
+}
 
+/// Starts the node and serves until a `SIGTERM`, which `early_term` takes until then.
+async fn serve(args: Args, early_term: EarlyTerm) -> Result<()> {
     let identity = Arc::new(NodeIdentity::load(&args.identity_dir, &args.node_id)?);
     let control = ControlClient::new(&args.control_url, &identity)?;
     let listen: std::net::SocketAddr = args
@@ -4039,6 +4234,7 @@ async fn main() -> Result<()> {
         autosaves: AutosaveSlots::default(),
         saves,
         login_handoffs: Arc::default(),
+        starts: Arc::default(),
         activity: Arc::default(),
         control_time: Arc::new(Mutex::new(None)),
         control_clock: Arc::new(Mutex::new(None)),
@@ -4049,6 +4245,7 @@ async fn main() -> Result<()> {
         quarantine_due,
         enrollment_trusted,
         fence_visits: Arc::new(tokio::sync::Semaphore::new(FENCE_VISITS_OUTSTANDING)),
+        shutdown: Arc::default(),
     };
 
     tokio::spawn(net::watch(network, cluster));
@@ -4238,6 +4435,11 @@ async fn main() -> Result<()> {
             for report in &mut activations {
                 report.ssh_connected = active_ssh_ids.contains(&report.sandbox_id)
                     || hb_st.login_handed_over_within(report.sandbox_id, LOGIN_SHOWN_AS_OPEN);
+                // As late as can be: the work above can take tens of seconds, and Control counts
+                // from when the report arrives.
+                if report.phase == "Starting" {
+                    report.start_idle_ms = hb_st.starts.idle_ms(report.sandbox_id, (report.cluster_epoch, report.generation));
+                }
             }
             let req = NodeHeartbeatReq {
                 network_fault: hb_st.network_fault.lock().unwrap().clone(),
@@ -4503,26 +4705,157 @@ async fn main() -> Result<()> {
     )?;
     let listener = tokio::net::TcpListener::bind(listen).await?;
     info!("ortam-node ({}) listening on {}", args.node_id, args.listen);
-    match ortam_pki::serve(listener, Some(tls), RPC_LIMITS, internal_routes).await {}
+    let mut terminated = terminated(early_term).await;
+    let serving = tokio::spawn(ortam_pki::serve(listener, Some(tls), RPC_LIMITS, internal_routes));
+    tokio::select! {
+        served = serving => match served? {},
+        _ = terminated.wait_for(|t| *t) => {}
+    }
+    // An exit, not a return: the runtime would wait for whatever runs off its workers.
+    if !shutdown::server_shuts_down().await {
+        info!("stopped; the Sandboxes' VMs run on");
+        std::process::exit(0);
+    }
+    info!("the server shuts down: Control stops its Sandboxes");
+    let vms_dir = st.vms_dir();
+    let shutdown_id = Uuid::new_v4();
+    let drained = shutdown::drain(
+        &st.shutdown,
+        shutdown::PACE,
+        || ask_control_to_stop(&st, shutdown_id),
+        || vms_launched(&st.running_vms.lock().unwrap(), &vms_dir).len(),
+    )
+    .await;
+    let left = vms_launched(&st.running_vms.lock().unwrap(), &vms_dir);
+    sync_guests(left).await;
+    info!(?drained, "stopped for the shutdown");
+    std::process::exit(0);
 }
 
-/// How long a Start goes on asking Control for a batch of links while requests fail in transit or
-/// with a 5xx. A save goes on until its own deadline ([`save_deadline`]). So a Control that
-/// restarts, or that has not heard from this node for a moment, fails neither; a refusal is final.
-const START_ASKS_FOR: Duration = Duration::from_secs(120);
+/// The node's `SIGTERM`s. One before it serves (`terminated`) ends it: at once, as before it
+/// begins, and at a shutdown of the server once the guests of the VMs that survived its restart are
+/// synced, since Control is not asked yet to stop them. The node then never serves.
+struct EarlyTerm {
+    /// `STARTING`, then `SERVING` or `ENDING`, whichever comes first.
+    phase: Arc<std::sync::atomic::AtomicU8>,
+    terminated: tokio::sync::watch::Receiver<bool>,
+}
 
-/// When a save that Control asked for at `received_at` gives up: a minute before Control stops
-/// waiting for a Stop, a Snapshot or a Promote (`STOP_RPC_TIMEOUT` there). It is also how long an
-/// autosave that waits for Control can hold one of its server's autosave places.
-fn save_deadline(received_at: Instant) -> tokio::time::Instant {
-    tokio::time::Instant::from_std(received_at + Duration::from_secs(AUTOSAVE_UPLOAD_DEADLINE_SECS))
+const STARTING: u8 = 0;
+const SERVING: u8 = 1;
+const ENDING: u8 = 2;
+
+fn early_term(vms_dir: PathBuf) -> Result<EarlyTerm> {
+    let mut sigterm = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
+    let phase = Arc::new(std::sync::atomic::AtomicU8::new(STARTING));
+    let (tell, terminated) = tokio::sync::watch::channel(false);
+    let ours = phase.clone();
+    tokio::spawn(async move {
+        sigterm.recv().await;
+        if ours.compare_exchange(STARTING, ENDING, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            tell.send_replace(true);
+            return;
+        }
+        if shutdown::server_shuts_down().await {
+            warn!("the server shuts down while the node starts: the guests are synced, and Control does not stop the Sandboxes");
+            sync_guests(vms_launched(&BTreeMap::new(), &vms_dir)).await;
+        }
+        std::process::exit(0);
+    });
+    Ok(EarlyTerm { phase, terminated })
+}
+
+/// Right before the node serves: from now on a `SIGTERM` is the caller's to handle, and it is told
+/// here. After one that came first, this never returns: that ends the node.
+async fn terminated(early: EarlyTerm) -> tokio::sync::watch::Receiver<bool> {
+    if early.phase.compare_exchange(STARTING, SERVING, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+        std::future::pending::<()>().await;
+    }
+    early.terminated
+}
+
+/// Asks Control to stop every Sandbox that runs here: how many of this node's Sandboxes it has not
+/// settled yet, or `None` without an answer. A Control that refuses the request (one of the release
+/// before does not know it) stops none: `0`, and the node syncs its guests and exits.
+async fn ask_control_to_stop(st: &NodeState, shutdown_id: Uuid) -> Option<u64> {
+    // On the heartbeat's own turn: the Stops' requests to Control do not hold it up.
+    let req = ortam_proto::NodeShutdownReq { shutdown_id };
+    let asked = st.control.for_heartbeat_loop().post("/internal/v1/nodes/shutdown").json(&req).send().await;
+    match asked {
+        Ok(answer) if answer.status().is_success() => answer.json::<ortam_proto::NodeShutdownResp>().await.ok().map(|a| a.unsettled),
+        Ok(answer) if answer.status().is_client_error() => {
+            let status = answer.status();
+            warn!(%status, "Control refused to stop the Sandboxes of this server: {}", answer.text().await.unwrap_or_default());
+            Some(0)
+        }
+        Ok(answer) => {
+            let status = answer.status();
+            warn!(%status, "Control did not take the shutdown: {}", answer.text().await.unwrap_or_default());
+            None
+        }
+        Err(e) => {
+            warn!("Control cannot be asked to stop the Sandboxes: {e:#}");
+            None
+        }
+    }
+}
+
+/// Every VM the node launched and has not stopped: those it runs, and those whose Start is still
+/// under way, whose record (in `vms_dir`) is written before the launch.
+fn vms_launched(running: &BTreeMap<Uuid, PersistedVm>, vms_dir: &Path) -> Vec<PersistedVm> {
+    let mut vms = running.clone();
+    let records = std::fs::read_dir(vms_dir).into_iter().flatten().flatten();
+    // Only records: a temporary file left by a write that did not finish is none.
+    for entry in records.filter(|e| e.path().extension().is_some_and(|x| x == "json")) {
+        let launched = std::fs::read_to_string(entry.path()).ok().and_then(|raw| serde_json::from_str::<PersistedVm>(&raw).ok());
+        if let Some(vm) = launched {
+            vms.entry(vm.sandbox_id).or_insert(vm);
+        }
+    }
+    vms.into_values().collect()
+}
+
+/// Syncs the guests of VMs that run on into a shutdown, so that what each wrote is on its disk when
+/// systemd ends it after the node: all at once, each once its guest answers (a VM still booting)
+/// and within `SYNC_GUESTS_WITHIN`. Its Sandbox is `Lost` with its disk intact once the server is
+/// back, as after a power cut, and saved then.
+async fn sync_guests(vms: Vec<PersistedVm>) {
+    let mut syncs = tokio::task::JoinSet::new();
+    for vm in vms {
+        syncs.spawn(async move {
+            let ready = wait_for_guest(vm.vsock(), SYNC_GUESTS_WITHIN - Duration::from_secs(2)).await;
+            let synced = ready.is_ok() && guest_simple_rpc(vm.vsock(), &GuestReq::Sync, Duration::from_secs(2)).await.is_ok();
+            warn!(sandbox_id = %vm.sandbox_id, synced, "a VM runs on into the shutdown; systemd ends it after the node");
+        });
+    }
+    syncs.join_all().await;
+}
+
+/// How long the guests of VMs that run on into a shutdown have to answer and sync.
+const SYNC_GUESTS_WITHIN: Duration = Duration::from_secs(12);
+
+/// How long a Start refused because the server shuts down says to wait: about a reboot.
+const SHUTTING_DOWN_RETRY_SECS: u64 = 60;
+
+/// How long a Start goes on asking Control for a batch of links while requests fail in transit or
+/// with a 5xx: as long as Control waits for it. The restore that asks ends first, once it has
+/// written nothing for `PROGRESS_STALL_SECS` (`restore_stalled`). A save asks until its clock
+/// gives up ([`clock_of_save`]), or until the connection it was asked on closes (`ControlWaits`).
+/// So a Control that has not answered or heard from this node for a moment fails neither; a refusal is final.
+const START_ASKS_FOR: Duration = Duration::from_secs(ortam_proto::PROGRESS_CEILING_SECS);
+
+/// The clock of a save that Control asked for at `received_at` (`save_clock`): it gives up once
+/// it has moved nothing for `STALL`, or at `CEILING`, a minute before Control stops waiting for it
+/// (`SAVE_RPC_TIMEOUT_SECS`).
+fn clock_of_save(received_at: Instant) -> Arc<SaveClock> {
+    SaveClock::new(tokio::time::Instant::from_std(received_at))
 }
 
 /// The longest wait between two requests; the first is a second and each is twice the last.
 const MAX_ASK_WAIT: Duration = Duration::from_secs(10);
 
 /// An operation on a Sandbox as Control asked for it.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Operation {
     name: &'static str,
     sandbox_id: Uuid,
@@ -4530,8 +4863,9 @@ struct Operation {
     op_id: Uuid,
     cluster_epoch: i64,
     barrier_token: Option<Uuid>,
-    /// A save's deadline. A Start has none: it asks for [`START_ASKS_FOR`] per request.
-    deadline: Option<tokio::time::Instant>,
+    /// A save's clock: it gives up once it stalls or at its ceiling. A Start has none: it asks
+    /// for [`START_ASKS_FOR`] per request.
+    clock: Option<Arc<SaveClock>>,
 }
 
 /// What Control allocated for a save.
@@ -4552,15 +4886,19 @@ impl NodeState {
     /// that overtook it, or a quarantine that became due, ends it.
     async fn ask_for_links<Resp: serde::de::DeserializeOwned>(
         &self,
-        op: Operation,
+        op: &Operation,
         path: &'static str,
         req: &impl serde::Serialize,
     ) -> Result<Asked<Resp>> {
         let wanted = || {
+            // A Start's restore ends once the server begins to shut down (a save's does not).
+            if op.name == "Start" && self.shutdown.draining() {
+                return Err(disks::ServerShuttingDown.into());
+            }
             self.verify_rpc_cluster_fence(op.name, op.sandbox_id, op.cluster_epoch, op.barrier_token)
                 .map_err(|e| anyhow::anyhow!("{e:?}"))
         };
-        let give_up = op.deadline.unwrap_or_else(|| tokio::time::Instant::now() + START_ASKS_FOR);
+        let give_up = op.clock.as_ref().map_or_else(|| tokio::time::Instant::now() + START_ASKS_FOR, |clock| clock.ceiling_at());
         ask_until(&self.control, path, req, wanted, give_up).await
     }
 }
@@ -4653,7 +4991,7 @@ mod tests {
     async fn a_save_at_rest_under_way(st: &NodeState, id: Uuid, req: &NodeSnapshotReq) -> (tokio::task::JoinHandle<std::result::Result<NodeSnapshotResp, OpErr>>, tokio::sync::OwnedMutexGuard<()>) {
         let save = {
             let (st, req) = (st.clone(), req.clone());
-            tokio::spawn(async move { save_disk_at_rest(&st, req, Instant::now(), "SaveStopped").await })
+            tokio::spawn(async move { save_disk_at_rest(&st, req, Instant::now(), "SaveStopped", None).await })
         };
         while st.autosaves.in_flight(id).is_none() {
             tokio::task::yield_now().await;
@@ -4750,6 +5088,28 @@ mod tests {
         drop(held);
         assert!(stop_and_quarantine_for_restore_fence(&st, 2).await);
         assert!(in_quarantine(&st, busy));
+    }
+
+    /// A Stop's Final or a promote holds its Sandbox's lock for its whole save: once the node's
+    /// fence closes, the save ends within a second or two, so the pass can take the Sandbox; it
+    /// goes on while the fence stays open.
+    #[tokio::test]
+    async fn a_save_under_the_sandboxs_lock_ends_when_the_fence_closes() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = test_node_state(dir.path());
+        let op = Operation { name: "Stop", sandbox_id: Uuid::new_v4(), generation: 1, op_id: Uuid::new_v4(), cluster_epoch: 1, barrier_token: None, clock: None };
+        assert!(st.verify_rpc_cluster_fence(op.name, op.sandbox_id, op.cluster_epoch, op.barrier_token).is_ok(), "the fence is open");
+        let open = tokio::time::timeout(Duration::from_secs(3), until_fenced(&st, op.clone(), std::future::pending::<Result<()>>())).await;
+        assert!(open.is_err(), "the save goes on while the fence is open");
+        let began = Instant::now();
+        let fenced = async {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            st.persist_observed_cluster_state(2, Some(Uuid::new_v4()), false).unwrap();
+        };
+        let (ended, ()) = tokio::join!(tokio::time::timeout(Duration::from_secs(10), until_fenced(&st, op, std::future::pending::<Result<()>>())), fenced);
+        let err = ended.expect("it ends once the fence closes").unwrap_err();
+        assert!(format!("{err:#}").contains("fence"), "{err:#}");
+        assert!(began.elapsed() < Duration::from_secs(4), "{:?}", began.elapsed());
     }
 
     /// An operation that passed the fence before it closed and holds its Sandbox's lock (a Start
@@ -5128,7 +5488,7 @@ mod tests {
         while st.autosaves.in_flight(id).is_some() {
             tokio::task::yield_now().await;
         }
-        let refused = save_disk_at_rest(&st, req, Instant::now(), "SaveStopped").await;
+        let refused = save_disk_at_rest(&st, req, Instant::now(), "SaveStopped", None).await;
         assert!(matches!(refused, Err(OpErr::Conflict(_))), "{refused:?}");
         assert!(st.autosaves.in_flight(id).is_none());
         assert_ne!(st.records.disk(id).unwrap().unwrap().saved_as, Some(named));
@@ -5376,6 +5736,7 @@ mod tests {
             autosaves: AutosaveSlots::default(),
             saves,
             login_handoffs: Arc::default(),
+            starts: Arc::default(),
             activity: Arc::default(),
             control_time: Arc::new(Mutex::new(None)),
             control_clock: Arc::new(Mutex::new(None)),
@@ -5386,6 +5747,7 @@ mod tests {
             quarantine_due: Arc::default(),
             enrollment_trusted: Arc::default(),
             fence_visits: Arc::new(tokio::sync::Semaphore::new(FENCE_VISITS_OUTSTANDING)),
+            shutdown: Arc::default(),
         };
         (st, group)
     }
@@ -6089,7 +6451,7 @@ mod tests {
         let disk = test_disk(&st, sbx_id, "ubuntu-24.04-aaaaaaaaaaaa", None);
         let mut req = test_snapshot_req(sbx_id, 3, false);
         req.base_version = "ubuntu-24.04-bbbbbbbbbbbb".into();
-        let refused = save_disk_at_rest(&st, req, Instant::now(), "SaveStopped").await;
+        let refused = save_disk_at_rest(&st, req, Instant::now(), "SaveStopped", None).await;
         let Err(OpErr::Conflict(why)) = refused else {
             panic!("a save against another base must be refused");
         };
@@ -6166,12 +6528,56 @@ mod tests {
         assert!(st.volumes.find(&Kind::Disk(other)).unwrap().is_none(), "its own doomed disk goes");
     }
 
-    /// A compare whose read does not end (a read that hangs) is given up at the save's deadline,
+    /// A compare at rest is bounded by its save's clock through the code a Stop, a promote and a
+    /// stopped save use (`compare_at_rest`): an earlier reader of the disk that does not end is a
+    /// stall of it; the wait for another compare's turn goes on while that compare reads, and
+    /// stalls once it stops.
+    #[tokio::test]
+    async fn a_compare_at_rest_stalls_behind_a_reader_and_waits_while_the_compare_ahead_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        let (st, _group) = test_node_state_with(dir.path());
+        let (id, named) = (Uuid::new_v4(), Uuid::new_v4());
+        test_disk(&st, id, "base", None);
+        // What the disk is compared with: the digests of a restore point Control names.
+        st.records.write_digests(id, named, &ortam_storage::Digests::of_zeros(64), Some(named)).unwrap();
+        let stall = Duration::from_millis(300);
+        // A ceiling far enough that the compare is begun (`READ_AND_UPLOAD`).
+        let clock = || save_clock::SaveClock::with(tokio::time::Instant::now(), stall, Duration::from_secs(600));
+
+        let earlier = st.readers.start(&Kind::Disk(id));
+        let began = Instant::now();
+        let compared = tokio::time::timeout(Duration::from_secs(10), st.compare_at_rest(&Kind::Disk(id), "base", Some(named), true, false, None, &clock(), Arc::default())).await;
+        let err = format!("{:#}", compared.expect("it ends").err().expect("it stalls"));
+        assert!(err.contains("stalled") && began.elapsed() < stall * 3, "{err} after {:?}", began.elapsed());
+        drop(earlier);
+
+        // Another compare has the turn and reads for a while, then stops.
+        let reads = save_clock::Moved::default();
+        let turn = st.compares.turn(false, reads.clone()).await;
+        let reading_for = Duration::from_millis(1200);
+        let reader = std::thread::spawn(move || {
+            let until = Instant::now() + reading_for;
+            while Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(50));
+                reads.add(1 << 20);
+            }
+        });
+        let began = Instant::now();
+        let compared = tokio::time::timeout(Duration::from_secs(10), st.compare_at_rest(&Kind::Disk(id), "base", Some(named), true, false, None, &clock(), Arc::default())).await;
+        let took = began.elapsed();
+        reader.join().unwrap();
+        drop(turn);
+        let err = format!("{:#}", compared.expect("it ends").err().expect("it stalls"));
+        assert!(err.contains("stalled"), "{err}");
+        assert!(took >= reading_for && took < reading_for + stall + Duration::from_millis(700), "{took:?}");
+    }
+
+    /// A compare whose read does not end (a read that hangs) is given up once its save stalls,
     /// the bound every caller of `compare_at_rest` has (a Stop, a promote, a stopped save): it
     /// answers so, and the read is dropped, which tells it to stop. A stopped save's cancel ends it
     /// sooner, as a refusal.
     #[tokio::test]
-    async fn a_compare_whose_read_hangs_is_given_up_at_the_deadline() {
+    async fn a_compare_whose_read_hangs_is_given_up_once_its_save_stalls() {
         struct Dropped(Arc<AtomicBool>);
         impl Drop for Dropped {
             fn drop(&mut self) {
@@ -6186,9 +6592,9 @@ mod tests {
                 std::future::pending::<()>().await
             }
         };
-        let deadline = tokio::time::Instant::now() + Duration::from_millis(200);
-        let answer = tokio::time::timeout(Duration::from_secs(10), disks::give_up_at(Some(deadline), read, "the read of the disk")).await.expect("it ends at its deadline");
-        assert!(format!("{:#}", answer.err().unwrap()).contains("deadline"));
+        let clock = save_clock::SaveClock::with(tokio::time::Instant::now(), Duration::from_millis(200), Duration::from_secs(3600));
+        let answer = tokio::time::timeout(Duration::from_secs(10), disks::give_up(&clock, read, "the read of the disk")).await.expect("it ends when it stalls");
+        assert!(format!("{:#}", answer.err().unwrap()).contains("stalled"));
         assert!(dropped.load(Ordering::SeqCst), "the read is dropped, so it stops");
         assert!(began.elapsed() >= Duration::from_millis(200));
         // A stopped save cancelled while it compares: a refusal at once, its read told to stop.
@@ -6241,13 +6647,13 @@ mod tests {
         let found = disk_at_rest(&st, &req, "SaveStopped").await.unwrap();
         let slot = st.autosaves.begin(id, autosave::SaveKind::AtRest, found.pair).unwrap();
         st.autosaves.cancel(id);
-        let refused = save_claimed(&st, guard, &lock, &slot, req, Instant::now(), "SaveStopped", found).await.err().unwrap();
+        let refused = save_claimed(&st, guard, &lock, &slot, req, clock_of_save(Instant::now()), "SaveStopped", found).await.err().unwrap();
         assert!(matches!(refused, OpErr::Conflict(_)));
         let stopped = Arc::new(AtomicBool::new(true));
-        let read = st.compare_at_rest(&Kind::Disk(id), "base", Some(named), true, false, None, None, stopped.clone()).await.err().unwrap();
+        let read = st.compare_at_rest(&Kind::Disk(id), "base", Some(named), true, false, None, &clock_of_save(Instant::now()), stopped.clone()).await.err().unwrap();
         assert!(format!("{read:#}").contains("stopped"), "{read:#}");
         // The read of a Stop's marks as well.
-        let read = st.compare_at_rest(&Kind::Disk(id), "base", Some(named), true, false, Some(vec![0, 1]), None, stopped).await.err().unwrap();
+        let read = st.compare_at_rest(&Kind::Disk(id), "base", Some(named), true, false, Some(vec![0, 1]), &clock_of_save(Instant::now()), stopped).await.err().unwrap();
         assert!(format!("{read:#}").contains("stopped"), "{read:#}");
         // A read an earlier save left behind is waited for: the device is not seen open.
         let left = st.readers.start(&Kind::Disk(id));
@@ -6256,12 +6662,12 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(300)).await;
             drop(left);
         });
-        st.compare_at_rest(&Kind::Disk(id), "base", Some(named), true, false, None, None, Arc::default()).await.unwrap();
+        st.compare_at_rest(&Kind::Disk(id), "base", Some(named), true, false, None, &clock_of_save(Instant::now()), Arc::default()).await.unwrap();
         assert!(began.elapsed() >= Duration::from_millis(300));
         ends.await.unwrap();
         // A compare nobody waits for any more (dropped while it reads) stops its read.
         let stopped = Arc::new(AtomicBool::new(false));
-        let _ = tokio::time::timeout(Duration::ZERO, st.compare_at_rest(&Kind::Disk(id), "base", Some(named), true, false, None, None, stopped.clone())).await;
+        let _ = tokio::time::timeout(Duration::ZERO, st.compare_at_rest(&Kind::Disk(id), "base", Some(named), true, false, None, &clock_of_save(Instant::now()), stopped.clone())).await;
         assert!(stopped.load(Ordering::SeqCst));
     }
 
@@ -6290,12 +6696,13 @@ mod tests {
             size_bytes: 1,
             key_hex: "00".repeat(32),
         });
-        let answer = save_disk_at_rest(&st, req.clone(), Instant::now(), "SaveStopped").await.unwrap();
+        let answer = save_disk_at_rest(&st, req.clone(), Instant::now(), "SaveStopped", None).await.unwrap();
         assert!(answer.unchanged && answer.incremental && answer.manifest_stats.is_none());
         assert_eq!(st.records.disk(id).unwrap().unwrap().saved_as, Some(named));
 
         // Something wrote to it while it was compared: unchanged is no answer then.
-        let compared = st.compare_at_rest(&Kind::Disk(id), "base", Some(named), true, false, None, None, Arc::default()).await.unwrap();
+        let clock = clock_of_save(Instant::now());
+        let compared = st.compare_at_rest(&Kind::Disk(id), "base", Some(named), true, false, None, &clock, Arc::default()).await.unwrap();
         group.write(&Kind::Disk(id).name(), 9);
         let base = BaseRef::new(&req.base_version, &req.base_sha256).unwrap();
         let op = Operation {
@@ -6305,17 +6712,257 @@ mod tests {
             op_id: req.snapshot_id,
             cluster_epoch: req.cluster_epoch,
             barrier_token: req.barrier_token,
-            deadline: None,
+            clock: Some(clock),
         };
-        let saved = st.upload_compared(op, compared, NodeState::save_target(&req, &base), true).await;
+        let saved = st.upload_compared(op, compared, NodeState::save_target(&req, &base), None, true).await;
         assert!(saved.err().is_some_and(|e| e.to_string().contains("written while it was saved")));
 
         // One slot written since: it is uploaded, and the record stays until the upload is done
         // (here, Control is not there).
         std::fs::write(&path, [vec![8u8; 1 << 20], vec![0u8; 63 << 20]].concat()).unwrap();
         st.records.write_disk(&DiskRecord { saved_as: None, ..st.records.disk(id).unwrap().unwrap() }).unwrap();
-        assert!(save_disk_at_rest(&st, req, Instant::now(), "SaveStopped").await.is_err());
+        assert!(save_disk_at_rest(&st, req, Instant::now(), "SaveStopped", None).await.is_err());
         assert_eq!(st.records.disk(id).unwrap().unwrap().saved_as, None);
+    }
+
+    /// A save of a stopped disk that the Control that asked no longer waits for is cancelled, and
+    /// lets its slot go: one that waits for the compare turn when Control closes the connection.
+    /// One whose Control waits goes on.
+    #[tokio::test]
+    async fn a_save_at_rest_its_control_no_longer_waits_for_is_cancelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let (st, id, _named, req, _group) = unchanged_stopped_disk(dir.path());
+        let path = st.volumes.path(&Kind::Disk(id));
+        std::fs::write(&path, [vec![8u8; 1 << 20], vec![0u8; 63 << 20]].concat()).unwrap();
+        let begin = |control| {
+            let (st, req) = (st.clone(), req.clone());
+            tokio::spawn(async move { save_disk_at_rest(&st, req, Instant::now(), "SaveStopped", Some(control)).await })
+        };
+        let in_flight = || async {
+            tokio::time::timeout(Duration::from_secs(10), async {
+                while st.autosaves.in_flight(id).is_none() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .expect("the save claims its slot");
+        };
+        let turn = st.compares.turn(true, save_clock::Moved::default()).await;
+        // Control waits: the save waits for the turn and is not cancelled.
+        let (answered, control) = ControlWaits::now();
+        let waited_for = begin(control);
+        in_flight().await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(st.autosaves.in_flight(id).map(|(_, _, cancelled)| cancelled), Some(false));
+        drop(turn);
+        let answer = waited_for.await.unwrap();
+        assert!(!matches!(answer, Err(OpErr::Conflict(_))), "{answer:?}");
+        let _ = answered.send(());
+        assert!(st.autosaves.wait_free(id, tokio::time::Instant::now() + Duration::from_secs(10)).await);
+        // Control closes the connection while the save waits: it is cancelled and lets go.
+        let turn = st.compares.turn(true, save_clock::Moved::default()).await;
+        let (answered, control) = ControlWaits::now();
+        let gone = begin(control);
+        in_flight().await;
+        drop(answered);
+        let answer = tokio::time::timeout(Duration::from_secs(10), gone).await.expect("it ends at once").unwrap();
+        assert!(matches!(answer, Err(OpErr::Conflict(_))), "{answer:?}");
+        assert!(st.autosaves.wait_free(id, tokio::time::Instant::now() + Duration::from_secs(10)).await, "its slot is free");
+        drop(turn);
+    }
+
+    /// The same through the handler, on the listener nodes use: a Control that closes its
+    /// connection while the save of a stopped disk waits for the compare turn cancels the save,
+    /// which lets its slot go.
+    #[tokio::test]
+    async fn a_save_at_rest_ends_when_control_closes_its_connection() {
+        let dir = tempfile::tempdir().unwrap();
+        let (st, id, _named, req, _group) = unchanged_stopped_disk(dir.path());
+        let path = st.volumes.path(&Kind::Disk(id));
+        std::fs::write(&path, [vec![8u8; 1 << 20], vec![0u8; 63 << 20]].concat()).unwrap();
+        let turn = st.compares.turn(true, save_clock::Moved::default()).await;
+        let tcp = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = tcp.local_addr().unwrap();
+        let app = Router::new().route("/", axum::routing::post(api_save_stopped)).with_state(st.clone());
+        tokio::spawn(ortam_pki::serve(tcp, None, RPC_LIMITS, app));
+        let control = tokio::spawn(reqwest::Client::new().post(format!("http://{addr}/")).json(&req).send());
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while st.autosaves.in_flight(id).is_none() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the save claims its slot");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(st.autosaves.in_flight(id).map(|(_, _, cancelled)| cancelled), Some(false), "waited for");
+        control.abort();
+        assert!(st.autosaves.wait_free(id, tokio::time::Instant::now() + Duration::from_secs(10)).await, "the save let its slot go");
+        drop(turn);
+    }
+
+    /// The Stop of a Sandbox whose disk is here (no VM runs): its journal is Running at the disk's
+    /// run, and the request names what Control last saved it as.
+    fn stop_of_stopped_disk(st: &NodeState, id: Uuid, saved: &NodeSnapshotReq) -> NodeStopSandboxReq {
+        st.write_journal(&SandboxJournal { active_phase: JournalPhase::Running, active_epoch: Some(1), active_generation: Some(3), highest_generation: 3, ..SandboxJournal::idle_at(id, 1, 2) }).unwrap();
+        NodeStopSandboxReq {
+            sandbox_id: id,
+            generation: 3,
+            op_id: Uuid::new_v4(),
+            cluster_epoch: 1,
+            barrier_token: None,
+            base_version: saved.base_version.clone(),
+            base_sha256: saved.base_sha256.clone(),
+            prev_manifest: saved.prev_manifest.clone(),
+            prev_restore_point_id: saved.prev_restore_point_id,
+            target_restore_point_id: Uuid::new_v4(),
+            target_manifest_key_hex: "11".repeat(32),
+            target_pack_id: Uuid::new_v4(),
+            target_pack_key_hex: "22".repeat(32),
+            target_pack_chunks_per_object: ortam_proto::DEFAULT_CHUNKS_PER_OBJECT,
+            only_if_idle: None,
+        }
+    }
+
+    /// A Stop's Final save, which holds the Sandbox's lock, ends within moments of the node's
+    /// fence closing (here while it waits for the compare turn), so the fence pass gets the lock.
+    #[tokio::test]
+    async fn a_stops_save_ends_when_the_fence_closes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (st, id, _named, saved, _group) = unchanged_stopped_disk(dir.path());
+        let path = st.volumes.path(&Kind::Disk(id));
+        std::fs::write(&path, [vec![8u8; 1 << 20], vec![0u8; 63 << 20]].concat()).unwrap();
+        let req = stop_of_stopped_disk(&st, id, &saved);
+        let turn = st.compares.turn(true, save_clock::Moved::default()).await;
+        let stop = tokio::spawn({
+            let st = st.clone();
+            async move {
+                let (_waiting, asked) = SaveAsked::now(st.shutdown.saves_given_up());
+                stop_sandbox_inner(&st, req, asked).await
+            }
+        });
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        if stop.is_finished() {
+            panic!("the Stop's save did not wait for the compare turn: {:?}", stop.await.unwrap());
+        }
+        st.persist_observed_cluster_state(2, Some(Uuid::new_v4()), false).unwrap();
+        let answer = tokio::time::timeout(Duration::from_secs(5), stop).await.expect("it ends once the fence closes").unwrap();
+        assert!(!matches!(answer, Ok(NodeStopSandboxResp { final_uploaded: true, .. })), "{answer:?}");
+        drop(turn);
+    }
+
+    /// A Stop that waits for the Sandbox's lock does so as long as its save's clock lets it: one
+    /// held longer than the stall bound ends it (here the bound of 150 s).
+    #[tokio::test]
+    async fn a_stop_gives_up_waiting_for_a_lock_held_past_its_stall_bound() {
+        let dir = tempfile::tempdir().unwrap();
+        let (st, id, _named, saved, _group) = unchanged_stopped_disk(dir.path());
+        let req = stop_of_stopped_disk(&st, id, &saved);
+        let held = st.sandbox_lock(id).lock_owned().await;
+        let answer = tokio::time::timeout(save_clock::STALL + Duration::from_secs(30), api_stop_sandbox(State(st.clone()), Json(req))).await.expect("it gives up");
+        let Err((_, Json(body))) = answer else { panic!("refused") };
+        assert!(body.to_string().contains("gave up waiting for the Sandbox"), "{body}");
+        drop(held);
+    }
+
+    /// What a save at rest reads counts for its clock, as `compare_at_rest` and `upload_compared`
+    /// read: the whole disk its compare reads, then what its upload reads of what differs.
+    #[tokio::test]
+    async fn what_a_save_at_rest_reads_counts_for_its_clock() {
+        let dir = tempfile::tempdir().unwrap();
+        let (st, id, named, req, _group) = unchanged_stopped_disk(dir.path());
+        let path = st.volumes.path(&Kind::Disk(id));
+        std::fs::write(&path, [vec![8u8; 1 << 20], vec![0u8; 63 << 20]].concat()).unwrap();
+        let clock = clock_of_save(Instant::now());
+        let compared = st.compare_at_rest(&Kind::Disk(id), "base", Some(named), true, false, None, &clock, Arc::default()).await.unwrap();
+        let read = clock.moved().bytes();
+        assert!(read >= 64 << 20, "the compare read {read} bytes of 64 MiB");
+        let base = BaseRef::new(&req.base_version, &req.base_sha256).unwrap();
+        let op = Operation { name: "SaveStopped", sandbox_id: id, generation: req.generation, op_id: req.snapshot_id, cluster_epoch: req.cluster_epoch, barrier_token: req.barrier_token, clock: Some(clock.clone()) };
+        let prev = RootManifest::next(&base, 64, None, None, &[]).unwrap();
+        // Control is not there: the upload fails at its first link ask, after it read.
+        let _ = st.upload_compared(op, compared, NodeState::save_target(&req, &base), Some(prev), true).await;
+        assert!(clock.moved().bytes() >= read + (1 << 20), "the upload read {} bytes of the 1 MiB that differs", clock.moved().bytes() - read);
+    }
+
+    /// A link to `object` that answers until it is told it has expired, and how many GETs it had.
+    async fn manifest_link(object: bytes::Bytes) -> (String, Arc<std::sync::atomic::AtomicUsize>, Arc<AtomicBool>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let (addr, gets, expired) = (listener.local_addr().unwrap(), Arc::new(std::sync::atomic::AtomicUsize::new(0)), Arc::new(AtomicBool::new(false)));
+        let (served, gone) = (gets.clone(), expired.clone());
+        tokio::spawn(async move {
+            while let Ok((mut conn, _)) = listener.accept().await {
+                let mut asked = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !asked.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match conn.read(&mut buf).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => asked.extend_from_slice(&buf[..n]),
+                    }
+                }
+                served.fetch_add(1, Ordering::SeqCst);
+                let answer = if gone.load(Ordering::SeqCst) {
+                    b"HTTP/1.1 403 Forbidden\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".to_vec()
+                } else {
+                    [format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", object.len()).into_bytes(), object.to_vec()].concat()
+                };
+                let _ = conn.write_all(&answer).await;
+            }
+        });
+        (format!("http://{addr}/manifest"), gets, expired)
+    }
+
+    /// A save at rest that waits for the compare turn may outlive the link Control signed for the
+    /// manifest it builds on: it downloads that manifest when it comes, once, and builds on it
+    /// once the link has expired. A download counts what it moved for the save's clock.
+    #[tokio::test]
+    async fn a_save_at_rest_downloads_the_manifest_it_builds_on_when_it_comes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (st, id, named, mut req, _group) = unchanged_stopped_disk(dir.path());
+        let path = st.volumes.path(&Kind::Disk(id));
+        std::fs::write(&path, [vec![8u8; 1 << 20], vec![0u8; 63 << 20]].concat()).unwrap();
+        let base = BaseRef::new(&req.base_version, &req.base_sha256).unwrap();
+        let key = [0x22u8; 32];
+        let manifest = RootManifest::next(&base, 64, None, None, &[]).unwrap();
+        let (sealed, stats) = ortam_storage::seal_manifest(&manifest, named, &key).unwrap();
+        let (url, gets, expired) = manifest_link(sealed.clone()).await;
+        req.prev_manifest = Some(ManifestRef {
+            manifest_id: named,
+            s3_key: String::new(),
+            get_url: url,
+            disk_bytes: 64 << 20,
+            sha256_hex: stats.sha256_hex,
+            size_bytes: stats.size_bytes,
+            key_hex: hex::encode(key),
+        });
+        // What a download moves counts for the save's clock (another link, so the save's sees
+        // only the save).
+        let (other, _, _) = manifest_link(sealed.clone()).await;
+        let moved = save_clock::Moved::default();
+        let elsewhere = ManifestRef { get_url: other, ..req.prev_manifest.clone().unwrap() };
+        st.fetch_and_open_manifest(&elsewhere, &base, &moved).await.unwrap();
+        assert_eq!(moved.bytes(), sealed.len() as u64);
+        // The save waits for the compare turn another compare holds; meanwhile its link expires.
+        let turn = st.compares.turn(true, save_clock::Moved::default()).await;
+        let save = tokio::spawn({
+            let st = st.clone();
+            async move { save_disk_at_rest(&st, req, Instant::now(), "SaveStopped", None).await }
+        });
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while gets.load(Ordering::SeqCst) == 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("the manifest is downloaded when the save comes");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!save.is_finished(), "the save waits for the compare turn");
+        expired.store(true, Ordering::SeqCst);
+        drop(turn);
+        // Control is not there: the upload fails at its first link ask, after the compare.
+        let err = format!("{:?}", save.await.unwrap().expect_err("Control is not there"));
+        assert_eq!(gets.load(Ordering::SeqCst), 1, "the manifest is downloaded once: {err}");
+        assert!(!err.contains("download presigned manifest") && !err.contains("manifest it builds on"), "it downloaded the manifest again: {err}");
     }
 
     /// A Start of a disk ahead of storage that was refused raised Control's generation (4) above
@@ -6347,11 +6994,11 @@ mod tests {
 
         // Control's generation is never below the disk's.
         req.authoritative_generation = 2;
-        assert!(save_disk_at_rest(&st, req.clone(), Instant::now(), "SaveStopped").await.is_err());
+        assert!(save_disk_at_rest(&st, req.clone(), Instant::now(), "SaveStopped", None).await.is_err());
         assert_eq!(st.records.disk(id).unwrap().unwrap().pair(), (1, 3));
 
         req.authoritative_generation = 4;
-        let answer = save_disk_at_rest(&st, req.clone(), Instant::now(), "SaveStopped").await.unwrap();
+        let answer = save_disk_at_rest(&st, req.clone(), Instant::now(), "SaveStopped", None).await.unwrap();
         assert!(answer.unchanged);
         let record = st.records.disk(id).unwrap().unwrap();
         assert_eq!((record.pair(), record.saved_as), ((1, 4), Some(named)));
@@ -6360,11 +7007,11 @@ mod tests {
         // it ran as (3), at its generation now (5). The disk the lost answer recorded is it.
         st.write_journal(&SandboxJournal::idle_at(id, 1, 5)).unwrap();
         req.authoritative_generation = 5;
-        save_disk_at_rest(&st, req.clone(), Instant::now(), "SaveStopped").await.unwrap();
+        save_disk_at_rest(&st, req.clone(), Instant::now(), "SaveStopped", None).await.unwrap();
         assert_eq!(st.records.disk(id).unwrap().unwrap().pair(), (1, 5));
         // Not a disk recorded above Control's generation.
         req.authoritative_generation = 4;
-        assert!(save_disk_at_rest(&st, req.clone(), Instant::now(), "SaveStopped").await.is_err());
+        assert!(save_disk_at_rest(&st, req.clone(), Instant::now(), "SaveStopped", None).await.is_err());
 
         let at_old = delete_sandbox_inner(&st, id, Some((1, 3)), None, false, false).await.unwrap();
         assert!(!at_old.lv_removed, "the record's (1, 5) is above a purge at (1, 3)");
@@ -6462,7 +7109,7 @@ mod tests {
         // Nor is it saved: for a save it is no disk.
         let mut save = test_snapshot_req(id, 3, false);
         save.base_version = "ubuntu-24.04-aaaaaaaaaaaa".into();
-        let refused = save_disk_at_rest(&st, save, Instant::now(), "SaveStopped").await;
+        let refused = save_disk_at_rest(&st, save, Instant::now(), "SaveStopped", None).await;
         assert!(matches!(&refused, Err(OpErr::Conflict(why)) if why.contains("no local disk")), "a doomed disk was saved");
         remove_doomed_disks(&st).await;
         assert!(!has_output(&st), "at rest it goes");
@@ -7164,6 +7811,7 @@ mod tests {
             unwritten_since: None,
             unwritten_at: None,
             last_minute: None,
+            start_idle_ms: None,
         };
         let mut reports = vec![report(slow), report(fresh), report(gone), report(restarted)];
         let quiet = Some(ortam_proto::VmUsage { cpu_ms: 300, net_bytes: 0, disk_read_bytes: 0, disk_written_bytes: 0 });
@@ -7669,7 +8317,7 @@ mod tests {
                 decided_at: now,
             }),
         };
-        let (_waiting, asked) = SaveAsked::now();
+        let (_waiting, asked) = SaveAsked::now(st.shutdown.saves_given_up());
         let Ok(answer) = stop_sandbox_inner(&st, req, asked).await else { panic!("the idle Stop is answered") };
         assert!(!answer.ok);
         assert_eq!(answer.idle_refusal, Some(IdleStopRefusal::NoVm));
@@ -8027,10 +8675,23 @@ mod tests {
             }
         }
 
+        /// An upload that stalls after `stall` without progress: its source here moves nothing
+        /// for the clock, so that is `stall` after it begins or last moved (the waits for
+        /// Control's links are no progress).
         async fn upload(
             &self,
             name: &'static str,
-            until: Duration,
+            stall: Duration,
+        ) -> Result<(ortam_storage::UploadResult, UploadedManifestStats)> {
+            let clock = save_clock::SaveClock::with(tokio::time::Instant::now(), stall, Duration::from_secs(3600));
+            self.upload_from(name, clock, self.source.clone()).await
+        }
+
+        async fn upload_from(
+            &self,
+            name: &'static str,
+            clock: Arc<save_clock::SaveClock>,
+            source: Arc<dyn SlotSource>,
         ) -> Result<(ortam_storage::UploadResult, UploadedManifestStats)> {
             let op = Operation {
                 name,
@@ -8039,7 +8700,7 @@ mod tests {
                 op_id: Uuid::nil(),
                 cluster_epoch: 1,
                 barrier_token: None,
-                deadline: Some(tokio::time::Instant::now() + until),
+                clock: Some(clock),
             };
             let save = SaveTarget {
                 base: &self.base,
@@ -8050,7 +8711,7 @@ mod tests {
                 restore_point_id: Uuid::nil(),
                 manifest_key_hex: &"22".repeat(32),
             };
-            self.st.upload_capture(op, self.source.clone(), SavePlan::of(None, &self.touched), None, save).await
+            self.st.upload_capture(op, source, SavePlan::of(None, &self.touched), None, save).await
         }
     }
 
@@ -8087,7 +8748,7 @@ mod tests {
         }
     }
 
-    /// Control never comes back: the save fails at its deadline. Or it does come back, with a
+    /// Control never comes back: the save fails once it stalls. Or it does come back, with a
     /// restore fence that overtook the save: it fails at the next try. Both without a manifest and
     /// with the capture closed. The upload leaves the node's record of the disk, of the last and of
     /// the pending save, and the write mark alone; its callers change them only once it succeeded.
@@ -8113,7 +8774,7 @@ mod tests {
             };
             let (failed, ()) = tokio::join!(upload, leave);
             let err = format!("{:#}", failed.err().unwrap());
-            let expected = if fenced { "stale" } else { "ask Control: /internal/v1/uploads/presign-batch" };
+            let expected = if fenced { "stale" } else { "the upload gave up: stalled: nothing moved for 4 s" };
             assert!(err.contains(expected), "{err}");
             let expected = if fenced { 0..5 } else { 3..6 };
             assert!(expected.contains(&began.elapsed().as_secs()), "{:?}", began.elapsed());
@@ -8135,7 +8796,7 @@ mod tests {
         use ortam_pki::PublicKeyData as _;
         let (began, mut stops) = tokio::sync::mpsc::unbounded_channel();
         let stop = axum::routing::post(move |Json(_): Json<serde_json::Value>| async move {
-            let (_waiting, asked) = SaveAsked::now();
+            let (_waiting, asked) = SaveAsked::now(shutdown::Shutdown::default().saves_given_up());
             began.send(asked).unwrap();
             std::future::pending::<()>().await;
         });
@@ -8169,22 +8830,274 @@ mod tests {
         assert!(ended.expect("the upload ends").is_err());
         drop(never);
         // One that ends at the same moment is not waited for either.
-        let (waiting, mut asked) = SaveAsked::now();
+        let (waiting, mut asked) = SaveAsked::now(shutdown::Shutdown::default().saves_given_up());
         drop(waiting);
         assert!(asked.while_waited_for(async { Ok(()) }).await.is_err());
     }
 
-    /// The upload itself ends at the deadline too, not only the requests to Control.
+    /// A shutdown of the server ends a Stop's upload under way, and every one asked for after: the
+    /// Stop then answers that its disk was not saved (`final_uploaded: false`), and the disk stays.
     #[tokio::test]
-    async fn an_upload_that_does_not_end_is_dropped_at_the_deadline() {
+    async fn a_shutdown_gives_up_the_uploads_of_stops() {
+        let shutdown = shutdown::Shutdown::default();
+        let (_waiting, mut asked) = SaveAsked::now(shutdown.saves_given_up());
+        let mut upload = Box::pin(asked.while_waited_for(std::future::pending::<Result<()>>()));
+        assert!(tokio::time::timeout(Duration::from_millis(100), &mut upload).await.is_err(), "still under way");
+        shutdown.give_up_saves();
+        let ended = tokio::time::timeout(Duration::from_secs(1), &mut upload).await.expect("the upload ends");
+        assert!(format!("{:#}", ended.unwrap_err()).contains("the server shuts down"));
+        drop(upload);
+        let (_waiting, mut later) = SaveAsked::now(shutdown.saves_given_up());
+        assert!(later.while_waited_for(async { Ok(()) }).await.is_err());
+    }
+
+    /// A Stop that comes after the shutdown gave up the saves stops its VM and answers at once that
+    /// its disk was not saved: the disk stays as it is, for the save after the server is back.
+    #[tokio::test]
+    async fn a_stop_after_the_saves_were_given_up_keeps_its_disk_unsaved() {
+        let dir = tempfile::tempdir().unwrap();
+        let st = test_node_state(dir.path());
+        let sandbox_id = Uuid::new_v4();
+        let disk = test_disk(&st, sandbox_id, "ubuntu-24.04-aaaaaaaaaaaa", None);
+        st.write_journal(&SandboxJournal {
+            active_phase: JournalPhase::Running,
+            active_epoch: Some(1),
+            active_generation: Some(3),
+            ended_generation: 2,
+            ..SandboxJournal::idle_at(sandbox_id, 1, 3)
+        })
+        .unwrap();
+        let req = NodeStopSandboxReq {
+            sandbox_id,
+            generation: 3,
+            op_id: Uuid::new_v4(),
+            cluster_epoch: 1,
+            barrier_token: None,
+            base_version: "ubuntu-24.04-aaaaaaaaaaaa".into(),
+            base_sha256: "00".repeat(32),
+            prev_manifest: None,
+            prev_restore_point_id: None,
+            target_restore_point_id: Uuid::new_v4(),
+            target_manifest_key_hex: String::new(),
+            target_pack_id: Uuid::new_v4(),
+            target_pack_key_hex: String::new(),
+            target_pack_chunks_per_object: ortam_proto::DEFAULT_CHUNKS_PER_OBJECT,
+            only_if_idle: None,
+        };
+        // A save of the run is under way, which a Stop otherwise waits for.
+        let _in_flight = st.autosaves.begin(sandbox_id, autosave::SaveKind::Autosave, (1, 3)).unwrap();
+        st.shutdown.give_up_saves();
+        let began = Instant::now();
+        let Json(answer) = api_stop_sandbox(State(st.clone()), Json(req)).await.unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(began.elapsed() < MARKS_PATIENCE, "no wait for the disk's marks");
+        assert!(answer.ok && !answer.final_uploaded, "{answer:?}");
+        assert!(answer.error.as_deref().is_some_and(|e| e.contains("the server shuts down")), "{answer:?}");
+        assert_eq!(st.records.disk(sandbox_id).unwrap(), Some(disk), "the disk and its record stay as they were");
+        assert_eq!(st.read_journal(sandbox_id).unwrap().unwrap().active_phase, JournalPhase::Idle);
+    }
+
+    /// A Start that gets its disk ready when the server begins to shut down gives up what it
+    /// waits for (a turn to fill, a link to the next objects of its restore) at once, and is
+    /// answered `server_shutting_down`, which Control takes to another server; a save's link
+    /// requests go on.
+    #[tokio::test]
+    async fn a_start_under_way_gives_up_its_disk_work_when_the_server_shuts_down() {
+        let dir = tempfile::tempdir().unwrap();
+        let (st, _group) = test_node_state_with(dir.path());
+        let gives_up = |e: &anyhow::Error| e.downcast_ref::<disks::ServerShuttingDown>().is_some();
+
+        // Both turns to fill are taken; a third Start waits for one.
+        let _turns = (st.fills.acquire().await.unwrap(), st.fills.acquire().await.unwrap());
+        let waits = st.unless_draining(st.fills.acquire());
+        let begins = async {
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            st.shutdown.begin();
+        };
+        let (waited, ()) = tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(waits, begins) }).await.expect("the wait ended");
+        assert!(waited.as_ref().is_err_and(gives_up), "{:?}", waited.map(|_| ()));
+
+        // The restore's next request for links: refused at once, without asking Control.
+        let op = |name| Operation {
+            name,
+            sandbox_id: Uuid::new_v4(),
+            generation: 2,
+            op_id: Uuid::new_v4(),
+            cluster_epoch: 1,
+            barrier_token: None,
+            clock: Some(save_clock::SaveClock::with(tokio::time::Instant::now(), Duration::from_secs(2), Duration::from_secs(2))),
+        };
+        let path = "/internal/v1/restores/presign-objects";
+        let asked = tokio::time::timeout(Duration::from_secs(5), st.ask_for_links::<serde_json::Value>(&op("Start"), path, &serde_json::json!({}))).await.expect("answered");
+        assert!(asked.as_ref().is_err_and(gives_up), "{:?}", asked.map(|_| ()));
+        // A Stop's save goes on asking (here Control is not there, and its ceiling ends it).
+        let saved = tokio::time::timeout(Duration::from_secs(10), st.ask_for_links::<serde_json::Value>(&op("Stop"), path, &serde_json::json!({}))).await.expect("answered");
+        assert!(saved.as_ref().is_err_and(|e| !gives_up(e)), "{:?}", saved.map(|_| ()));
+
+        // Either answers the Start so.
+        let refused = disks::refused_or_stalled(anyhow::Error::from(disks::ServerShuttingDown).context("fill the disk"));
+        assert!(matches!(refused, OpErr::Later(ortam_proto::SERVER_SHUTTING_DOWN, SHUTTING_DOWN_RETRY_SECS)));
+        // And so does a restore given up for the shutdown (`restore_disk`'s `Ends`).
+        let refused = disks::refused_or_stalled(anyhow::Error::from(ortam_storage::RestoreGivenUp).context("fill the disk"));
+        assert!(matches!(refused, OpErr::Later(ortam_proto::SERVER_SHUTTING_DOWN, SHUTTING_DOWN_RETRY_SECS)));
+    }
+
+    /// While the server shuts down, a Start is refused before anything is done, to be asked for
+    /// again, and no disk is evicted: each stays for its Sandbox's first Start once the server is back.
+    #[tokio::test]
+    async fn a_server_that_shuts_down_starts_nothing_and_keeps_its_disks() {
+        let dir = tempfile::tempdir().unwrap();
+        let (st, group) = test_node_state_with(dir.path());
+        let id = Uuid::new_v4();
+        let saved_as = Uuid::new_v4();
+        test_disk(&st, id, "ubuntu-24.04-aaaaaaaaaaaa", Some(saved_as));
+        st.write_journal(&SandboxJournal::idle_at(id, 1, 3)).unwrap();
+        group.with(|s| s.calls.clear());
+        st.shutdown.begin();
+
+        let other = Uuid::new_v4();
+        let (status, Json(body)) = api_start_sandbox(State(st.clone()), Json(start_of(other, 3))).await.unwrap_err();
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        let later: ortam_proto::NodeTryLater = serde_json::from_value(body).unwrap();
+        assert_eq!((later.error.as_str(), later.retry_after_secs), (ortam_proto::SERVER_SHUTTING_DOWN, SHUTTING_DOWN_RETRY_SECS));
+        assert!(st.read_journal(other).unwrap().is_none() && group.with(|s| s.calls.is_empty()), "nothing was done");
+
+        let evict = || NodeEvictDisksReq {
+            cluster_epoch: 1,
+            barrier_token: None,
+            disks: vec![EvictableDisk { sandbox_id: id, cluster_epoch: 1, generation: 3, restore_point_id: saved_as }],
+            want_free_mib: i64::MAX,
+            all_or_nothing: false,
+        };
+        let Json(kept) = api_evict_disks(State(st.clone()), Json(evict())).await.unwrap();
+        assert!(kept.evicted.is_empty() && st.records.disk(id).unwrap().is_some());
+        // Without the shutdown the same request gives the disk up.
+        let st = NodeState { shutdown: Arc::default(), ..st };
+        let Json(given_up) = api_evict_disks(State(st.clone()), Json(evict())).await.unwrap();
+        assert_eq!(given_up.evicted, [id]);
+    }
+
+    /// The VMs a shutdown syncs: those running and those whose record is written, never one of a
+    /// temporary file a write left behind.
+    #[test]
+    fn the_vms_launched_are_those_running_and_those_recorded() {
+        let dir = tempfile::tempdir().unwrap();
+        let (running_id, booting_id) = (Uuid::new_v4(), Uuid::new_v4());
+        let running = BTreeMap::from([(running_id, test_vm(running_id, "/run/a.sock".into(), 70_170))]);
+        let write = |name: String, vm: &PersistedVm| std::fs::write(dir.path().join(name), serde_json::to_vec(vm).unwrap()).unwrap();
+        write(format!("{booting_id}.json"), &test_vm(booting_id, "/run/b.sock".into(), 70_171));
+        // Writes that did not get renamed: of an earlier run of the same Sandbox, and of a VM gone.
+        write(format!("{booting_id}.json.0123.tmp"), &test_vm(booting_id, "/run/earlier.sock".into(), 70_172));
+        let gone = Uuid::new_v4();
+        write(format!("{gone}.json.4567.tmp"), &test_vm(gone, "/run/gone.sock".into(), 70_173));
+        write(format!("{running_id}.json"), &test_vm(running_id, "/run/a.sock".into(), 70_170));
+        let mut launched: Vec<(Uuid, String)> = vms_launched(&running, dir.path()).into_iter().map(|vm| (vm.sandbox_id, vm.vsock_socket)).collect();
+        launched.sort();
+        let mut expected = vec![(running_id, "/run/a.sock".to_owned()), (booting_id, "/run/b.sock".to_owned())];
+        expected.sort();
+        assert_eq!(launched, expected);
+    }
+
+    /// Whichever of the node's start and a `SIGTERM` comes first wins: after the signal the node
+    /// never serves, and once it serves a signal is the drain's to handle.
+    #[tokio::test]
+    async fn a_sigterm_before_the_node_serves_keeps_it_from_serving() {
+        let early = |phase| {
+            let (tell, terminated) = tokio::sync::watch::channel(false);
+            (EarlyTerm { phase: Arc::new(std::sync::atomic::AtomicU8::new(phase)), terminated }, tell)
+        };
+        let (ended, _tell) = early(ENDING);
+        assert!(tokio::time::timeout(Duration::from_millis(200), terminated(ended)).await.is_err(), "it never serves");
+        let (starting, tell) = early(STARTING);
+        let phase = starting.phase.clone();
+        let mut told = terminated(starting).await;
+        assert_eq!(phase.load(Ordering::SeqCst), SERVING);
+        tell.send_replace(true);
+        assert!(told.wait_for(|t| *t).await.is_ok());
+    }
+
+    /// The upload itself ends once it stalls too, not only the requests to Control.
+    #[tokio::test]
+    async fn an_upload_that_does_not_end_is_dropped_once_it_stalls() {
         let dir = tempfile::tempdir().unwrap();
         let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let control = FakeControl::start(dir.path(), "", Some(silent.local_addr().unwrap())).await;
         let save = FakeSave::new(dir.path(), &control);
         let began = Instant::now();
         let err = save.upload("Stop", Duration::from_secs(2)).await.err().unwrap();
-        assert!(format!("{err:#}").contains("the upload is not finished"), "{err:#}");
+        assert!(format!("{err:#}").contains("the upload gave up: stalled"), "{err:#}");
         assert!(began.elapsed() < Duration::from_secs(6), "{err:#}");
         assert_eq!(control.asked(), ["objects from 0"]);
+    }
+
+    /// A save whose reads are all done goes on while its objects are stored, one by one, for many
+    /// stall bounds: each object stored is progress (`upload_telling`, as the node's uploader
+    /// tells its clock). The source here counts nothing, so only the stored objects do.
+    #[tokio::test]
+    async fn an_upload_whose_reads_are_done_goes_on_while_its_objects_are_stored() {
+        let dir = tempfile::tempdir().unwrap();
+        // Stores one PUT at a time, each in 400 ms.
+        let one_at_a_time = Arc::new(tokio::sync::Mutex::new(()));
+        let sink = axum::Router::new().fallback(move || {
+            let one_at_a_time = one_at_a_time.clone();
+            async move {
+                let _turn = one_at_a_time.lock().await;
+                tokio::time::sleep(Duration::from_millis(400)).await;
+                StatusCode::OK
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let sink_addr = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, sink).await.unwrap() });
+        let control = FakeControl::start(dir.path(), "", Some(sink_addr)).await;
+        let save = FakeSave::new(dir.path(), &control);
+        let stall = Duration::from_millis(900);
+        let began = Instant::now();
+        let saved = save.upload("Stop", stall).await;
+        let took = began.elapsed();
+        assert!(saved.is_ok(), "{:#}", saved.err().unwrap());
+        assert!(took > stall * 2, "the objects were stored too fast to show it: {took:?}");
+    }
+
+    /// A source that reads one slot every `every`, and counts it for the save's clock.
+    struct Trickle {
+        source: Arc<ortam_storage::BlockDeviceSource>,
+        every: Duration,
+        moved: save_clock::Moved,
+    }
+
+    impl SlotSource for Trickle {
+        fn slot_count(&self) -> u32 {
+            self.source.slot_count()
+        }
+        fn read_slot(&self, slot: u32, buf: &mut ortam_storage::SlotBuf) -> Result<()> {
+            std::thread::sleep(self.every);
+            self.source.read_slot(slot, buf)?;
+            self.moved.add(buf.len() as u64);
+            Ok(())
+        }
+        fn done_with(&self, slot: u32) {
+            self.source.done_with(slot)
+        }
+    }
+
+    /// A save that keeps moving goes on for longer than its stall bound, many times over: it is
+    /// bounded by its progress, not by a fixed time. Its ceiling still ends it.
+    #[tokio::test]
+    async fn an_upload_that_keeps_moving_outlasts_its_stall_bound_and_ends_at_its_ceiling() {
+        let dir = tempfile::tempdir().unwrap();
+        let control = FakeControl::start(dir.path(), "", None).await;
+        let save = FakeSave::new(dir.path(), &control);
+        let (stall, every) = (Duration::from_millis(600), Duration::from_millis(50));
+        let clock = save_clock::SaveClock::with(tokio::time::Instant::now(), stall, Duration::from_secs(3600));
+        let trickle = Arc::new(Trickle { source: save.source.clone(), every, moved: clock.moved().clone() });
+        let began = Instant::now();
+        let (up, _) = save.upload_from("Stop", clock, trickle).await.unwrap();
+        assert!(began.elapsed() > stall * 3, "the save took {:?}, no longer than a few stall bounds", began.elapsed());
+        assert_eq!(up.uploaded_pack.unwrap().chunk_count, SAVE_SLOTS);
+        // The same upload under a ceiling it cannot meet ends there, however it moves.
+        let clock = save_clock::SaveClock::with(tokio::time::Instant::now(), stall, stall * 2);
+        let trickle = Arc::new(Trickle { source: save.source.clone(), every, moved: clock.moved().clone() });
+        let err = save.upload_from("Stop", clock, trickle).await.err().unwrap();
+        assert!(format!("{err:#}").contains("not finished within"), "{err:#}");
     }
 }

@@ -57,13 +57,16 @@ struct Seen {
     wiping: Option<(String, f64)>,
     /// When the wipe thread last looked for volumes or told how far it is.
     alive: Instant,
+    /// When a wipe last went on (`save_clock::now_ms`): what a save that waits for a lane being
+    /// made again goes on with.
+    went_on_ms: u64,
     /// Why a wipe of the last round failed.
     failed: Option<String>,
 }
 
 impl Default for Watch {
     fn default() -> Self {
-        Self(Mutex::new(Seen { per_byte: 0.0, wiping: None, alive: Instant::now(), failed: None }))
+        Self(Mutex::new(Seen { per_byte: 0.0, wiping: None, alive: Instant::now(), failed: None, went_on_ms: 0 }))
     }
 }
 
@@ -89,6 +92,14 @@ impl Watch {
             wiped += size;
         }
         secs
+    }
+
+    /// When a wipe under way last went on ([`crate::save_clock::now_ms`]); 0 while none is, or
+    /// once one failed or the wipe thread stood still.
+    pub fn went_on_ms(&self) -> u64 {
+        let seen = self.seen();
+        let well = seen.wiping.is_some() && seen.failed.is_none() && seen.alive.elapsed() <= STALLED;
+        if well { seen.went_on_ms } else { 0 }
     }
 
     /// How long a Start that lacks `bytes` that are being wiped is told to wait.
@@ -120,6 +131,7 @@ impl Watch {
             wiping => *wiping = Some((volume.to_owned(), left_secs)),
         }
         seen.alive = Instant::now();
+        seen.went_on_ms = crate::save_clock::now_ms();
     }
 
     fn ended(&self) {
@@ -399,6 +411,27 @@ impl Volumes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A save that waits for a lane being made again goes on with that lane's wipe: when the wipe
+    /// last went on, nothing when none runs, and nothing once one failed.
+    #[test]
+    fn a_wipe_says_when_it_last_went_on_while_it_runs() {
+        let watch = Watch::default();
+        assert_eq!(watch.went_on_ms(), 0, "no wipe runs");
+        let before = crate::save_clock::now_ms();
+        std::thread::sleep(Duration::from_millis(5));
+        watch.progress("trash_0000000000000001", 3.0);
+        let first = watch.went_on_ms();
+        assert!(first > before, "{first} after {before}");
+        std::thread::sleep(Duration::from_millis(5));
+        watch.progress("trash_0000000000000001", 2.0);
+        assert!(watch.went_on_ms() > first);
+        watch.failed(Some("an I/O error".into()));
+        assert_eq!(watch.went_on_ms(), 0, "a wipe failed");
+        watch.failed(None);
+        watch.ended();
+        assert_eq!(watch.went_on_ms(), 0, "the wipe ended");
+    }
     use std::cell::{Cell, RefCell};
 
     struct Disk {

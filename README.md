@@ -17,7 +17,7 @@ Control, the part that serves the API, can run on one of the servers or on a mac
 [Install](docs/operations/install.md) has every step, the bucket policy and the ports. In short:
 
 ```console
-$ git clone --branch v0.1.1 https://github.com/mertozgun/ortam ortam && cd ortam   # on the build machine
+$ git clone --branch v0.1.2 https://github.com/mertozgun/ortam ortam && cd ortam   # on the build machine
 $ deploy/build-release.sh                                  # copy the tarball it makes to each machine
 $ tar -xzf ortam-<commit>-x86_64-linux.tar.gz && cd ortam-<commit>-x86_64-linux   # on each machine; run the rest from here
 $ sudo deploy/host-prepare.sh --pool-device /dev/nvme1n1   # on each server that runs Sandboxes

@@ -3,7 +3,7 @@
 use crate::cluster_ca::CallingNode;
 use crate::auth::{OwnedExecution, OwnedSandbox};
 use crate::idempotency::CreateId;
-use crate::sandboxes::{START_RPC_TIMEOUT_SECS, start_sandbox_core};
+use crate::sandboxes::start_sandbox_core;
 use crate::state::{ApiErr, JsonBody, ControlState, RpcError, api_err, api_err_host, lock_shared_cluster_tx};
 use axum::{
     Extension, Json,
@@ -189,11 +189,21 @@ fn default_cwd() -> String {
 /// An Execute makes at most one Start attempt, and none once it has waited for someone else's:
 /// when that Start ends without the Sandbox running, the Execute is refused instead of starting
 /// it again, so a Start that fails is not repeated once per waiting request.
+///
+/// It waits for someone else's Start as long as that Start's caller does (`starts`). A Start this
+/// Control does not watch (one not sent yet, or sent before Control started) gets the least wait
+/// for a Start, from when this request first found it `Starting`.
 async fn wake_for_exec(st: &ControlState, sandbox_id: Uuid) -> Result<(), ApiErr> {
-    let give_up = Instant::now() + Duration::from_secs(START_RPC_TIMEOUT_SECS);
+    let bounds = st.starts.bounds();
+    // As long as Control waits for any Start, whichever servers it tries.
+    let give_up = Instant::now() + bounds.answered_within;
+    // A Start this Control does not watch (yet), and until when it is waited for.
+    let mut unwatched: Option<(crate::starts::StartKey, Instant)> = None;
     let mut start_refusal: Option<ApiErr> = None;
     // Set once this request has seen the Sandbox `Starting`: a Start it did not make itself.
     let mut waited = false;
+    // The wait for the Start it found, while Control watches that Start.
+    let mut joined: Option<(crate::starts::StartKey, crate::starts::Watching)> = None;
     loop {
         let (state, epoch, generation): (String, i64, i64) = sqlx::query_as(
             "SELECT state, authoritative_epoch, authoritative_generation FROM sandboxes WHERE id = $1",
@@ -203,9 +213,26 @@ async fn wake_for_exec(st: &ControlState, sandbox_id: Uuid) -> Result<(), ApiErr
         .await
         .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?
         .ok_or_else(|| api_err(StatusCode::NOT_FOUND, "sandbox not found"))?;
+        let key = (sandbox_id, epoch, generation);
+        if state == "Starting" && joined.as_ref().is_none_or(|(of, _)| *of != key) {
+            joined = st.starts.join(key).map(|watching| (key, watching));
+        }
+        // A watched Start's own bounds rule; one this Control does not watch gets the least wait,
+        // from when this request first found that very Start.
+        let start_goes_on = match &joined {
+            Some((_, watching)) => Instant::now() < give_up && watching.going(),
+            None if state == "Starting" => {
+                let until = match unwatched {
+                    Some((of, until)) if of == key => until,
+                    _ => unwatched.insert((key, (Instant::now() + bounds.least).min(give_up))).1,
+                };
+                Instant::now() < until
+            }
+            None => false,
+        };
         match state.as_str() {
             "Running" => return Ok(()),
-            "Starting" if Instant::now() < give_up => {
+            "Starting" if start_goes_on => {
                 waited = true;
                 tokio::time::sleep(WAKE_POLL).await;
             }
@@ -267,9 +294,9 @@ async fn wake_for_exec(st: &ControlState, sandbox_id: Uuid) -> Result<(), ApiErr
         (status = 202, description = "The command was launched.", body = Launched),
         (status = 400, description = "`argv`, `timeout_secs` or `stdin_b64` is not valid.", body = crate::state::ErrorBody),
         (status = 404, description = "No Sandbox with this id in the caller's organization.", body = crate::state::ErrorBody),
-        (status = 409, description = "The Sandbox's state refuses it, its server is not online, it has 30 Executions running (`execution_limit_reached`), or the Start it needed was refused.", body = crate::sandboxes::StartRefused),
-        (status = 502, description = "The server did not confirm the launch, or the Start it needed.", body = crate::state::ErrorBody),
-        (status = 503, description = "The Start it needed found no server online and cleared of a database restore, or none with the memory, the vCPUs or a free VM slot (`insufficient_ram_capacity`, `insufficient_cpu_capacity`, `insufficient_vm_slots`); or `space_being_cleared`: the chosen server is still wiping the room for it; or `disk_being_settled`: the chosen server holds a disk of the Sandbox that Control decides about on the server's next report; or `cluster_endpoints_not_known`: the chosen server has not yet had Control's list of the cluster's endpoints, which it keeps Sandboxes from. Only an operator key gets these words; an organization key gets a fixed message.", body = crate::state::ErrorBody),
+        (status = 409, description = "The Sandbox's state refuses it, its server is not online, it has 30 Executions running (`execution_limit_reached`), or the Start it needed was refused; or a Start that another request sent, which this one waited for, was given up by Control (the Sandbox stays `Starting` until its server says how it ended).", body = crate::sandboxes::StartRefused),
+        (status = 502, description = "The server did not confirm the launch, or the Start this request sent: as for a Start, also when Control stopped waiting for that Start (no progress reported for 240 s after the first 300 s, an hour of it, or 4,200 s from the request in all).", body = crate::state::ErrorBody),
+        (status = 503, description = "The Start it needed found no server online and cleared of a database restore, or none with the memory, the vCPUs or a free VM slot (`insufficient_ram_capacity`, `insufficient_cpu_capacity`, `insufficient_vm_slots`); or `space_being_cleared`: the chosen server is still wiping the room for it; or `disk_being_settled`: the chosen server holds a disk of the Sandbox that Control decides about on the server's next report; or `cluster_endpoints_not_known`: the chosen server has not yet had Control's first answer and finished one round of lookups of the cluster's own endpoints it names, which it keeps Sandboxes from: a Start of a Sandbox that is not `isolated` waits up to 15 seconds for that, then gets this answer; or `server_shutting_down`: the chosen server shuts down; or `restore_stalled`: the restore of the disk wrote nothing for 150 s (object storage, or Control's links to it, did not come), and the Start was taken back; or the Start was not sent, and nothing was started, because making room for it or finding a server that answers left less than 300 s before Control's wait for it would end (4,195 s from the request, 5 s before Control answers in any case). Only an operator key gets these words; an organization key gets a fixed message.", body = crate::state::ErrorBody),
         (status = 507, description = "The Start it needed found no server with the disk space (`insufficient_disk_capacity` for an operator key; an organization key gets a fixed message).", body = crate::state::ErrorBody),
     ),
 )]
@@ -839,7 +866,7 @@ pub async fn api_get_exec_output(
     let (nid, ended, settled) = on_node().await?;
     // Held until the answer: a read waits only while fewer than `MAX_OUTPUT_WAITERS` do, and
     // fewer than `MAX_OUTPUT_WAITERS_PER_SOURCE` from its source.
-    let waiter = (q.wait_ms > 0).then(|| st.output_waiters.take(peer.addr.ip()).ok()).flatten();
+    let waiter = (q.wait_ms > 0).then(|| st.output_waiters.take_logged_in(peer.addr.ip()).ok()).flatten();
     let declined = q.wait_ms > 0 && waiter.is_none();
     let wait_ms = if waiter.is_some() { q.wait_ms.min(MAX_OUTPUT_WAIT_MS) } else { 0 };
     let path = format!(

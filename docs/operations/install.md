@@ -133,13 +133,13 @@ secret_key=<your secret key>
 Then:
 
 ```console
-$ sudo deploy/setup.sh control --address ortam.example.com \
+$ sudo deploy/setup.sh control --address ortam.example.com --internal-address <Control's IPv4 address> \
     --s3-endpoint https://fsn1.your-objectstorage.com --s3-region fsn1 \
     --s3-bucket my-ortam --backup-bucket my-ortam-backups --s3-credentials-file s3.credentials
 $ rm s3.credentials
 ```
 
-`--s3-bucket` is the Sandboxes' bucket and `--backup-bucket` the backup bucket; setup refuses the same name for both. `--address` is the name or IPv4 address that users reach the API at; setup makes the API's certificate for it. Setup does the following:
+`--s3-bucket` is the Sandboxes' bucket and `--backup-bucket` the backup bucket; setup refuses the same name for both. The backup bucket must hold no pgBackRest repository yet: setup refuses one that holds another install's backups, or an earlier install's, because a new install cannot read them. It does so before it shows the keys and before it records the backup bucket, so you can run it again with another `--backup-bucket`. Give it an empty bucket, or empty that one if nothing in it is needed. To bring back the install whose backups they are, follow [disaster recovery](disaster-recovery.md) instead. `--address` is the name or IPv4 address that users reach the API at; setup makes the API's certificate for it. `--internal-address` is the IPv4 address of this machine that your servers reach Control at, which each gives as `--control` in step 4: Control's internal listener is put on it alone ([expose Control](expose-control.md#the-internal-listeners-on-one-address)). If the servers reach Control through NAT, at an address that is not this machine's, give `--internal-address 0.0.0.0`: the listener is then on every address. On a machine with one IPv4 address the option may be left out; on one with more, setup refuses to go on without it. Setup does the following:
 
 1. It creates the Master Key, the database password and the backup passphrase, and shows the Master Key and the passphrase **once**. Store both outside the server, for example in your password manager. After you press Enter, setup clears the screen and you paste both back from your copy; setup does not go on until they match. Without them no saved Sandbox and no backup can be read after a disaster ([disaster recovery](disaster-recovery.md)).
 2. It sets up PostgreSQL with WAL archiving into the backup bucket (under `pgbackrest/`) and checks that archiving works.
@@ -167,7 +167,7 @@ $ sudo deploy/setup.sh node --control <Control's IPv4 address> --token-file join
 $ rm join.token
 ```
 
-Give `--rpc-addr` and `--control` as IPv4 addresses, not names. Each server keeps its Sandboxes away from Control's internal port and from every server's RPC port at these addresses, and that is certain only for IPv4 addresses ([expose Control](expose-control.md#the-ports)). `--ssh-addr` is what users connect to, and may be a name.
+Give `--rpc-addr` and `--control` as IPv4 addresses, not names, and `--control` as the `--internal-address` of step 3 (with `0.0.0.0` there, the address the servers reach Control at). Setup puts the node's RPC listener on the `--rpc-addr` address when it is one of the server's ([expose Control](expose-control.md#the-internal-listeners-on-one-address)). Each server keeps its Sandboxes away from Control's internal port and from every server's RPC port at these addresses, and that is certain only for IPv4 addresses ([expose Control](expose-control.md#the-ports)). `--ssh-addr` is what users connect to, and may be a name.
 
 Setup checks that the server is prepared, enrolls it, starts `ortam-resume@<group>` and `ortam-node`, waits for the node's first heartbeat, and starts `ortam-ssh`. At a terminal it then shows how far the node has wiped its volume group and waits until the wipe is done, which on a large drive can take long ([Capacity](capacity.md#wiping-before-reuse)); after that it runs `ortam-doctor`. Ctrl-C during the wait ends setup there: the node goes on wiping, and you run `sudo ortam-doctor` yourself. [Add a server](add-a-server.md) says what enrolling stores and how to change a node later.
 
@@ -219,7 +219,7 @@ $ sudo ortam-doctor --json
 
 ## After a reboot
 
-Every service starts by itself. A Sandbox that was running is `Lost` afterwards, with its disk still on the server. Control saves that disk in the background, and the Sandbox becomes `Stopped` ([Reboot a server](reboot-a-server.md#after-the-reboot); shown for a server that runs only a node by [`qual-f-final3`](../evidence/qual-f-final3-273ffaf-1.json)). It stays off until someone uses it. `ortam start`, `ortam exec`, `ortam ssh` or a plain `ssh` to it each start it from its own disk, with everything on it. On the storage design before ADR 0025 that took about 2 seconds ([`exp22-reboot`](../evidence/exp22-reboot-9394099.json)). Nobody has to start it first. In the first seconds after the server is back, such a start may be refused because the server has not yet reported that the old virtual machine is gone; try again a few seconds later. What ran in it before the reboot does not run again. For a minute or so after boot, `ortam-doctor` may say the clock is not synchronized yet. Before a planned reboot, see [Reboot a server](reboot-a-server.md).
+Every service starts by itself. A reboot through systemd stops each Sandbox that was running before the server goes down: it is `Stopped` afterwards, with `stop_reason` `server_shutdown`, its disk saved and still on the server; a save that did not finish in time is done once the server is back. After a power cut or a crash a Sandbox that was running is `Lost` instead, with its disk on the server, and Control saves that disk in the background ([Reboot a server](reboot-a-server.md)). Either way it stays off until someone uses it. `ortam start`, `ortam exec`, `ortam ssh` or a plain `ssh` to it each start it from its own disk, with everything on it. On the storage design before ADR 0025 that took about 2 seconds ([`exp22-reboot`](../evidence/exp22-reboot-9394099.json)). Nobody has to start it first. What ran in it before the reboot does not run again. For a minute or so after boot, `ortam-doctor` may say the clock is not synchronized yet.
 
 ## Unattended upgrades
 

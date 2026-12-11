@@ -10,7 +10,7 @@ use ortam_control::{
     build_router,
     capacity,
     cluster_ca::{self, CERT_LIFETIME},
-    idempotency, idle,
+    idempotency, idle, shutdown,
     instance::InstanceLock,
     nodes::spawn_heartbeat_sweeper,
     restore::{
@@ -233,12 +233,15 @@ async fn main() -> Result<()> {
         gc_interval: Duration::from_secs(args.gc_interval_secs),
         gc: Default::default(),
         api_certificate_expires_at,
+        shutting_down: Default::default(),
+        starts: Arc::default(),
     };
 
     spawn_heartbeat_sweeper(st.clone(), args.node_timeout_secs);
     spawn_autosave_scheduler(st.clone());
     spawn_save_retry_loop(st.clone());
     idle::spawn_idle_stop_loop(st.clone());
+    shutdown::spawn_shutdown_stop_loop(st.clone());
     capacity::spawn_low_water_loop(st.clone());
     spawn_gc_loop(st.clone());
     idempotency::spawn_cleanup_loop(st.db.clone());

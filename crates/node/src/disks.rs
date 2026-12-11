@@ -3,6 +3,7 @@
 
 use crate::record::{DiskRecord, QuarantineRecord};
 use crate::volumes::{Kind, Room, Starting, Volume};
+use crate::save_clock::{Moved, SaveClock};
 use crate::{NodeState, OpErr, Operation, SaveTarget};
 use anyhow::{Context, Result, bail, ensure};
 use ortam_proto::{CachedSandboxEntry, QuarantinedDiskReport, UploadedManifestStats};
@@ -18,8 +19,12 @@ use uuid::Uuid;
 /// cleared.
 pub(crate) const WAIT_FOR_WIPES: Duration = Duration::from_secs(120);
 /// A compare that has its turn later than this, and the time to read its disk, before its
-/// save's deadline is not begun.
+/// save's ceiling is not begun.
 const READ_AND_UPLOAD: Duration = Duration::from_secs(60);
+/// How long a save at rest tries to download the manifest it builds on before it reads its
+/// disk: one request's own limit, so that a store that does not answer leaves the save most of its
+/// stall bound for the read, which moves.
+const PREFETCH_FOR: Duration = Duration::from_secs(60);
 /// What a compare is taken to read at the least.
 const READ_BYTES_PER_SEC: u64 = 500 << 20;
 
@@ -100,6 +105,7 @@ pub struct Saved {
 struct HeldSource {
     source: Arc<BlockDeviceSource>,
     _reading: Arc<Reading>,
+    moved: Moved,
 }
 
 impl SlotSource for HeldSource {
@@ -108,7 +114,9 @@ impl SlotSource for HeldSource {
     }
 
     fn read_slot(&self, slot: u32, buf: &mut SlotBuf) -> Result<()> {
-        self.source.read_slot(slot, buf)
+        self.source.read_slot(slot, buf)?;
+        self.moved.add(buf.len() as u64);
+        Ok(())
     }
 
     fn done_with(&self, slot: u32) {
@@ -116,13 +124,37 @@ impl SlotSource for HeldSource {
     }
 }
 
-/// `work` until `deadline` (with none, until it ends); past it the work is dropped, which tells a
-/// compare's read to stop (`StopOnDrop`). Every caller of `compare_at_rest` (a Stop, a promote, a
-/// stopped save) has its whole compare bounded so.
-pub(crate) async fn give_up_at<T>(deadline: Option<tokio::time::Instant>, work: impl std::future::Future<Output = T>, what: &str) -> Result<T> {
-    match deadline {
-        Some(deadline) => tokio::time::timeout_at(deadline, work).await.with_context(|| format!("{what} did not end before the save's deadline")),
-        None => Ok(work.await),
+/// A disk read for a compare, which counts what it reads for the save's clock.
+struct CountedSource<'a> {
+    source: &'a BlockDeviceSource,
+    moved: &'a Moved,
+}
+
+impl SlotSource for CountedSource<'_> {
+    fn slot_count(&self) -> u32 {
+        self.source.slot_count()
+    }
+
+    fn read_slot(&self, slot: u32, buf: &mut SlotBuf) -> Result<()> {
+        self.source.read_slot(slot, buf)?;
+        self.moved.add(buf.len() as u64);
+        Ok(())
+    }
+
+    fn done_with(&self, slot: u32) {
+        self.source.done_with(slot)
+    }
+}
+
+/// `work` until it ends or the save's clock gives up (it stalled, or its ceiling came); then the
+/// work is dropped, which tells a compare's read to stop (`StopOnDrop`) and an upload's requests
+/// to end. Every caller of `compare_at_rest` (a Stop, a promote, a stopped save) has its whole
+/// compare and upload bounded so.
+pub(crate) async fn give_up<T>(clock: &SaveClock, work: impl std::future::Future<Output = T>, what: &str) -> Result<T> {
+    tokio::select! {
+        biased;
+        expired = clock.expired() => bail!("{what} gave up: {}", clock.why(expired)),
+        done = work => Ok(done),
     }
 }
 
@@ -169,6 +201,42 @@ impl std::fmt::Display for DiskBeingSettled {
 
 impl std::error::Error for DiskBeingSettled {}
 
+/// How long the restore of a Start may write nothing before it fails.
+pub(crate) const RESTORE_STALL: Duration = Duration::from_secs(ortam_proto::PROGRESS_STALL_SECS);
+/// What a Start whose restore stalled says to ask again after: object storage that did not
+/// deliver for minutes may be back soon, or not.
+const RESTORE_STALLED_RETRY_SECS: u64 = 30;
+
+/// A Start refused before its VM exists: `restore_stalled` when its restore wrote nothing for
+/// [`RESTORE_STALL`], which may go better later; `server_shutting_down` when the server began to
+/// shut down meanwhile, which another server may take.
+pub(crate) fn refused_or_stalled(e: anyhow::Error) -> OpErr {
+    if e.downcast_ref::<ortam_storage::RestoreStalled>().is_some() {
+        return OpErr::Later(ortam_proto::RESTORE_STALLED, RESTORE_STALLED_RETRY_SECS);
+    }
+    if e.downcast_ref::<ServerShuttingDown>().is_some() || e.downcast_ref::<ortam_storage::RestoreGivenUp>().is_some() {
+        return OpErr::Later(ortam_proto::SERVER_SHUTTING_DOWN, crate::SHUTTING_DOWN_RETRY_SECS);
+    }
+    OpErr::StartRejected(e)
+}
+
+/// The server began to shut down while a Start got its disk ready: what it waited for or
+/// downloaded is given up, so that the drain need not wait for it, and another server takes the
+/// Start (`refused_or_stalled`).
+#[derive(Debug)]
+pub(crate) struct ServerShuttingDown;
+
+impl std::fmt::Display for ServerShuttingDown {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the server shuts down: the Start is given up before its VM")
+    }
+}
+
+impl std::error::Error for ServerShuttingDown {}
+
+/// How often a Start that waits looks whether the server began to shut down.
+const DRAIN_LOOKED_AT_EVERY: Duration = Duration::from_secs(1);
+
 /// How a refusal to replace a disk is answered: `503` to be asked again for a disk Control is
 /// about to decide about, else a refused Start.
 fn refused_start(e: anyhow::Error) -> OpErr {
@@ -192,6 +260,21 @@ impl NodeState {
     }
 
     /// Waits for room while it is being cleared, up to the Start's own patience.
+    /// `step`'s outcome, or [`ServerShuttingDown`] once the server begins to shut down: for what a
+    /// Start waits for before its VM, which then is not booted anyway.
+    pub(crate) async fn unless_draining<T>(&self, step: impl std::future::Future<Output = T>) -> Result<T> {
+        tokio::pin!(step);
+        loop {
+            if self.shutdown.draining() {
+                return Err(ServerShuttingDown.into());
+            }
+            tokio::select! {
+                done = &mut step => return Ok(done),
+                () = tokio::time::sleep(DRAIN_LOOKED_AT_EVERY) => {}
+            }
+        }
+    }
+
     pub(crate) async fn with_room<T: Send + 'static>(&self, make: impl Fn() -> Result<Room<T>> + Send + Sync + 'static) -> Result<T, OpErr> {
         let make = Arc::new(make);
         let until = Instant::now() + WAIT_FOR_WIPES;
@@ -200,6 +283,9 @@ impl NodeState {
             match tokio::task::spawn_blocking(move || made()).await?.map_err(OpErr::StartRejected)? {
                 Room::Made(made) => return Ok(made),
                 Room::Lacking(why) => return Err(OpErr::StartRejected(anyhow::anyhow!("no room for the disk: {why}"))),
+                Room::Clearing(_) if self.shutdown.draining() => {
+                    return Err(OpErr::Later(ortam_proto::SERVER_SHUTTING_DOWN, crate::SHUTTING_DOWN_RETRY_SECS));
+                }
                 Room::Clearing(_) if Instant::now() < until => tokio::time::sleep(Duration::from_secs(1)).await,
                 Room::Clearing(secs) => return Err(OpErr::Later(ortam_proto::SPACE_BEING_CLEARED, secs)),
             }
@@ -276,26 +362,47 @@ impl NodeState {
                 if let Ok(Err(e)) | Err(e) = given_up.map_err(anyhow::Error::from) {
                     warn!(sandbox_id = %id, "a disk that was not finished stays until the next start of the node: {e:#}");
                 }
-                Err(OpErr::StartRejected(e))
+                Err(refused_or_stalled(e))
             }
         }
     }
 
     /// Writes into a new disk what it is to hold, and flushes it.
     async fn fill_disk(&self, req: &ortam_proto::NodeStartSandboxReq, disk: &Volume, manifest: Option<&RootManifest>) -> Result<Digests> {
-        let _one_of_two = self.fills.acquire().await?;
+        // Waiting for a turn is not standing still: the fills that hold the turns go forward, or
+        // end at their own bound.
+        let progress = self.starts.of(req.sandbox_id);
+        let queued = |queued| {
+            if let Some(progress) = &progress {
+                progress.queued(queued);
+            }
+        };
+        queued(true);
+        let one_of_two = self.unless_draining(self.fills.acquire()).await;
+        queued(false);
+        let _one_of_two = one_of_two??;
         let (bases, version) = (self.volume_bases.clone(), req.base_version.clone());
         let base_digests = tokio::task::spawn_blocking(move || bases.digests(&version)).await??;
         let (volumes, base_kind) = (self.volumes.clone(), Kind::Base(req.base_version.clone()));
         tokio::task::spawn_blocking(move || volumes.ready(&base_kind)).await??;
         let base = BlockDeviceSource::open_readonly(self.volumes.path(&Kind::Base(req.base_version.clone())))?;
         let target = BlockDeviceTarget::open(self.volumes.path(&disk.kind))?;
-        crate::fill::fill(target, base, &base_digests, manifest, |target| async move {
+        let filled = crate::fill::fill(target, base, &base_digests, manifest, progress.clone(), |target| async move {
             let manifest = manifest.context("a restore without a manifest")?;
             self.restore_disk(req, target, manifest).await
         })
-        .await
-        .context("fill the disk")
+        .await;
+        if let Some(progress) = progress {
+            let (written, writing, longest_gap) = progress.filled();
+            info!(
+                sandbox_id = %req.sandbox_id,
+                "filled the disk: {written} bytes in {:.1} s, at most {} ms between two writes ({})",
+                writing.as_secs_f64(),
+                longest_gap.as_millis(),
+                if filled.is_ok() { "done" } else { "failed" }
+            );
+        }
+        filled.context("fill the disk")
     }
 
     /// A warm Start's disk: grown if it is to be larger. A save that was cancelled for this
@@ -331,7 +438,8 @@ impl NodeState {
     /// a Stop's first. `stopped`: its read ends at the next slot once that is set (a save that was
     /// cancelled), as it does when this is dropped; whoever waits for the compare need not wait.
     /// `candidates`: the only slots that can differ (the marks of a Stop), read instead of all.
-    /// `deadline`: no longer is waited for the turn to read the whole disk.
+    /// `clock`: the save's; the compare gives up when it does, and its wait for the turn to read
+    /// the whole disk is no stall.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn compare_at_rest(
         &self,
@@ -341,12 +449,12 @@ impl NodeState {
         has_prev: bool,
         first: bool,
         candidates: Option<Vec<u32>>,
-        deadline: Option<tokio::time::Instant>,
+        clock: &Arc<SaveClock>,
         stopped: Arc<AtomicBool>,
     ) -> Result<Compared> {
-        // All of it, the lookups and the base's digests too, ends by the deadline.
-        let compare = self.compare_at_rest_until(kind, base_version, named, has_prev, first, candidates, deadline, stopped);
-        give_up_at(deadline, compare, "the compare of the disk").await?
+        // All of it, the lookups and the base's digests too, ends when the clock gives up.
+        let compare = self.compare_at_rest_until(kind, base_version, named, has_prev, first, candidates, clock, stopped);
+        give_up(clock, compare, "the compare of the disk").await?
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -358,10 +466,10 @@ impl NodeState {
         has_prev: bool,
         first: bool,
         candidates: Option<Vec<u32>>,
-        deadline: Option<tokio::time::Instant>,
+        clock: &Arc<SaveClock>,
         stopped: Arc<AtomicBool>,
     ) -> Result<Compared> {
-        // Whoever stops waiting for it (a cancel, Control gone, a deadline) stops its read too.
+        // Whoever stops waiting for it (a cancel, Control gone, its clock) stops its read too.
         let _stop_when_dropped = StopOnDrop(stopped.clone());
         // LVM's report and the digest file are read off the runtime's workers.
         let (st, of) = (self.clone(), kind.clone());
@@ -386,35 +494,31 @@ impl NodeState {
         // The marks of a Stop name what changed since what Control names, or since the base when
         // it names nothing: only those slots are read. Otherwise every slot, one disk at a time.
         let candidates = candidates.filter(|_| incremental || named.is_none());
-        // Begun only with time left, and the marks' read stopped at the deadline.
-        let read_until = deadline.map(|deadline| deadline.into_std());
-        if read_until.is_some_and(|until| until.checked_sub(READ_AND_UPLOAD).is_none_or(|latest| latest <= Instant::now())) {
-            bail!("not enough time left to read the disk before the save's deadline");
+        // Begun only with time left before the ceiling, and the marks' read stopped at it.
+        let ceiling = clock.ceiling_at();
+        let read_until = ceiling.into_std();
+        if read_until.checked_sub(READ_AND_UPLOAD).is_none_or(|latest| latest <= Instant::now()) {
+            bail!("not enough time left to read the disk before the save's ceiling");
         }
         // A reader that an earlier save or compare of this disk left behind when it was dropped
-        // holds the device open: it ends first (it stops at its next slot or chunk).
-        match deadline {
-            Some(deadline) => tokio::time::timeout_at(deadline, self.readers.none_of(kind)).await.context("a read of the disk left by an earlier save did not end before the save's deadline")?,
-            None => self.readers.none_of(kind).await,
-        }
+        // holds the device open: it ends first (it stops at its next slot or chunk). That is no
+        // turn of another save's: a reader that does not end is a stall.
+        self.readers.none_of(kind).await;
         let turn = match candidates {
             Some(_) => None,
             None => {
-                let turn = self.compares.turn(first);
-                Some(match deadline {
-                    // What is left must be enough to read the disk and upload what differs.
-                    Some(deadline) => {
-                        // What is left must be enough to read the whole disk and upload what differs.
-                        let needed = READ_AND_UPLOAD + Duration::from_secs(volume.bytes / READ_BYTES_PER_SEC);
-                        let latest = deadline.checked_sub(needed).filter(|latest| *latest > tokio::time::Instant::now());
-                        let latest = latest.context("not enough time left to read the disk before the save's deadline")?;
-                        let turn = tokio::time::timeout_at(latest, turn).await.context("no turn to read the disk in time for the save's deadline")?;
-                        // A turn handed over right at the latest start is too late as well.
-                        ensure!(tokio::time::Instant::now() <= latest, "the turn to read the disk came too late for the save's deadline");
-                        turn
-                    }
-                    None => turn.await,
-                })
+                // What is left must be enough to read the whole disk and upload what differs.
+                let needed = READ_AND_UPLOAD + Duration::from_secs(volume.bytes / READ_BYTES_PER_SEC);
+                let latest = ceiling.checked_sub(needed).filter(|latest| *latest > tokio::time::Instant::now());
+                let latest = latest.context("not enough time left to read the disk before the save's ceiling")?;
+                // The wait for another compare's read goes on while that read does.
+                let compares = self.compares.clone();
+                let waiting = clock.waiting_while(Arc::new(move || compares.went_on()));
+                let turn = tokio::time::timeout_at(latest, self.compares.turn(first, clock.moved().clone())).await.context("no turn to read the disk in time for the save's ceiling")?;
+                drop(waiting);
+                // A turn handed over right at the latest start is too late as well.
+                ensure!(tokio::time::Instant::now() <= latest, "the turn to read the disk came too late for the save's ceiling");
+                Some(turn)
             }
         };
         let whole = candidates.is_none();
@@ -422,6 +526,8 @@ impl NodeState {
         ensure!(!stopped.load(std::sync::atomic::Ordering::SeqCst), "the compare was stopped before it read the disk");
         let reading = self.readers.start(kind);
         let (path, volumes, of, reference) = (self.volumes.path(kind), self.volumes.clone(), kind.clone(), Arc::new(reference));
+        // What it reads counts for its save, and so for the saves that wait for its turn.
+        let moved = clock.moved().clone();
         let known = reference.clone();
         // The reading goes with the source it read, and ends after it: also when nobody waits
         // for this compare any more and the answer is dropped.
@@ -435,15 +541,16 @@ impl NodeState {
             std::fs::File::open(&path)?.sync_all().context("flush the disk")?;
             let written = volumes.group().written(&device)?;
             let source = Arc::new(BlockDeviceSource::open_readonly(&path)?);
+            let counted = CountedSource { source: &source, moved: &moved };
             let digests = match candidates {
-                None => Digests::of_unless(&*source, &stopped)?,
+                None => Digests::of_unless(&counted, &stopped)?,
                 Some(candidates) => {
                     let mut buf = SlotBuf::default();
                     let mut read = Vec::with_capacity(candidates.len());
                     for slot in candidates {
-                        ensure!(read_until.is_none_or(|until| Instant::now() < until), "the disk was not read before the save's deadline");
+                        ensure!(Instant::now() < read_until, "the disk was not read before the save's ceiling");
                         ensure!(!stopped.load(Ordering::Relaxed), "the read of the disk was stopped");
-                        source.read_slot(slot, &mut buf)?;
+                        counted.read_slot(slot, &mut buf)?;
                         read.push((slot, SlotDigest::of(&buf)));
                     }
                     known.with(source.slot_count(), read)?
@@ -451,7 +558,7 @@ impl NodeState {
             };
             Ok((device, source, digests, written, reading))
         });
-        // Past the save's deadline nobody waits for it (a Stop's, a promote's, a stopped save's):
+        // Once its clock gives up nobody waits for it (a Stop's, a promote's, a stopped save's):
         // this compare is dropped, which tells its read to stop at its next slot; the read keeps
         // the disk's reading until it does.
         let (device, source, digests, written, reading) = read.await??;
@@ -459,13 +566,46 @@ impl NodeState {
         Ok(Compared { kind: kind.clone(), device, written, source, digests, changed, incremental, whole, reading })
     }
 
-    /// Uploads what a compare found. `skip_unchanged`: nothing is uploaded when nothing differs
+    /// The manifest a save at rest may build on, downloaded at its start while the link Control
+    /// signed for it is fresh: the save may wait and read for longer than that link lives. Only
+    /// if this node has the digests of what Control names (else the save will not build on it),
+    /// and `None` if the download fails or takes longer than [`PREFETCH_FOR`]: the upload then
+    /// downloads it once it knows it needs it, as before, so a save that uploads nothing does not
+    /// fail for it, nor stall for it.
+    pub(crate) async fn prev_of_save(&self, op: &Operation, kind: &Kind, named: Option<Uuid>, save: &SaveTarget<'_>) -> Option<RootManifest> {
+        let (mref, clock, named) = (save.prev?, op.clock.clone()?, named?);
+        let Kind::Disk(id) = *kind else { return None };
+        let st = self.clone();
+        let prefetch = async {
+            let has_digests = tokio::task::spawn_blocking(move || match st.volumes.find(&Kind::Disk(id)) {
+                Ok(Some(volume)) => st.records.digests(id, named, volume.bytes.div_ceil(ortam_proto::GRANULE_BYTES) as u32).is_some(),
+                _ => false,
+            });
+            anyhow::ensure!(has_digests.await.unwrap_or(false), "this node has not the digests of what Control names");
+            self.fetch_and_open_manifest(mref, save.base, clock.moved()).await
+        };
+        match give_up(&clock, tokio::time::timeout(PREFETCH_FOR, prefetch), "the download of the manifest it builds on").await {
+            Ok(Ok(Ok(prev))) => Some(prev),
+            Ok(Ok(Err(e))) | Err(e) => {
+                info!(sandbox_id = %op.sandbox_id, "the manifest a save builds on was not downloaded at its start: {e:#}");
+                None
+            }
+            Ok(Err(_)) => {
+                info!(sandbox_id = %op.sandbox_id, "the manifest a save builds on was not downloaded within {} s at its start", PREFETCH_FOR.as_secs());
+                None
+            }
+        }
+    }
+
+    /// Uploads what a compare found, building on `prev` (from [`NodeState::prev_of_save`]) if
+    /// the compare was against it. `skip_unchanged`: nothing is uploaded when nothing differs
     /// from the restore point Control names; else a manifest is, of the same disk.
-    pub(crate) async fn upload_compared(&self, op: Operation, compared: Compared, save: SaveTarget<'_>, skip_unchanged: bool) -> Result<Saved> {
+    pub(crate) async fn upload_compared(&self, op: Operation, compared: Compared, save: SaveTarget<'_>, prev: Option<RootManifest>, skip_unchanged: bool) -> Result<Saved> {
         // Bound first, dropped last: after the source, also on an early return. The upload's
         // reader holds it too, so a reader still at work after this was dropped (a cancel, a
         // deadline) keeps the disk from LVM until it is done.
         let Compared { reading, kind, device, written, source, digests, changed, incremental, whole } = compared;
+        let op_clock = op.clock.clone();
         let reading = Arc::new(reading);
         let changed_bytes = changed.len() as u64 * ortam_proto::GRANULE_BYTES;
         let uploaded = if skip_unchanged && incremental && changed.is_empty() {
@@ -473,11 +613,12 @@ impl NodeState {
             drop(source);
             None
         } else {
-            let source: Arc<dyn SlotSource> = Arc::new(HeldSource { source, _reading: reading.clone() });
+            let clock = op.clock.clone().context("a save without a clock")?;
+            let source: Arc<dyn SlotSource> = Arc::new(HeldSource { source, _reading: reading.clone(), moved: clock.moved().clone() });
             let save = SaveTarget { prev: save.prev.filter(|_| incremental), ..save };
-            let prev = match (save.prev, op.deadline) {
-                (Some(mref), Some(deadline)) => Some(tokio::time::timeout_at(deadline, self.fetch_and_open_manifest(mref, save.base)).await.context("the previous manifest did not come before the save's deadline")??),
-                (Some(mref), None) => Some(self.fetch_and_open_manifest(mref, save.base).await?),
+            let prev = match (save.prev, prev) {
+                (Some(_), Some(prev)) => Some(prev),
+                (Some(mref), None) => Some(give_up(&clock, self.fetch_and_open_manifest(mref, save.base, clock.moved()), "the download of the manifest it builds on").await??),
                 (None, _) => None,
             };
             let plan = SavePlan::of(prev.as_ref(), &changed);
@@ -485,12 +626,17 @@ impl NodeState {
         };
         // Nothing wrote to it meanwhile, nor holds it open to write, or the digests would not be
         // of what it is.
+        // Under the save's clock too: a look at LVM that hangs ends the save (the disk's reading
+        // is let go of only once nothing reads the disk, whatever this look does).
         let volumes = self.volumes.clone();
         let unchanged = tokio::task::spawn_blocking(move || -> Result<bool> {
             let after = volumes.ready(&kind)?;
             Ok(after.dev == device.dev && after.open == 0 && volumes.group().written(&after)? == written)
         });
-        let unchanged = unchanged.await??;
+        let unchanged = match &op_clock {
+            Some(clock) => give_up(clock, unchanged, "the look at the disk after its upload").await???,
+            None => unchanged.await??,
+        };
         drop(reading);
         ensure!(unchanged, "the disk was written while it was saved");
         Ok(Saved { uploaded, incremental, compared: whole, changed_bytes, digests })
@@ -500,8 +646,10 @@ impl NodeState {
     /// `candidates`: the only slots that can differ (the marks of a Stop), or `None`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) async fn save_at_rest(&self, op: Operation, kind: Kind, save: SaveTarget<'_>, named: Option<Uuid>, candidates: Option<Vec<u32>>, first: bool, skip_unchanged: bool) -> Result<Saved> {
-        let compared = self.compare_at_rest(&kind, &save.base.version, named, save.prev.is_some(), first, candidates, op.deadline, Arc::default()).await?;
-        self.upload_compared(op, compared, save, skip_unchanged).await
+        let clock = op.clock.clone().context("a save without a clock")?;
+        let prev = self.prev_of_save(&op, &kind, named, &save).await;
+        let compared = self.compare_at_rest(&kind, &save.base.version, named, save.prev.is_some(), first, candidates, &clock, Arc::default()).await?;
+        self.upload_compared(op, compared, save, prev, skip_unchanged).await
     }
 
     /// Notes a save at rest: the digests, then the record, at `generation` (Control's, never
@@ -738,11 +886,32 @@ mod replace_tests {
         let readers = Arc::new(Readers::default());
         let kind = Kind::Disk(uuid::Uuid::from_u128(7));
         let reading = Arc::new(readers.start(&kind));
-        let held = HeldSource { source: Arc::new(BlockDeviceSource::open_readonly(&path).unwrap()), _reading: reading.clone() };
+        let held = HeldSource { source: Arc::new(BlockDeviceSource::open_readonly(&path).unwrap()), _reading: reading.clone(), moved: Moved::default() };
         drop(reading);
         assert_eq!(readers.0.lock().unwrap().get(&kind.name()), Some(&1));
         drop(held);
         assert_eq!(readers.0.lock().unwrap().get(&kind.name()), None);
+    }
+
+    /// What a save at rest reads counts for its clock: the slots its upload reads, and those its
+    /// compare reads.
+    #[test]
+    fn what_a_save_at_rest_reads_counts_for_its_clock() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("disk");
+        std::fs::write(&path, vec![7u8; 2 << 20]).unwrap();
+        let source = Arc::new(BlockDeviceSource::open_readonly(&path).unwrap());
+        let save = Moved::default();
+        let before = save.last_ms();
+        std::thread::sleep(Duration::from_millis(5));
+        let mut buf = SlotBuf::default();
+        let held = HeldSource { source: source.clone(), _reading: Arc::new(Arc::new(Readers::default()).start(&Kind::Disk(Uuid::from_u128(1)))), moved: save.clone() };
+        held.read_slot(0, &mut buf).unwrap();
+        let upload = save.last_ms();
+        assert!(upload > before, "the upload's read counts");
+        std::thread::sleep(Duration::from_millis(5));
+        CountedSource { source: &source, moved: &save }.read_slot(1, &mut buf).unwrap();
+        assert!(save.last_ms() > upload, "the compare's read counts");
     }
 
     /// A disk Control is about to decide about is answered `503 disk_being_settled` with a time
@@ -756,5 +925,21 @@ mod replace_tests {
         assert_eq!((told.error.as_str(), told.retry_after_secs), (ortam_proto::DISK_BEING_SETTLED, DISK_BEING_SETTLED_SECS));
         let newer = replaceable(Some(&record(None, false)), Some(uuid::Uuid::from_u128(1)), &[]).unwrap_err();
         assert_eq!(refused_start(newer).into_http().0, axum::http::StatusCode::UNPROCESSABLE_ENTITY);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A restore that stalled is told apart from other refusals through the context added on
+    /// the way up.
+    #[test]
+    fn a_stalled_restore_is_a_refusal_to_ask_again() {
+        let stalled = Err::<(), _>(anyhow::Error::from(ortam_storage::RestoreStalled(RESTORE_STALL)))
+            .context("fill the disk")
+            .unwrap_err();
+        assert!(matches!(refused_or_stalled(stalled), OpErr::Later(ortam_proto::RESTORE_STALLED, RESTORE_STALLED_RETRY_SECS)));
+        assert!(matches!(refused_or_stalled(anyhow::anyhow!("no room")), OpErr::StartRejected(_)));
     }
 }

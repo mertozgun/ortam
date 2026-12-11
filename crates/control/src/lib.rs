@@ -19,7 +19,9 @@ pub mod openapi;
 pub mod restore;
 pub mod sandboxes;
 pub mod save_retry;
+pub mod shutdown;
 pub mod snapshots_gc;
+pub mod starts;
 pub mod ssh_access;
 pub mod state;
 pub mod status;
@@ -30,14 +32,15 @@ use axum::{
     Router,
     extract::{DefaultBodyLimit, Request},
     handler::Handler,
-    http::Method,
+    http::{Method, StatusCode},
     middleware::{self, Next},
     routing::{MethodFilter, MethodRouter, on},
 };
-use cluster_ca::{InternalAccess, api_node_join, require_node};
+use cluster_ca::{InternalAccess, api_node_enrollment, api_node_join, require_node};
 use idempotency::Keyed;
 use executions::api_complete_exec;
 use nodes::api_node_heartbeat;
+use shutdown::api_node_shutdown;
 use ssh_access::{api_ssh_authorize, api_ssh_verify};
 use sandboxes::{api_presign_manifest_put, api_presign_restore, api_presign_upload_batch};
 use utoipa_axum::{router::UtoipaMethodRouter, routes};
@@ -196,7 +199,9 @@ pub fn internal_routes() -> Vec<InternalRoute> {
     const POST: Method = Method::POST;
     vec![
         route(POST, "/internal/v1/nodes/join", Join, api_node_join),
+        route(Method::GET, "/internal/v1/nodes/enrollment", AlsoFenced, api_node_enrollment),
         route(POST, "/internal/v1/nodes/heartbeat", AlsoFenced, api_node_heartbeat),
+        route(POST, "/internal/v1/nodes/shutdown", Node, api_node_shutdown),
         route(POST, "/internal/v1/bases/link", Node, bases::api_base_link),
         route(POST, "/internal/v1/uploads/presign-batch", Node, api_presign_upload_batch),
         route(POST, "/internal/v1/uploads/presign-manifest", Node, api_presign_manifest_put),
@@ -312,5 +317,15 @@ pub fn build_router(st: ControlState) -> Router {
             let (db, throttle, table) = (db.clone(), throttle.clone(), table.clone());
             async move { require_api_key(&db, &throttle, &table, req, next).await }
         }))
+        .fallback(not_found)
         .with_state(st)
+}
+
+/// `404` for a path no route has. Like any request without a valid key, it makes its connection
+/// give way to newcomers again (`require_api_key` does not see it).
+async fn not_found(req: Request) -> StatusCode {
+    if let Some(peer) = req.extensions().get::<ortam_pki::Peer>() {
+        peer.logged_out();
+    }
+    StatusCode::NOT_FOUND
 }

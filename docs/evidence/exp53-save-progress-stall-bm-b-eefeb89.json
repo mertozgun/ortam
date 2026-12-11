@@ -1,0 +1,58 @@
+{
+  "experiment": "exp53-save-progress",
+  "case": "stall",
+  "save_by": "stop",
+  "lanes": 1,
+  "git_commit": "eefeb89a003ac6d43b785de357490628b7dd7421",
+  "host_kernel": "6.8.0-149-generic",
+  "checks": {
+    "B1 a Snapshot whose object store stops answering mid-upload fails about its stall bound after the pause, as stalled": {
+      "passed": true,
+      "detail": {
+        "status": 502,
+        "error": "node snapshot failed: HTTP 500 Internal Server Error: {\"error\":\"the save of 2c72814b-25a1-4355-b6a4-79bb3f924fd0 gave up: stalled: nothing moved for 150 s (longest hold 6 ms)\"}",
+        "answered_s": 185.3,
+        "after_pause_s": 150.1,
+        "stall_bound_s": 150
+      }
+    },
+    "B2 the stalled save let go of the one lane while the store was still paused": {
+      "passed": true,
+      "detail": {
+        "after_the_answer_s": 0.0
+      }
+    },
+    "B3 once the store answers, the next Snapshot is saved": {
+      "passed": true,
+      "detail": {
+        "status": 201,
+        "error": null
+      }
+    }
+  },
+  "object_store": "local RustFS",
+  "node_log_errors": [],
+  "all_passed": true,
+  "images": [
+    {
+      "what": "base",
+      "pin": "deploy/artifacts/base.json",
+      "how": "reused",
+      "version": "ubuntu-24.04-e6bc099fef6b",
+      "sha256": "e6bc099fef6bd1371e87910038a3640576c9428501af09af23874f2e22635384",
+      "archive_sha256": "e948117f2409f0e253cf68433246871b5dfd7969e4297980d5e7c84f55cc8145",
+      "matches_pin": true,
+      "seconds": 0.2
+    },
+    {
+      "what": "kernel 6.8.0-151",
+      "pin": "deploy/artifacts/kernel.json",
+      "how": "reused",
+      "version": "linux-6.8.0-151-generic-5b908c7e9c63",
+      "sha256": "5b908c7e9c63ef1bbfb1c7ae25a6c68eae266fe7ab4f59ad4ce2688845bd31cb",
+      "archive_sha256": "282bd7ea902e474d6cff7522f7ed06e3e24c00998587d6f3ef63619739b098f3",
+      "matches_pin": true,
+      "seconds": 0.1
+    }
+  ]
+}

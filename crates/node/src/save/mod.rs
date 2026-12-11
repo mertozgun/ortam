@@ -79,6 +79,7 @@ mod linux {
     use super::lanes::{LaneCtx, Lanes, Want};
     use super::rounds::{self, Ask, Env, Progress, Refusal, Report, Saved};
     use super::running::{Disks, Hint, Out, Running};
+    use crate::save_clock::{Expired, Moved, SaveClock};
     use crate::autosave::AutosaveSlot;
     use crate::volumes::{Identity, Kind, Volumes};
     use crate::{NodeState, OpErr, Operation};
@@ -90,7 +91,7 @@ mod linux {
     use ortam_proto::{NodeSnapshotReq, NodeSnapshotResp, SaveFigures, UploadedManifestStats};
     use ortam_storage::{BaseRef, Digests, RootManifest, SavePlan};
     use std::os::unix::fs::OpenOptionsExt;
-    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
+    use std::sync::atomic::{AtomicU64, Ordering::SeqCst};
     use std::sync::Arc;
     use std::time::{Duration, Instant};
     use tokio::sync::Mutex as AsyncMutex;
@@ -415,11 +416,12 @@ mod linux {
         if !st.saves.lanes.pinned() {
             return Err(OpErr::Other(anyhow::anyhow!("a thread of a save lane is not locked in memory: no disk is cut")));
         }
-        let deadline = crate::save_deadline(received);
+        // What it moves counts for the saves that wait for a lane too.
+        let clock = SaveClock::new(tokio::time::Instant::from_std(received));
         // A lane run's own: one that answered `MustCompare` may still be its lane's for a moment,
         // and a bump of it must not cancel the run that follows.
         let fresh = || (Arc::new(Cancel::waking(st.saves.disks.wake())), Arc::new(Progress::default()));
-        let ((mut cancel, mut progress), timed_out) = (fresh(), Arc::new(AtomicBool::new(false)));
+        let ((mut cancel, mut progress), timed_out) = (fresh(), Arc::new(std::sync::Mutex::new(None::<Expired>)));
         // A cancel of the slot sets the lane's flag too (one that came before at once).
         let attach = |cancel: &Arc<Cancel>| {
             let cancel = cancel.clone();
@@ -429,15 +431,15 @@ mod linux {
         attach(&cancel);
         let slot_cancel = slot.cancel_handle();
         let ends = |flag: &Arc<Cancel>| {
-            let (timed_out, flag, slot_cancel) = (timed_out.clone(), flag.clone(), slot_cancel.clone());
+            let (timed_out, flag, slot_cancel, clock) = (timed_out.clone(), flag.clone(), slot_cancel.clone(), clock.clone());
             async move {
                 tokio::select! {
                     biased;
                     () = slot_cancel.cancelled() => {}
                     // A bump cancels by the flag alone.
                     () = flag.wait() => {}
-                    () = tokio::time::sleep_until(deadline) => match flag.set_for_deadline() {
-                        Some(true) => timed_out.store(true, SeqCst),
+                    expired = clock.expired() => match flag.set_for_deadline() {
+                        Some(true) => *timed_out.lock().unwrap() = Some(expired),
                         // Another cancel came first: it is that one's.
                         Some(false) => {}
                         // Committed first: its record goes ahead, and its answer comes.
@@ -446,8 +448,12 @@ mod linux {
                 }
             }
         };
-        let late = || OpErr::Other(anyhow::anyhow!("the save of {id} did not end within its deadline"));
-        let ended = |what: &str| if timed_out.load(SeqCst) { late() } else { OpErr::Conflict(format!("the save of {id} was cancelled {what}")) };
+        let gave_up = || *timed_out.lock().unwrap();
+        let late = |expired: Expired| OpErr::Other(anyhow::anyhow!("the save of {id} gave up: {}", clock.why(expired)));
+        let ended = |what: &str| match gave_up() {
+            Some(expired) => late(expired),
+            None => OpErr::Conflict(format!("the save of {id} was cancelled {what}")),
+        };
         // What the request names of the disk is what it is: a save against another base image
         // would store the wrong slots.
         let (audit, hint, named) = (Instant::now() >= *running.audit_at.lock().unwrap(), *running.hint.lock().unwrap(), req.prev_restore_point_id.map(|rp| *rp.as_bytes()));
@@ -477,29 +483,41 @@ mod linux {
                 Known::Base => file,
                 Known::Nothing => true,
             };
+        // The manifest it builds on, while the link Control signed for it is fresh: the save may
+        // wait longer than that link lives for its lane. Only if it can build on it (this node has
+        // the digests of what Control names), as its lane would have downloaded it.
+        let base = BaseRef::new(&req.base_version, &req.base_sha256)?;
+        let prev = match req.prev_manifest.as_ref().filter(|_| file) {
+            None => None,
+            Some(mref) => tokio::select! {
+                biased;
+                () = ends(&cancel) => return Err(ended("while it downloaded the manifest it builds on")),
+                fetched = st.fetch_and_open_manifest(mref, &base, clock.moved()) => Some(Arc::new(fetched.map_err(OpErr::Other)?)),
+            },
+        };
         let mut queued_ms = 0;
         // The lane run of this request, once it is handed to the lane.
         let mut turned: Option<Turned>;
         let (saved, report, captured_at) = loop {
             // Not known: as old as can be; never older than its last turn.
             let as_of = req.current_as_of.map_or(i64::MIN, |at| at.timestamp_millis()).max(running.served_ms.load(SeqCst));
-            let want = Want { sandbox: id, as_of, autosave: req.autosave, compare, drives: running.drives.clone(), cancel: cancel.clone(), progress: progress.clone() };
+            let want = Want { sandbox: id, as_of, autosave: req.autosave, compare, drives: running.drives.clone(), cancel: cancel.clone(), progress: progress.clone(), moved: clock.moved().clone() };
             let queued = Instant::now();
             // Cancelled already, or past its deadline, it asks for no lane: it bumps nobody.
             if cancel.is_set() {
                 return Err(ended("before it asked for a lane"));
             }
-            if tokio::time::Instant::now() >= deadline {
+            if let Some(expired) = clock.expired_now() {
                 match cancel.set_for_deadline() {
                     Some(true) => {
-                        timed_out.store(true, SeqCst);
-                        return Err(late());
+                        *timed_out.lock().unwrap() = Some(expired);
+                        return Err(late(expired));
                     }
                     Some(false) => return Err(ended("before it asked for a lane")),
                     None => {}
                 }
             }
-            let turn = match st.saves.lanes.turn(want, ends(&cancel)).await {
+            let turn = match wait_for_lane(&st.saves.lanes, want, &clock, ends(&cancel)).await {
                 Ok(turn) => turn,
                 Err(false) => return Err(ended("while it waited for a lane")),
                 Err(true) => return Err(OpErr::Other(anyhow::anyhow!("the drive of the disk of {id} is at fault: its autosave waits for nothing"))),
@@ -525,8 +543,7 @@ mod linux {
                 return Err(ended("while it waited"));
             }
 
-            let base = BaseRef::new(&req.base_version, &req.base_sha256)?;
-            let env = NodeEnv { st: st.clone(), handle: tokio::runtime::Handle::current(), req: req.clone(), base, deadline, cancel: cancel.clone(), dev: running.dev };
+            let env = NodeEnv { st: st.clone(), handle: tokio::runtime::Handle::current(), req: req.clone(), base: base.clone(), prev: prev.clone(), clock: clock.clone(), cancel: cancel.clone(), dev: running.dev };
             let n = turn.n;
             let reserve = {
                 let (lanes, progress) = (st.saves.lanes.clone(), progress.clone());
@@ -545,13 +562,13 @@ mod linux {
             let (held, holds) = tokio::sync::oneshot::channel();
             let (give, mut take) = tokio::sync::oneshot::channel();
             let captured_at = chrono::Utc::now();
-            let (lanes, job_running, job_cancel, saves, job_progress) = (st.saves.lanes.clone(), running.clone(), cancel.clone(), st.saves.clone(), progress.clone());
+            let (lanes, job_running, job_cancel, saves, job_progress, moved) = (st.saves.lanes.clone(), running.clone(), cancel.clone(), st.saves.clone(), progress.clone(), clock.moved().clone());
             turned = Some(Turned { running: running.clone(), at: turn_ms, counts: true });
             turn.run(Box::new(move |ctx: &LaneCtx| {
                 let lane_from = Instant::now();
                 info!(sandbox_id = %id, lane = ctx.n, "a save took its lane");
                 let (mut stage, mut report) = (None, Report::default());
-                let saved = on_lane(ctx, &lanes, &saves, id, &job_running, &env, &ask, &job_cancel, &job_progress, held, &mut stage, &mut report);
+                let saved = on_lane(ctx, &lanes, &saves, id, &job_running, &env, &ask, &job_cancel, &job_progress, moved, held, &mut stage, &mut report);
                 job_progress.comparing.store(false, SeqCst);
                 drop(env);
                 let _ = give.send((saved, report));
@@ -590,16 +607,16 @@ mod linux {
                     match tokio::time::timeout(LET_GO, &mut take).await {
                         Ok(result) => result,
                         Err(_) => {
-                            let late_now = timed_out.load(SeqCst);
-                            if !late_now {
+                            let late_now = gave_up();
+                            if late_now.is_none() {
                                 turned.iter_mut().for_each(|turned| turned.counts = false);
                             }
                             slot.hold_until(async move {
                                 let _ = take.await;
                             });
                             return Err(match late_now {
-                                true => late(),
-                                false => OpErr::Other(anyhow::anyhow!("the cancelled save of {id} waits for a drive")),
+                                Some(expired) => late(expired),
+                                None => OpErr::Other(anyhow::anyhow!("the cancelled save of {id} waits for a drive")),
                             });
                         }
                     }
@@ -623,8 +640,11 @@ mod linux {
         // A cancel from outside (a Stop, a Snapshot's bump) took its turn away.
         // A refused save says how long its cuts held the disk too: one that held it long is worth seeing.
         let held = report.pause.as_millis();
+        // How long the save worked without moving anything at most: what its stall bound is
+        // measured against.
+        info!(sandbox_id = %id, longest_still_ms = clock.longest_still().as_millis() as u64, node_ms = received.elapsed().as_millis() as u64, moved_bytes = clock.moved().bytes(), "a save of a running disk ended");
         if cancel.is_set() {
-            if !timed_out.load(SeqCst) {
+            if gave_up().is_none() {
                 turned.iter_mut().for_each(|turned| turned.counts = false);
             }
             // What the save refused for (a disk still held, a hold taken over) is said too.
@@ -671,6 +691,14 @@ mod linux {
         })
     }
 
+    /// Waits for a lane, until `ends`: a wait for other saves, which goes on while those that can
+    /// give it one move (`Lanes::went_on_for`), and stalls as they do.
+    pub(super) async fn wait_for_lane(lanes: &Arc<Lanes>, want: Want, clock: &Arc<SaveClock>, ends: impl std::future::Future<Output = ()>) -> Result<super::lanes::Turn, bool> {
+        let (of, drives, compare) = (lanes.clone(), want.drives.clone(), want.compare);
+        let _waiting = clock.waiting_while(Arc::new(move || of.went_on_for(&drives, compare)));
+        lanes.turn(want, ends).await
+    }
+
     /// On the lane's thread: the disk's marks, if they are still this run's, the lane's volume,
     /// the save.
     #[allow(clippy::too_many_arguments)]
@@ -684,6 +712,7 @@ mod linux {
         ask: &Ask,
         cancel: &Arc<Cancel>,
         progress: &Progress,
+        moved: Moved,
         held: tokio::sync::oneshot::Sender<()>,
         stage: &mut Option<Arc<Stage>>,
         report: &mut Report,
@@ -707,7 +736,7 @@ mod linux {
         let drives = (running.drives.clone(), lane_drives);
         let file = std::fs::OpenOptions::new().read(true).write(true).custom_flags(libc::O_DIRECT).open(&path);
         let file = file.inspect_err(|_| lanes.unmade(n)).context("open the lane")?;
-        let lane = rounds::Lane { pool: &ctx.pool, file, table: lane_table, cancel: cancel.clone(), progress, hold: rounds::HOLD, drives: &drives };
+        let lane = rounds::Lane { pool: &ctx.pool, file, table: lane_table, cancel: cancel.clone(), progress, hold: rounds::HOLD, drives: &drives, moved };
         let saved = rounds::save(&mut *capture, lane, env, ask, stage, report);
         ctx.pool.set(None);
         if capture.dirty_since_boot_unknown() {
@@ -724,7 +753,9 @@ mod linux {
         handle: tokio::runtime::Handle,
         req: NodeSnapshotReq,
         base: BaseRef,
-        deadline: tokio::time::Instant,
+        /// The manifest the save builds on, downloaded when the request came.
+        prev: Option<Arc<RootManifest>>,
+        clock: Arc<SaveClock>,
         cancel: Arc<Cancel>,
         dev: (u32, u32),
     }
@@ -769,8 +800,13 @@ mod linux {
         }
 
         fn prev_manifest(&self) -> Result<Option<RootManifest>> {
-            let Some(mref) = self.req.prev_manifest.as_ref() else { return Ok(None) };
-            self.wait(self.st.fetch_and_open_manifest(mref, &self.base)).map(Some)
+            // Downloaded when the request came if this node had the digests then; the lane found
+            // them now, so it builds on it: downloaded now, as it was before.
+            match (&self.prev, self.req.prev_manifest.as_ref()) {
+                (Some(prev), _) => Ok(Some(RootManifest::clone(prev))),
+                (None, Some(mref)) => self.wait(self.st.fetch_and_open_manifest(mref, &self.base, self.clock.moved())).map(Some),
+                (None, None) => Ok(None),
+            }
         }
 
         fn sync_guest(&self) {
@@ -795,7 +831,7 @@ mod linux {
                 op_id: req.snapshot_id,
                 cluster_epoch: req.cluster_epoch,
                 barrier_token: req.barrier_token,
-                deadline: Some(self.deadline),
+                clock: Some(self.clock.clone()),
             };
             let save = NodeState::save_target(req, &self.base);
             self.wait(self.st.upload_capture(op, source, plan, prev, save))

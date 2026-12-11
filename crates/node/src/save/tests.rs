@@ -336,6 +336,8 @@ struct Bench {
     hold: Duration,
     /// The disk's drives and the lane's.
     drives: Drives,
+    /// What its saves moved, as their clocks count it.
+    moved: crate::save_clock::Moved,
 }
 
 impl Bench {
@@ -359,7 +361,7 @@ impl Bench {
         lane.set_len(BYTES * 5 / 2).unwrap();
         let env = FakeEnv { guest: Mutex::new(Some(guest.clone())), ..FakeEnv::default() };
         let pace = Arc::new(Pace::default());
-        Self { pool: Pool::spawn(2, pace.clone(), "test").unwrap(), pace, lane, guest, disk, env, hold: rounds::HOLD, drives: Drives::default(), _dir: dir }
+        Self { pool: Pool::spawn(2, pace.clone(), "test").unwrap(), pace, lane, guest, disk, env, hold: rounds::HOLD, drives: Drives::default(), moved: Default::default(), _dir: dir }
     }
 
     /// One save; if it uploaded, what it made is checked against the disk at its last cut, and
@@ -375,7 +377,7 @@ impl Bench {
         let committed = *self.env.committed.lock().unwrap();
         let ask = Ask { committed, target, audit, may_skip, has_prev: committed.is_some(), bytes: BYTES, may_compare: true, reserve_compare: Box::new(|| true) };
         let progress = Progress::default();
-        let lane = Lane { pool: &self.pool, file: self.lane.try_clone().unwrap(), table: self.lane_table(), cancel, progress: &progress, hold: self.hold, drives: &self.drives };
+        let lane = Lane { pool: &self.pool, file: self.lane.try_clone().unwrap(), table: self.lane_table(), cancel, progress: &progress, hold: self.hold, drives: &self.drives, moved: self.moved.clone() };
         let (mut stage, mut report) = (None, Report::default());
         let saved = rounds::save(&mut self.disk, lane, &self.env, &ask, &mut stage, &mut report);
         self.pool.set(None);
@@ -475,6 +477,17 @@ fn every_save_of_a_written_disk_is_the_disk_at_its_last_cut() {
         assert!(matches!(bench.save(false, true).0, Ok(Saved::Uploaded(_))));
         assert!(matches!(bench.save(false, true).0, Ok(Saved::Unchanged)), "nothing was written since");
     }
+}
+
+/// What a save reads from its disk and writes to its lane counts for its clock: the slot it
+/// copied, read from the disk, written to the lane and read from the lane by its upload.
+#[test]
+fn what_a_save_copies_counts_for_its_clock() {
+    let mut bench = Bench::new();
+    bench.guest.write(2 * SLOT, &[1; 4096]);
+    let (saved, report) = bench.save(false, true);
+    assert!(matches!(saved, Ok(Saved::Uploaded(_))), "{report:?}");
+    assert!(bench.moved.bytes() >= 3 * SLOT, "{} bytes moved", bench.moved.bytes());
 }
 
 /// A save's pause is its longest hold of every cut, a later one's too, not only the first's.
@@ -1088,6 +1101,8 @@ mod queue {
             drives: Default::default(),
             cancel: Arc::default(),
             progress: Arc::new(Progress::default()),
+            // A save's clock's count, as `save_running` gives its want.
+            moved: crate::save_clock::SaveClock::new(tokio::time::Instant::now()).moved().clone(),
         }
     }
 
@@ -1317,6 +1332,69 @@ mod queue {
         let mut other = want(3, 0, true, false);
         other.drives = ["drive-b".to_owned()].into();
         drop(now(&lanes, other).await);
+    }
+
+    /// The wait of a save for a lane, as `save_running` makes it (`wait_for_lane`): it goes on
+    /// for many stall bounds while the saves on the lanes move, and stalls once they stop.
+    #[tokio::test]
+    async fn a_save_waiting_for_a_lane_goes_on_while_the_lanes_move_and_stalls_once_they_stop() {
+        let dir = tempfile::tempdir().unwrap();
+        let lanes = lanes(dir.path());
+        let (a, b) = (want(1, 0, true, false), want(2, 0, true, false));
+        // What the save on lane 0 moves: its clock's count, as `save_running` gives its want.
+        let holder = a.moved.clone();
+        let (_a, _b) = (now(&lanes, a).await, now(&lanes, b).await);
+        let (stall, moving_for) = (Duration::from_millis(300), Duration::from_millis(1500));
+        let clock = crate::save_clock::SaveClock::with(tokio::time::Instant::now(), stall, Duration::from_secs(60));
+        let feeder = std::thread::spawn(move || {
+            let until = std::time::Instant::now() + moving_for;
+            while std::time::Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(50));
+                holder.add(1 << 20);
+            }
+        });
+        let ends = {
+            let clock = clock.clone();
+            async move {
+                clock.expired().await;
+            }
+        };
+        let began = std::time::Instant::now();
+        let waited = tokio::time::timeout(Duration::from_secs(10), super::super::linux::wait_for_lane(&lanes, want(3, 0, true, false), &clock, ends)).await;
+        let took = began.elapsed();
+        feeder.join().unwrap();
+        assert!(matches!(waited, Ok(Err(false))), "it waited for no lane, or its clock did not end it");
+        assert!(took >= moving_for, "it stalled while the lanes moved: {took:?}");
+        assert!(took < moving_for + stall + Duration::from_millis(700), "it did not stall once they stopped: {took:?}");
+    }
+
+    /// A save that waits for a lane goes on while what can give it one moves: the lanes' saves;
+    /// not while a drive of its own disk is stuck, however the other lanes move; while it waits
+    /// to compare, only the save that has the compare read, not one whose compare is stuck.
+    #[tokio::test]
+    async fn a_lane_waiter_goes_on_only_with_what_can_give_it_a_lane() {
+        let dir = tempfile::tempdir().unwrap();
+        let lanes = lanes(dir.path());
+        // It compares too, on its stuck drive: the dispatch does not count it as the compare read.
+        let mut stuck = want(1, 0, true, true);
+        stuck.drives = ["drive-a".to_owned()].into();
+        stuck.progress.cutting_since.store(ortam_capture::guard::boot_ms().saturating_sub(2_000).max(1), SeqCst);
+        let stuck_compares = stuck.progress.clone();
+        let comparing = want(2, 0, true, true);
+        comparing.progress.comparing.store(true, SeqCst);
+        let (on_a, compares) = (stuck.moved.clone(), comparing.moved.clone());
+        let (_a, _b) = (now(&lanes, stuck).await, now(&lanes, comparing).await);
+        assert!(stuck_compares.comparing.load(SeqCst), "the stuck save holds a compare read");
+        let (drive_a, drive_b): (std::collections::BTreeSet<String>, std::collections::BTreeSet<String>) = (["drive-a".to_owned()].into(), ["drive-b".to_owned()].into());
+        std::thread::sleep(Duration::from_millis(20));
+        let lanes_went_on = crate::save_clock::now_ms();
+        on_a.add(1);
+        assert!(lanes.went_on_for(&drive_b, false) >= lanes_went_on, "the lanes move");
+        assert_eq!(lanes.went_on_for(&drive_a, false), 0, "its own drive is stuck: nothing it waits for goes on");
+        assert!(lanes.went_on_for(&drive_b, true) < lanes_went_on, "it waits for the compare read that counts, which did not move");
+        std::thread::sleep(Duration::from_millis(20));
+        compares.add(1);
+        assert!(lanes.went_on_for(&drive_b, true) > lanes_went_on, "the compare read moved");
     }
 
     #[tokio::test]

@@ -65,6 +65,12 @@ async fn main() -> Result<()> {
         PrivateKey::from_openssh(host_key_text.as_str()).context("parse the SSH host key")?;
 
     let active = Arc::new(ActiveConnections::default());
+    // Near the service's memory cap, the connections that hold the most are ended, before the
+    // kernel would end the service.
+    let memory_guard = ortam_ssh::memory::spawn_guard(active.clone());
+    if memory_guard.is_none() {
+        warn!("no cgroup v2 memory accounting found: the memory guard does not run");
+    }
     let (node_uid, _) = local::user(&args.node_user).with_context(|| format!("--node-user {}", args.node_user))?;
     let authorizer = Arc::new(NodeSocketAuthorizer::new(&args.node_socket, node_uid));
 

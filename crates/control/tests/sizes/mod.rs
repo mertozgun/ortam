@@ -233,7 +233,7 @@ async fn size_and_disk_change_only_while_the_sandbox_is_stopped_and_all_of_a_req
         assert_eq!((status, error_of(&body)), (409, "cannot change a Deleted sandbox"));
     }
     // What no Sandbox can have is refused before any is looked at.
-    for never in [0, -1, 81, 1025] {
+    for never in [0, -1, ortam_proto::sizing::LARGEST_DISK_GIB_ALLOWED + 1, 1025] {
         let (status, body) = c.patch(id, json!({"disk_gib": never})).await;
         assert_eq!((status, error_of(&body)), (400, "disk_gib must be from 10 to 50"));
     }
@@ -527,7 +527,7 @@ async fn promoting_a_larger_quarantined_disk_makes_the_sandboxs_disk_that_large(
         ("larger", 40 << 30),
         ("smaller", 10 << 30),
         ("not-whole", (41 << 30) - (1 << 20)),
-        ("too-large", (80u64 << 30) + (1 << 20)),
+        ("too-large", ((ortam_proto::sizing::LARGEST_DISK_GIB_ALLOWED as u64) << 30) + (1 << 20)),
         ("none", 0),
         ("wraps", (1 << 63) + (40 << 30)),
         ("most", u64::MAX),
@@ -563,7 +563,8 @@ async fn promoting_a_larger_quarantined_disk_makes_the_sandboxs_disk_that_large(
     for refused in ["too-large", "none", "wraps", "most"] {
         let (status, body) = promote(refused).await;
         assert_eq!(status, 409, "{refused}: {body}");
-        assert!(error_of(&body).contains("a disk has at most 80 GiB"), "{body}");
+        let most = format!("a disk has at most {} GiB", ortam_proto::sizing::LARGEST_DISK_GIB_ALLOWED);
+        assert!(error_of(&body).contains(&most), "{body}");
     }
     // The server saves less than the disk it reported, or the upload fails: nothing is promoted,
     // and the Sandbox's disk stays as it was.
@@ -663,4 +664,50 @@ async fn the_background_eviction_makes_room_for_a_default_disk() {
     keep_groups_above_low_water(&of_default(20)).await;
     assert_eq!(c.evictions_asked("node-1").len(), 1);
     assert_eq!(c.n1.evict_reqs.lock().unwrap()[0].want_free_mib, need_20);
+}
+
+/// During an upgrade a server of the release before gives a save up at 540 s: a disk above what
+/// that release allowed starts only on a server that saves by progress, wherever it is placed
+/// (by Control, or on a server asked for), and one of 80 GiB still starts on any server.
+#[tokio::test]
+async fn a_disk_above_eighty_gib_starts_only_on_a_server_that_saves_by_progress() {
+    use ortam_proto::sizing::LARGEST_DISK_GIB_SAVED_BY_TIME;
+    let c = TestCluster::start(0, 0).await;
+    let control = c.with_disk_limits(20, ortam_proto::sizing::LARGEST_DISK_GIB_ALLOWED).await;
+    let older = ortam_proto::protocol::SAVES_BY_PROGRESS as i32 - 1;
+    let set_protocol = |node: &'static str, protocol: i32| {
+        let db = c.db.clone();
+        async move { sqlx::query("UPDATE nodes SET protocol = $1 WHERE id = $2").bind(protocol).bind(node).execute(&db).await.unwrap() }
+    };
+    for node in ["node-1", "node-2"] {
+        set_protocol(node, older).await;
+    }
+    let create = |name: &'static str, gib: i32| send(c.http.post(format!("{control}/v1/sandboxes")).json(&json!({"name": name, "size": "small", "disk_gib": gib})));
+    let (status, large) = create("large", LARGEST_DISK_GIB_SAVED_BY_TIME + 1).await;
+    assert_eq!(status, 201, "{large}");
+    let large = json_uuid(&large["id"]);
+    let (status, refused) = c.start_sandbox(large, None).await;
+    assert_eq!(status, 503, "{refused}");
+    assert!(error_of(&refused).contains("starts only on a server of this release"), "{refused}");
+    let (status, refused) = c.start_sandbox(large, Some("node-1")).await;
+    assert_eq!(status, 409, "{refused}");
+    assert!(error_of(&refused).contains("upgrade the server"), "{refused}");
+    assert_eq!(c.get_sandbox(large).await["state"], "Stopped");
+
+    let (status, at_the_bound) = create("at-the-bound", LARGEST_DISK_GIB_SAVED_BY_TIME).await;
+    assert_eq!(status, 201, "{at_the_bound}");
+    assert_eq!(c.start_sandbox(json_uuid(&at_the_bound["id"]), Some("node-1")).await.0, 200);
+
+    // A disk ahead of storage on the older server, grown above the bound, starts only there: no.
+    let (ahead, _) = c.stopped_with_failed_final_upload("ahead", "node-1").await;
+    let grown = send(c.http.patch(format!("{control}/v1/sandboxes/{ahead}")).json(&json!({"disk_gib": LARGEST_DISK_GIB_SAVED_BY_TIME + 1}))).await;
+    assert_eq!(grown.0, 200, "{grown:?}");
+    let (status, refused) = c.start_sandbox(ahead, None).await;
+    assert_eq!(status, 409, "{refused}");
+    assert!(error_of(&refused).contains("upgrade the server"), "{refused}");
+
+    set_protocol("node-2", ortam_proto::protocol::SAVES_BY_PROGRESS as i32).await;
+    assert_eq!(c.start_sandbox(large, Some("node-1")).await.0, 409, "not on the older server it is asked for");
+    let (status, started) = c.start_sandbox(large, None).await;
+    assert_eq!((status, &started["node_id"]), (200, &json!("node-2")), "{started}");
 }

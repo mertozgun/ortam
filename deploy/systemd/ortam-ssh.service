@@ -31,7 +31,8 @@ LimitNOFILE=4096
 # about 1.1 GiB with merged output if all 256 are driven to their bounds. A client that has not
 # logged in may send 256 KiB. A logged-in client that floods, or withholds its reads and TCP
 # acknowledgements, can add kernel buffers outside the SSH windows (about 10 MiB per
-# connection). At the cap the service is ended and started again.
+# connection). ortam-ssh reads its cgroup's memory.current and, from half of this cap, ends the
+# connections that hold the most before the kernel would end the service.
 # The counts and the measurements: docs/operations/capacity.md#the-ssh-service.
 MemoryMax=1G
 

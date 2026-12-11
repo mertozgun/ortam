@@ -2,6 +2,7 @@
 //! there (ADR 0025, point 7). What the cutter writes while it holds a disk is on pinned pages,
 //! and it wakes the copy threads and waits for them with futexes on such pages.
 
+use crate::save_clock::Moved;
 use ortam_capture::cut::{Blocks, LastCopy};
 use ortam_capture::guard::boot_ms;
 use ortam_capture::pinned::{Countdown, Pinned, pin_thread};
@@ -708,6 +709,9 @@ pub struct Stage {
     pub read: AtomicU64,
     /// Bytes written to the lane.
     pub written: AtomicU64,
+    /// What the save moved, for its clock: reads of the disk, writes and the uploader's reads of
+    /// the lane.
+    moved: Moved,
     /// What the copies did, as [`Done`] counts it: short runs of staged slots; whole slots and
     /// long runs. A slot read whole and left out because it holds what it held counts in neither.
     done: [AtomicU64; 6],
@@ -738,8 +742,15 @@ impl Stage {
             error: Mutex::new(None),
             read: AtomicU64::new(0),
             written: AtomicU64::new(0),
+            moved: Moved::default(),
             done: [const { AtomicU64::new(0) }; 6],
         })
+    }
+
+    /// What it moves counts for this save's clock.
+    pub fn moving(mut self, moved: Moved) -> Self {
+        self.moved = moved;
+        self
     }
 
     /// The physical volumes of the disk and of the part of the lane it uses.
@@ -907,8 +918,10 @@ impl Stage {
                 let range = from as usize..(from + len) as usize;
                 self.going_on()?;
                 let read = pace.io_in_turn(disk, by, cancel, len, || self.io(Io::Disk.of(who), || self.view.read(at + from, &mut buf[range.clone()])))?;
+                self.moved.add(len);
                 self.going_on()?;
                 let written = pace.io_in_turn(lane, by, cancel, len, || self.io(Io::Lane.of(who), || self.lane.write_all_at(&buf[range.clone()], at + from)))?;
+                self.moved.add(len);
                 self.read.fetch_add(len, SeqCst);
                 self.written.fetch_add(len, SeqCst);
                 count(if len > LONG_RUN { 3 } else { 0 }, len, ns(read), ns(written));
@@ -924,12 +937,14 @@ impl Stage {
         self.going_on()?;
         let read = pace.io_in_turn(disk, by, cancel, SLOT, || self.io(Io::Disk.of(who), || self.view.read(at, buf)))?;
         self.read.fetch_add(SLOT, SeqCst);
+        self.moved.add(SLOT);
         if ordinary && marked && self.reference.unchanged(slot as u32, SlotDigest::of(buf)) {
             return Ok(());
         }
         self.going_on()?;
         let written = pace.io_in_turn(lane, by, cancel, SLOT, || self.io(Io::Lane.of(who), || self.lane.write_all_at(buf, at)))?;
         self.written.fetch_add(SLOT, SeqCst);
+        self.moved.add(SLOT);
         count(3, SLOT, ns(read), ns(written));
         self.staged.set(slot);
         // Staged: a later copy has nothing to do for it unless it is marked.
@@ -1165,6 +1180,7 @@ impl SlotSource for LaneSource {
         let at = u64::from(slot) * SLOT;
         let lane = self.stage.lane_table.device_at(at)?;
         self.pace.io_in_turn(lane, Who::Upload, &self.stage.cancel, SLOT, || self.stage.io(uploader, || self.stage.lane.read_exact_at(buf, at)))?;
+        self.stage.moved.add(SLOT);
         self.read.lock().unwrap().push((slot, SlotDigest::of(buf)));
         Ok(())
     }

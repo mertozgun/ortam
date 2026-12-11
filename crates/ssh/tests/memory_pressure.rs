@@ -176,6 +176,8 @@ async fn serve_for_a_memory_measurement() {
         partition_grace: Duration::from_secs(3600),
         login_grace: Duration::from_secs(30),
     });
+    // As in production: the memory guard watches this process's cgroup.
+    let _memory_guard = ortam_ssh::memory::spawn_guard(state.active.clone());
     let host = std::env::var("ORTAM_SSH_PRESSURE_ADDR").unwrap_or_else(|_| "127.0.0.1".into());
     let listener = TcpListener::bind((host.as_str(), env("ORTAM_SSH_PRESSURE_PORT") as u16)).await.unwrap();
     serve_listener(listener, build_russh_config(generate_ed25519_key().unwrap(), None), state).await.unwrap();

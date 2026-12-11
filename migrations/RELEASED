@@ -1,2 +1,3 @@
 0001_init.sql
 0002_idempotency_keys_by_caller_scope.sql
+0003_stop_reason_server_shutdown.sql

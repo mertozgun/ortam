@@ -2313,7 +2313,7 @@ checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
 name = "ortam-capture"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "aya",
  "libc",
@@ -2321,7 +2321,7 @@ dependencies = [
 
 [[package]]
 name = "ortam-cli"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -2345,7 +2345,7 @@ dependencies = [
 
 [[package]]
 name = "ortam-control"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2387,7 +2387,7 @@ dependencies = [
 
 [[package]]
 name = "ortam-guest"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "dlmalloc",
@@ -2404,7 +2404,7 @@ dependencies = [
 
 [[package]]
 name = "ortam-node"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -2436,7 +2436,7 @@ dependencies = [
 
 [[package]]
 name = "ortam-pki"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -2453,6 +2453,7 @@ dependencies = [
  "rustls-native-certs",
  "serde_json",
  "sha2 0.10.9",
+ "socket2",
  "time",
  "tokio",
  "tokio-rustls",
@@ -2464,7 +2465,7 @@ dependencies = [
 
 [[package]]
 name = "ortam-proto"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2490,7 +2491,7 @@ dependencies = [
 
 [[package]]
 name = "ortam-ssh"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2513,7 +2514,7 @@ dependencies = [
 
 [[package]]
 name = "ortam-storage"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2545,7 +2546,7 @@ dependencies = [
 
 [[package]]
 name = "ortam-testkit"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "libc",
  "serde_json",
@@ -2587,9 +2588,9 @@ dependencies = [
 
 [[package]]
 name = "p521"
-version = "0.14.0"
+version = "0.14.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ad64cc32c2dc466317c12ee5853e61f159f9eab1fe7efade0395dc2e7b43449"
+checksum = "8e6634cd83c1e13e476d1ffefb06c9c070ec60c3f556cd6f5191fe495759dc08"
 dependencies = [
  "base16ct",
  "ecdsa",

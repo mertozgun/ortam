@@ -1,12 +1,12 @@
-//! Output that clients do not read is bounded for the whole server, and fairly: a connection
-//! whose client stops reading takes the shared pool, and another connection's output still
-//! flows within its own floor.
+//! Output that clients do not read is bounded for the whole server, and fairly: connections
+//! whose client stops reading take the shared pool, each source up to its share, and another
+//! connection's output still flows within its own floor.
 
 use anyhow::Result;
 use async_trait::async_trait;
 use ortam_proto::vsock::{Frame, FrameKind, GuestReq, GuestResp, read_frame, write_frame};
 use ortam_ssh::{
-    ActiveConnections, AuthDecision, SshAuthorizer, SshServerState,
+    ActiveConnections, AuthDecision, SHARE_DIVISOR, SshAuthorizer, SshServerState,
     build_russh_config, generate_ed25519_key, serve_listener,
 };
 use russh::ChannelMsg;
@@ -116,12 +116,13 @@ async fn login(addr: std::net::SocketAddr, sandbox_id: Uuid, window: u32) -> rus
     session
 }
 
+/// A client on loopback, which is not counted by source, holds at most a source's share on
+/// one connection whose output it does not read.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_client_that_does_not_read_takes_the_pool_and_others_still_get_their_output() {
-    let (flooder, reader) = (Uuid::new_v4(), Uuid::new_v4());
-    let reader_bytes = 8 * 1024 * 1024;
+async fn one_connection_that_does_not_read_holds_at_most_its_share() {
+    let flooder = Uuid::new_v4();
     let guests = Guests {
-        output: Mutex::new(HashMap::from([(flooder, (usize::MAX, 16)), (reader, (reader_bytes, 2))])),
+        output: Mutex::new(HashMap::from([(flooder, (usize::MAX, FLOOD_CHANNELS))])),
     };
     let active = Arc::new(ActiveConnections::with_pools(POOL, ortam_ssh::INPUT_POOL_BYTES));
     let state = Arc::new(SshServerState {
@@ -135,15 +136,72 @@ async fn a_client_that_does_not_read_takes_the_pool_and_others_still_get_their_o
     let addr = listener.local_addr().unwrap();
     tokio::spawn(serve_listener(listener, build_russh_config(generate_ed25519_key().unwrap(), None), state));
 
-    // A client with a small window that never reads, on 16 channels: its output queues on the
-    // server until the pool is used up, and its guest is then no longer read.
     let flooding = login(addr, flooder, 32 * 1024).await;
     let mut flooded = Vec::new();
-    for _ in 0..16 {
+    for _ in 0..FLOOD_CHANNELS {
         let channel = flooding.channel_open_session().await.unwrap();
         channel.exec(true, "yes").await.unwrap();
         flooded.push(channel);
     }
+    // Its share is borrowed a frame at a time: all of it but less than a frame.
+    let share = POOL / SHARE_DIVISOR;
+    let share_taken = async {
+        while active.output_pool_free() > POOL - share + 32 * 1024 + 64 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(20), share_taken).await.expect("the flooder takes its share");
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(active.output_pool_free() >= POOL - share, "{} bytes of the pool free", active.output_pool_free());
+    drop((flooded, flooding));
+}
+
+const FLOOD_CHANNELS: usize = 4;
+
+/// Logs in to `sandbox_id` with a small window as often as it takes to hold the whole pool, and
+/// opens `FLOOD_CHANNELS` channels on each connection, whose output it never reads. On loopback
+/// each connection has a share of its own; one more than the shares that make up the pool takes
+/// what the others leave of theirs, which they borrow a frame at a time.
+async fn flood(
+    addr: std::net::SocketAddr,
+    sandbox_id: Uuid,
+) -> (Vec<russh::client::Handle<Client>>, Vec<russh::Channel<russh::client::Msg>>) {
+    let (mut sessions, mut channels) = (Vec::new(), Vec::new());
+    for _ in 0..=SHARE_DIVISOR {
+        let session = login(addr, sandbox_id, 32 * 1024).await;
+        for _ in 0..FLOOD_CHANNELS {
+            let channel = session.channel_open_session().await.unwrap();
+            channel.exec(true, "yes").await.unwrap();
+            channels.push(channel);
+        }
+        sessions.push(session);
+    }
+    (sessions, channels)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_client_that_does_not_read_takes_the_pool_and_others_still_get_their_output() {
+    let (flooder, reader) = (Uuid::new_v4(), Uuid::new_v4());
+    let reader_bytes = 8 * 1024 * 1024;
+    let guests = Guests {
+        output: Mutex::new(HashMap::from([(flooder, (usize::MAX, FLOOD_CHANNELS)), (reader, (reader_bytes, 2))])),
+    };
+    let active = Arc::new(ActiveConnections::with_pools(POOL, ortam_ssh::INPUT_POOL_BYTES));
+    let state = Arc::new(SshServerState {
+        authorizer: Arc::new(guests),
+        active: active.clone(),
+        verify_interval: Duration::from_secs(3600),
+        partition_grace: Duration::from_secs(3600),
+        login_grace: Duration::from_secs(30),
+    });
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(serve_listener(listener, build_russh_config(generate_ed25519_key().unwrap(), None), state));
+
+    // A client with a small window that never reads, on as many connections as it takes to hold
+    // the whole pool, 4 channels each: its output queues on the server until the pool is used
+    // up, and its guests are then no longer read.
+    let (flooding, flooded) = flood(addr, flooder).await;
     let pool_taken = async {
         while active.output_pool_free() > 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -197,7 +255,7 @@ async fn a_client_that_does_not_read_takes_the_pool_and_others_still_get_their_o
 async fn a_channel_opens_while_others_stream_and_the_pool_is_taken() {
     let (flooder, streamer) = (Uuid::new_v4(), Uuid::new_v4());
     let guests = Guests {
-        output: Mutex::new(HashMap::from([(flooder, (usize::MAX, 16)), (streamer, (usize::MAX, 1))])),
+        output: Mutex::new(HashMap::from([(flooder, (usize::MAX, FLOOD_CHANNELS)), (streamer, (usize::MAX, 1))])),
     };
     let active = Arc::new(ActiveConnections::with_pools(POOL, ortam_ssh::INPUT_POOL_BYTES));
     let state = Arc::new(SshServerState {
@@ -211,13 +269,7 @@ async fn a_channel_opens_while_others_stream_and_the_pool_is_taken() {
     let addr = listener.local_addr().unwrap();
     tokio::spawn(serve_listener(listener, build_russh_config(generate_ed25519_key().unwrap(), None), state));
 
-    let flooding = login(addr, flooder, 32 * 1024).await;
-    let mut flooded = Vec::new();
-    for _ in 0..16 {
-        let channel = flooding.channel_open_session().await.unwrap();
-        channel.exec(true, "yes").await.unwrap();
-        flooded.push(channel);
-    }
+    let (flooding, flooded) = flood(addr, flooder).await;
     let pool_taken = async {
         while active.output_pool_free() > 0 {
             tokio::time::sleep(Duration::from_millis(10)).await;

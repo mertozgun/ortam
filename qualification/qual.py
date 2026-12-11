@@ -12,8 +12,8 @@ Commands, in order: a-layout1 on fresh-1 (the previous release), b (fresh-2 join
 (layout 2 upgraded to the fixed release), b-fixed, n-fixed, x-fixed, g, e-start, e-finish, p; then
 (dr-1 reinstalled) c-prepare (disaster-recovery.md steps 1 to 8), c-login (step 9), c-verify
 (steps 10 and 11, then the checks); then (l3-control and fresh-2 reinstalled) a-layout3,
-n-layout3, f; a-fresh-fixed on dr-1's server, once fresh-1 is reinstalled and before C (dr-1
-reinstalled after it);
+n-layout3, f, f-reset; a-fresh-fixed on dr-1's server, once fresh-1 is reinstalled and before C (dr-1
+reinstalled after it); after the publish, post-publish on fresh-2 (reinstalled);
 docs/qualification.md, Order.
 `--dry-run` prints the item's steps and touches nothing. Each runs once, by one operator, after
 what it needs (items.NEEDS); commands on different machines may run at the same time.
@@ -164,6 +164,8 @@ def prerequisite_problem(inv, item):
         return problem
     if item == "a-fresh-fixed":
         return fresh_install_problem(inv)
+    if item == "post-publish" and not (inv.published and "post" in inv.buckets):
+        return "the inventory names no published_release, bucket_post and backup_post (post-publish's own buckets)"
     return None
 
 
@@ -255,7 +257,7 @@ def fresh_machines_problem(inv, item):
 
 
 # The buckets an install item installs with: each must be empty (a new attempt empties them).
-INSTALL_BUCKETS = {"a-layout1": "layout1", "a-layout3": "layout3", "a-fresh-fixed": "fresh"}
+INSTALL_BUCKETS = {"a-layout1": "layout1", "a-layout3": "layout3", "a-fresh-fixed": "fresh", "post-publish": "post"}
 
 
 def buckets_problem(inv, item):
@@ -283,6 +285,29 @@ def resync_waits(mdstat, array):
     return found.group(1) if found else None
 
 
+# Right after a reinstall md resyncs the mirrors that share a drive one after the other; the pool's
+# waits behind the swap mirror's for minutes (install.md step 2). An item waits that long, not more.
+RESYNC_WAIT_SECS, RESYNC_POLL_SECS = 1800, 15
+
+
+def resync_wait(machine):
+    """None once the pool's mirror has no resync waiting to run, polled for up to RESYNC_WAIT_SECS;
+    else what /proc/mdstat says (DELAYED, PENDING, or unreadable)."""
+    deadline = time.monotonic() + RESYNC_WAIT_SECS
+    while True:
+        # The array by its kernel name (md2), also when the inventory names it by a link (/dev/md/2).
+        try:
+            code, out = machine.run(f"basename \"$(readlink -e {q(machine.raid['array'])})\"; cat /proc/mdstat", check=False, timeout=60)
+        except subprocess.TimeoutExpired:
+            code, out = 1, ""
+        name, _, mdstat = out.partition("\n")
+        waiting = resync_waits(mdstat, name.strip()) if code == 0 and name.strip() else "unreadable"
+        if not waiting or waiting == "unreadable" or time.monotonic() >= deadline:
+            return waiting
+        say(f"{machine.label}: {machine.raid['array']} resync {waiting}; waiting for it to run (install.md step 2)")
+        time.sleep(RESYNC_POLL_SECS)
+
+
 def attempt_problem(inv, item):
     """What One shot asks before an item, checked as it starts, or None: an install's machines
     reinstalled in this attempt (`reinstalled` marks them), their mirror's resync over (install.md
@@ -293,23 +318,26 @@ def attempt_problem(inv, item):
         problems.append("ortam_cli does not exist")
     if not inv.identity.is_file():
         problems.append("ssh_identity does not exist")
+    mirrored = []
     for label in items.CLEAN.get(item, ()):
         if not (inv.run_dir / REINSTALLED.format(label=label)).exists():
             problems.append(f"{label} is not marked reinstalled in this attempt: reinstall it, then qual.py reinstalled {label}")
             continue
-        m = inv.machine(label)
-        if m.raid:
-            code, out = m.run("cat /proc/mdstat", check=False, timeout=60)
-            waiting = resync_waits(out, Path(m.raid["array"]).name) if code == 0 else "unreadable"
-            if waiting:
-                problems.append(f"{label}: {m.raid['array']} resync {waiting}: the take-out is refused until it runs "
-                                "(install.md step 2; /proc/mdstat)")
+        if inv.machine(label).raid:
+            mirrored.append(inv.machine(label))
     if item == "c-prepare":
         copy = items.KEYS_COPY.format(layout="layout1")
         if inv.machine("fresh-2").run(f"sudo test -s {copy}", check=False, timeout=60)[0] != 0:
             problems.append(f"fresh-2 holds no {copy}: C restores with it (B keeps it there)")
     problem = buckets_problem(inv, item)
-    return "\n  ".join(problems + ([problem] if problem else [])) or None
+    problems += [problem] if problem else []
+    # Last, and only if nothing else stands in the way: the wait for a resync can take minutes.
+    for m in mirrored if not problems else []:
+        waiting = resync_wait(m)
+        if waiting:
+            problems.append(f"{m.label}: {m.raid['array']} resync {waiting}: the take-out is refused until it runs "
+                            "(install.md step 2; /proc/mdstat)")
+    return "\n  ".join(problems) or None
 
 
 def machines_problem(inv, item):
@@ -416,9 +444,19 @@ def reinstalled(inv, label):
     print("Compare it with the machine's console before you go on.")
 
 
+def receipt_name(inv, item):
+    """The receipt `item` writes, or None (its facts are carried): post-publish's names the
+    published tag, qual-post-publish-<tag>-<commit>-<attempt>."""
+    name = items.RECEIPT[item]
+    if item == "post-publish" and inv is not None and inv.published:
+        name += f"-{inv.published['tag']}"
+    return name
+
+
 def print_steps(item, inv=None):
-    print(f"{item}: receipt {'qual-' + items.RECEIPT[item] if items.RECEIPT[item] else '(none; facts go to ' + items.CARRIES.get(item, '-') + ')'}"
-          + (f" docs/evidence/qual-{items.RECEIPT[item]}-{inv.commit[:7]}-{inv.attempt}.json" if inv and items.RECEIPT[item] else ""))
+    name = receipt_name(inv, item)
+    print(f"{item}: receipt {'qual-' + name if name else '(none; facts go to ' + items.CARRIES.get(item, '-') + ')'}"
+          + (f" docs/evidence/qual-{name}-{inv.commit[:7]}-{inv.attempt}.json" if inv and name else ""))
     for i, (name, where, what) in enumerate(items.STEPS[item], 1):
         print(f"  {i}. {name} [{where}]: {what}")
 
@@ -428,8 +466,7 @@ def run_item(inv, item, rerun_after_void=None):
     carry file; anything else that leaves it, an interruption or a crash, makes it void.
     `rerun_after_void`: the item runs again in this attempt after a void the harness alone caused
     (docs/qualification.md, One shot); the receipt says so and names the harness fix."""
-    receipt_name = items.RECEIPT[item] or items.CARRIES[item]
-    rec = Receipt(receipt_name, inv.commit, inv.attempt, inv.private_values())
+    rec = Receipt(receipt_name(inv, item) or items.CARRIES[item], inv.commit, inv.attempt, inv.private_values())
     if rec.path.exists():
         raise Blocked(f"{rec.path.name} exists: this attempt ran it. Start over (docs/qualification.md, One shot)")
     rec.harness = head_is_release(inv)
@@ -464,6 +501,7 @@ def vocabulary_problem(inv):
     """An inventory value inside a word every receipt may hold could not be left out of one."""
     names = [name for steps in items.STEPS.values() for name, _, _ in steps] + list(items.ITEMS)
     names += [f"qual-{r}" for r in {*items.CARRIES.values(), *(r for r in items.RECEIPT.values() if r)}]
+    names += [f"qual-{receipt_name(inv, item)}" for item in items.ITEMS if receipt_name(inv, item)]
     words = vocabulary(names) + "\n" + inv.commit
     clash = [v for v in inv.private_values() if v and v in words]
     return f"inventory values that receipts cannot leave out (choose others): {len(clash)}" if clash else None

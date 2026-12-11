@@ -118,16 +118,17 @@ async fn real_openssh_cert_multiplex_sftp_forward_revoke_and_outage() {
 
     // 1. Start `ortam-guest --unix-socket`.
     let guest_sock = dir.path().join("guest.sock");
-    let mut guest_proc = Command::new(ortam_testkit::program("ortam-guest"))
-        .arg("--unix-socket")
-        .arg(&guest_sock)
-        .arg("--cred-root")
-        .arg(dir.path().join("creds"))
-        .spawn()
-        .expect("spawn ortam-guest");
+    let _guest = ortam_testkit::Guest::spawn(
+        Command::new(ortam_testkit::program("ortam-guest"))
+            .arg("--unix-socket")
+            .arg(&guest_sock)
+            .arg("--cred-root")
+            .arg(dir.path().join("creds")),
+    );
 
-    // Wait for the guest's socket.
-    for _ in 0..50 {
+    // Wait for the guest's socket: up to 30 s, since as root the guest starts in a cgroup and mount
+    // namespace of its own, and under a loaded build that once took more than 2 s.
+    for _ in 0..600 {
         if guest_sock.exists() {
             break;
         }
@@ -361,7 +362,16 @@ async fn real_openssh_cert_multiplex_sftp_forward_revoke_and_outage() {
     // TEST 1d: a file transfer with `sftp -b`.
     eprintln!(">> TEST 1d: sftp");
     let sftp_src = dir.path().join("sftp_in.txt");
-    let sftp_dst = dir.path().join("sftp_out.txt");
+    // Where the session writes: as root the guest runs it as the Sandbox's developer, uid and
+    // gid 1000 (crates/guest/src/pty.rs), who may not enter the test's own directory, nor a
+    // TMPDIR of root's own.
+    // SAFETY: no arguments.
+    let as_root = unsafe { libc::geteuid() } == 0;
+    let sftp_dir = if as_root { tempfile::tempdir_in("/tmp") } else { tempfile::tempdir() }.unwrap();
+    if as_root {
+        std::os::unix::fs::chown(sftp_dir.path(), Some(1000), Some(1000)).unwrap();
+    }
+    let sftp_dst = sftp_dir.path().join("sftp_out.txt");
     let sftp_batch = dir.path().join("sftp.batch");
     std::fs::write(&sftp_src, "ORTAM_SFTP_PAYLOAD_12345\n").unwrap();
     std::fs::write(
@@ -791,6 +801,4 @@ async fn real_openssh_cert_multiplex_sftp_forward_revoke_and_outage() {
     let _ = late_proc.wait();
 
     srv.abort();
-    let _ = guest_proc.kill();
-    let _ = guest_proc.wait();
 }

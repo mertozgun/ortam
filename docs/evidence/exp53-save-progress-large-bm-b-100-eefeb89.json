@@ -1,0 +1,95 @@
+{
+  "experiment": "exp53-save-progress",
+  "case": "large",
+  "save_by": "stop",
+  "lanes": 2,
+  "git_commit": "eefeb89a003ac6d43b785de357490628b7dd7421",
+  "host_kernel": "6.8.0-149-generic",
+  "checks": {
+    "A1 a stop of the disk rewritten whole is saved, the save on the node longer than 540 s": {
+      "passed": true,
+      "detail": {
+        "status": 200,
+        "answered_s": 913.9,
+        "node_s": 912.6,
+        "after_the_node_s": 1.3,
+        "error": null,
+        "fill_gib": 88,
+        "disk_gib": 100
+      }
+    },
+    "A2 the node logged the save's longest time without moving, well under the stall bound": {
+      "passed": true,
+      "detail": {
+        "longest_still_ms": 1504,
+        "stall_bound_s": 150
+      }
+    },
+    "A3 a cold Start restores what was saved from object storage, and the files are the same": {
+      "passed": true,
+      "detail": {
+        "status": 200,
+        "answered_s": 863.5,
+        "restored_from_s3": true,
+        "restore_ms": 862009,
+        "boot_ms": 987,
+        "error": null
+      }
+    }
+  },
+  "object_store": "remote, over the server's link",
+  "filesystem": {
+    "disk_bytes": 107374182400,
+    "size_bytes": 105591279616,
+    "used_bytes": 991801344,
+    "free_to_the_user_bytes": 100244889600,
+    "written_bytes": 94489280512
+  },
+  "fill_s": 256.7,
+  "saves": [
+    {
+      "what": "a Stop's save ended",
+      "longest_still_ms": 1504,
+      "node_ms": 912635
+    }
+  ],
+  "restore_fills": [
+    {
+      "bytes": 1000341504,
+      "writing_s": 0.8,
+      "longest_gap_ms": 6,
+      "outcome": "done"
+    },
+    {
+      "bytes": 95565119488,
+      "writing_s": 861.5,
+      "longest_gap_ms": 499,
+      "outcome": "done"
+    }
+  ],
+  "node_log_errors": [],
+  "bucket_deleted": true,
+  "all_passed": true,
+  "images": [
+    {
+      "what": "base",
+      "pin": "deploy/artifacts/base.json",
+      "how": "reused",
+      "version": "ubuntu-24.04-e6bc099fef6b",
+      "sha256": "e6bc099fef6bd1371e87910038a3640576c9428501af09af23874f2e22635384",
+      "archive_sha256": "e948117f2409f0e253cf68433246871b5dfd7969e4297980d5e7c84f55cc8145",
+      "matches_pin": true,
+      "seconds": 0.2
+    },
+    {
+      "what": "kernel 6.8.0-151",
+      "pin": "deploy/artifacts/kernel.json",
+      "how": "reused",
+      "version": "linux-6.8.0-151-generic-5b908c7e9c63",
+      "sha256": "5b908c7e9c63ef1bbfb1c7ae25a6c68eae266fe7ab4f59ad4ce2688845bd31cb",
+      "archive_sha256": "282bd7ea902e474d6cff7522f7ed06e3e24c00998587d6f3ef63619739b098f3",
+      "matches_pin": true,
+      "seconds": 0.1
+    }
+  ]
+}

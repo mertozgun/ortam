@@ -799,6 +799,12 @@ impl Volumes {
         (!faults.is_empty()).then(|| faults.values().cloned().collect::<Vec<_>>().join("; "))
     }
 
+    /// When a wipe under way last went on (`save_clock::now_ms`), 0 while none goes on well (none
+    /// under way, or one failed). In memory, no LVM.
+    pub fn wipe_went_on_ms(&self) -> u64 {
+        self.0.wiping.went_on_ms()
+    }
+
     pub fn set_fault(&self, of: &'static str, fault: Option<String>) {
         let mut faults = self.0.faults.lock().unwrap();
         match fault {

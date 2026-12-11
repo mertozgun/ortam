@@ -3,15 +3,19 @@
 //! a stored slot is written from object storage. The digests of what was written come along.
 
 use anyhow::{Context, Result};
+use crate::progress::Progress;
+use ortam_storage::chunk::SLOT_BYTES;
 use ortam_storage::{BlockDeviceSource, Digests, RootManifest, Slot, SlotBuf, SlotDigest, SlotSource, SlotTarget};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
-/// A target that notes the digest of every slot written to it.
+/// A target that notes the digest of every slot written to it, and counts it as progress of its
+/// Start.
 pub struct Noting<T> {
     target: T,
     written: Mutex<BTreeMap<u32, SlotDigest>>,
+    progress: Option<Arc<Progress>>,
 }
 
 impl<T: SlotTarget> SlotTarget for Noting<T> {
@@ -22,7 +26,11 @@ impl<T: SlotTarget> SlotTarget for Noting<T> {
     fn write_slot(&self, slot: u32, buf: &SlotBuf) -> Result<()> {
         // Noted first: whatever is written, its digest is the slot's from then on.
         self.written.lock().unwrap().insert(slot, SlotDigest::of(buf));
-        self.target.write_slot(slot, buf)
+        self.target.write_slot(slot, buf)?;
+        if let Some(progress) = &self.progress {
+            progress.wrote(SLOT_BYTES as u64);
+        }
+        Ok(())
     }
 
     fn sync(&self) -> Result<()> {
@@ -38,22 +46,33 @@ pub fn base_slots(base: &Digests, manifest: Option<&RootManifest>, slot_count: u
 }
 
 /// Fills `disk`, a new volume that reads zero, and returns the digests of all its slots.
-/// `restore` writes the stored slots through the target it is given, and nothing else.
-pub async fn fill<T, R, F>(disk: T, base: BlockDeviceSource, base_digests: &Digests, manifest: Option<&RootManifest>, restore: R) -> Result<Digests>
+/// `restore` writes the stored slots through the target it is given, and nothing else. Every slot
+/// written counts as `progress`.
+pub async fn fill<T, R, F>(
+    disk: T,
+    base: BlockDeviceSource,
+    base_digests: &Digests,
+    manifest: Option<&RootManifest>,
+    progress: Option<Arc<Progress>>,
+    restore: R,
+) -> Result<Digests>
 where
     T: SlotTarget + 'static,
     R: FnOnce(Arc<dyn SlotTarget>) -> F,
     F: Future<Output = Result<()>>,
 {
     let slot_count = disk.slot_count();
-    let disk = Arc::new(Noting { target: disk, written: Mutex::default() });
     let copied = base_slots(base_digests, manifest, slot_count);
+    let disk = Arc::new(Noting { target: disk, written: Mutex::default(), progress });
     let (target, slots) = (disk.clone(), copied.clone());
     tokio::task::spawn_blocking(move || -> Result<()> {
         let mut buf = SlotBuf::default();
         for slot in slots {
             base.read_slot(slot, &mut buf).with_context(|| format!("read slot {slot} of the base image"))?;
             target.target.write_slot(slot, &buf)?;
+            if let Some(progress) = &target.progress {
+                progress.wrote(SLOT_BYTES as u64);
+            }
         }
         Ok(())
     })
@@ -104,7 +123,7 @@ mod tests {
         };
 
         // No manifest: the base, and zeros beyond it.
-        let digests = fill(new_disk(), open_base(), &base_digests, None, |_| async { Ok(()) }).await.unwrap();
+        let digests = fill(new_disk(), open_base(), &base_digests, None, None, |_| async { Ok(()) }).await.unwrap();
         let mut expected = base.clone();
         expected.resize(6 * MIB, 0);
         assert_eq!(std::fs::read(&disk).unwrap(), expected);
@@ -113,7 +132,7 @@ mod tests {
         // Slot 0 is the base's, 2 is zeros over the base's, 3 is what the restore writes; the manifest is of a
         // disk of 5 slots, so slot 5 is zeros however much base there is.
         let slots = vec![Slot::Base, Slot::Base, Slot::Zero, Slot::Zero, Slot::Base];
-        let digests = fill(new_disk(), open_base(), &base_digests, Some(&manifest(slots)), |target| async move {
+        let digests = fill(new_disk(), open_base(), &base_digests, Some(&manifest(slots)), None, |target| async move {
             let mut stored = SlotBuf::default();
             stored.fill(9);
             target.write_slot(3, &stored)
@@ -126,5 +145,39 @@ mod tests {
         assert_eq!(std::fs::read(&disk).unwrap(), expected);
         assert_eq!(digests, digests_of(&expected));
         assert_eq!(base_slots(&base_digests, None, 2), [0]);
+    }
+
+    /// Every slot a fill writes, from the base or restored, is progress of its Start.
+    #[tokio::test]
+    async fn every_slot_written_counts_as_progress() {
+        let mut base = vec![0u8; 4 * MIB];
+        for (slot, byte) in [(0, 1u8), (2, 2), (3, 3)] {
+            base[slot * MIB..][..MIB].fill(byte);
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("base"), &base).unwrap();
+        let base_digests = digests_of(&base);
+        let open_base = || BlockDeviceSource::open_readonly(dir.path().join("base")).unwrap();
+        let disk = dir.path().join("disk");
+        let new_disk = || {
+            std::fs::write(&disk, vec![0u8; 6 * MIB]).unwrap();
+            ortam_storage::BlockDeviceTarget::open(&disk).unwrap()
+        };
+        let starts = Arc::new(crate::progress::Starts::default());
+        let id = uuid::Uuid::new_v4();
+
+        let under_way = starts.begin(id, (1, 2));
+        fill(new_disk(), open_base(), &base_digests, None, Some(under_way.progress.clone()), |_| async { Ok(()) }).await.unwrap();
+        assert_eq!(under_way.progress.filled().0, 3 * MIB as u64);
+        drop(under_way);
+
+        let under_way = starts.begin(id, (1, 3));
+        let slots = vec![Slot::Base, Slot::Zero, Slot::Zero, Slot::Zero];
+        fill(new_disk(), open_base(), &base_digests, Some(&manifest(slots)), Some(under_way.progress.clone()), |target| async move {
+            target.write_slot(3, &SlotBuf::default())
+        })
+        .await
+        .unwrap();
+        assert_eq!(under_way.progress.filled().0, 2 * MIB as u64);
     }
 }

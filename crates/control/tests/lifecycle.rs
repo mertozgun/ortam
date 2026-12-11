@@ -31,6 +31,7 @@ use ortam_control::{
     },
     save_retry::{due_save_retries, retry_stopped_save, spawn_save_retry_loop},
     snapshots_gc::spawn_gc_loop,
+    starts::{StartBounds, StartWatch},
     state::{
         ControlState, DiskLimits, MasterKeyring, NodeRpc, RpcError, allocate_manifest_tx, migrate, open_db,
         record_restore_point_tx,
@@ -1725,6 +1726,18 @@ async fn stub_cancel_exec(
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
+/// How long the tests' Control waits for a Start: the least wait longer than any stub node takes
+/// to answer (4 s) and than a connection to a node that does not answer may take to fail (10 s),
+/// the rest short.
+const TEST_START_BOUNDS: StartBounds = StartBounds {
+    least: Duration::from_secs(12),
+    silent: Duration::from_secs(2),
+    ceiling: Duration::from_secs(60),
+    // Room for a node that does not answer (10 s) and the least wait after it.
+    answered_within: Duration::from_secs(30),
+    poll: Duration::from_millis(100),
+};
+
 struct TestCluster {
     _pg: Arc<EphemeralPg>,
     _s3_dir: TempDir,
@@ -1955,6 +1968,8 @@ impl TestCluster {
             gc_interval: Duration::ZERO,
             gc: Default::default(),
             api_certificate_expires_at: None,
+            shutting_down: Default::default(),
+            starts: Arc::new(StartWatch::new(TEST_START_BOUNDS)),
         };
         let enroller = serve_internal(&st, &control_tls).await;
         let (n1_addr, n1, n1_creds) = StubNodeState::new("node-1").spawn(&enroller).await;
@@ -2314,6 +2329,7 @@ fn act_report(
         unwritten_since: None,
         unwritten_at: None,
         last_minute: Some(VmUsage { cpu_ms: 0, net_bytes: 0, disk_read_bytes: 0, disk_written_bytes: 0 }),
+        start_idle_ms: None,
     }
 }
 
@@ -3200,6 +3216,7 @@ async fn exec_cap_releases_on_completion_and_fence_and_revocation_requires_ack()
         unwritten_since: None,
         unwritten_at: None,
         last_minute: Some(VmUsage { cpu_ms: 0, net_bytes: 0, disk_read_bytes: 0, disk_written_bytes: 0 }),
+        start_idle_ms: None,
     }];
 
     // First heartbeat WITHOUT ack: returns pending revocation
@@ -4856,6 +4873,7 @@ async fn adr0011_d1_quarantine_same_node_cold_restore_promote_discard_and_capaci
                 unwritten_since: None,
                 unwritten_at: None,
                 last_minute: Some(VmUsage { cpu_ms: 0, net_bytes: 0, disk_read_bytes: 0, disk_written_bytes: 0 }),
+                start_idle_ms: None,
             }],
             vec![],
             BTreeMap::new(),
@@ -9314,6 +9332,31 @@ async fn internal_bodies_are_read_as_the_node_s_protocol_wrote_them() {
     assert!(status == 400 && body["error"].as_str().unwrap().contains("invalid type"), "{status} {body}");
 }
 
+/// A node asks where Control calls it, to put its RPC listener there (deploy/setup.sh): the
+/// address it is enrolled at, its own and no other's, until it joins at another.
+#[tokio::test]
+async fn a_node_learns_the_address_it_is_enrolled_at() {
+    let c = TestCluster::start(0, 0).await;
+    c.enroll("node-7", "10.0.0.7:9101").await;
+    let enrollment = |node: &str| {
+        send(c.creds(node).http.get(format!("{}/internal/v1/nodes/enrollment", c.enroller.internal_url)))
+    };
+    assert_eq!(enrollment("node-7").await, (200, serde_json::json!({"node_id": "node-7", "rpc_addr": "10.0.0.7:9101"})));
+    let node_1: String = sqlx::query_scalar("SELECT rpc_addr FROM nodes WHERE id = 'node-1'").fetch_one(&c.db).await.unwrap();
+    assert_ne!(node_1, "10.0.0.7:9101");
+    assert_eq!(enrollment("node-1").await, (200, serde_json::json!({"node_id": "node-1", "rpc_addr": node_1})));
+    // A token for another address changes nothing until the node joins with it.
+    cluster_ca::create_join_token(&c.db, "node-7", "10.0.0.8:9101", SSH_ADDR).await.unwrap();
+    assert_eq!(enrollment("node-7").await.1["rpc_addr"], "10.0.0.7:9101");
+    c.enroll("node-7", "10.0.0.8:9101").await;
+    assert_eq!(enrollment("node-7").await.1["rpc_addr"], "10.0.0.8:9101");
+    // Also on its way back after a fence, as right after setup enrolled it again; not revoked.
+    sqlx::query("UPDATE nodes SET rejoin_quarantine_pending = true WHERE id = 'node-7'").execute(&c.db).await.unwrap();
+    assert_eq!(enrollment("node-7").await.0, 200);
+    cluster_ca::revoke_node(&c.db, "node-7").await.unwrap();
+    assert_eq!(enrollment("node-7").await.0, 403);
+}
+
 #[tokio::test]
 async fn internal_routes_need_a_node_certificate_from_the_cluster_ca() {
     let c = TestCluster::start(0, 0).await;
@@ -12602,6 +12645,19 @@ async fn a_lost_sandbox_whose_disk_is_intact_is_saved_in_the_background_and_beco
     assert_eq!(retry_stopped_save(&c.control, unconfirmed).await, "saved");
     let stopped = c.get_sandbox(unconfirmed).await;
     assert_eq!((stopped["state"].as_str(), stopped["stop_reason"].as_str()), (Some("Stopped"), Some("stopped")), "{stopped}");
+    // The same for the Stop of a server's shutdown: its reason stays too.
+    let shut = c.running_sandbox("unconfirmed-shutdown", "node-1").await;
+    let run = c.get_sandbox(shut).await;
+    let (epoch, generation) = (run["authoritative_epoch"].as_i64().unwrap(), run["authoritative_generation"].as_i64().unwrap());
+    c.n1.behavior.lock().unwrap().stop_http_500 = true;
+    let cause = ortam_control::sandboxes::StopCause::ServerShutdown { epoch, generation };
+    assert!(ortam_control::sandboxes::stop_sandbox_core(&c.control, shut, cause).await.is_err());
+    c.n1.behavior.lock().unwrap().stop_http_500 = false;
+    lose_vm(shut).await;
+    hold.add_permits(1);
+    assert_eq!(retry_stopped_save(&c.control, shut).await, "saved");
+    let stopped = c.get_sandbox(shut).await;
+    assert_eq!((stopped["state"].as_str(), stopped["stop_reason"].as_str()), (Some("Stopped"), Some("server_shutdown")), "{stopped}");
     // A Stop the node began on its own (nobody asked), whose VM is then gone: its VM was lost,
     // whatever an earlier run's Stop said.
     assert_eq!(c.start_sandbox(unconfirmed, Some("node-1")).await.0, 200);
@@ -13829,6 +13885,10 @@ async fn control_refuses_a_node_whose_protocol_it_does_not_serve() {
     assert_eq!(status, 412, "{body}");
     assert!(body["error"].as_str().unwrap().contains("names no protocol"), "{body}");
     assert!(logs().contains("node_protocol_refused"));
+    // A node of the protocol before, during an upgrade (Control first), is served.
+    assert_eq!(send(heartbeat((PROTOCOL - 1).to_string())).await.0, 200);
+    let served = node_1(c.cluster_status().await);
+    assert_eq!((served["protocol"].as_u64(), served["protocol_supported"].as_bool()), (Some(u64::from(PROTOCOL) - 1), Some(true)), "{served}");
     assert_eq!(send(heartbeat(PROTOCOL.to_string())).await.0, 200);
     let served = node_1(c.cluster_status().await);
     assert_eq!((served["protocol"].as_u64(), served["protocol_supported"].as_bool()), (Some(u64::from(PROTOCOL)), Some(true)), "{served}");
@@ -14175,6 +14235,7 @@ mod cli;
 mod cli_api;
 mod openapi;
 mod sizes;
+mod slots;
 
 /// A Sandbox created from another's Snapshot starts as that Sandbox's restore point: a clean
 /// copy of it is redundant like any copy of a committed restore point, not unknown.
@@ -18368,7 +18429,7 @@ async fn a_fenced_or_returning_server_may_only_report() {
     };
     // Only these answer such a node, and give it nothing.
     let also_fenced: Vec<&str> = internal_routes().iter().filter(|r| r.access == InternalAccess::AlsoFenced).map(|r| r.path).collect();
-    assert_eq!(also_fenced, ["/internal/v1/nodes/heartbeat", "/internal/v1/ssh/verify"]);
+    assert_eq!(also_fenced, ["/internal/v1/nodes/enrollment", "/internal/v1/nodes/heartbeat", "/internal/v1/ssh/verify"]);
     let refused_everywhere = |answered: Vec<(&'static str, u16)>| {
         assert!(answered.len() >= 6, "{answered:?}");
         for (path, code) in answered {
@@ -18413,4 +18474,277 @@ async fn a_fenced_or_returning_server_may_only_report() {
     c.node_1_returns_with(vec![]).await;
     assert_eq!(base_link("node-1").await.0, 200);
     assert_eq!(credentials("node-1").await, (true, true));
+}
+
+/// A node whose server shuts down has Control stop each Sandbox that runs on it as a Stop request
+/// would, saved, with `stop_reason` `server_shutdown`: once per Sandbox however often the node
+/// asks while the Stops run, and none of another server. The answer counts the node's Sandboxes
+/// not settled yet. A shutdown Stop stops only the run it was for.
+#[tokio::test]
+async fn a_server_that_shuts_down_has_its_sandboxes_stopped_and_saved() {
+    use ortam_control::sandboxes::{StopCause, stop_sandbox_core};
+    let c = TestCluster::start(0, 0).await;
+    let a = c.running_sandbox("shut-a", "node-1").await;
+    let b = c.running_sandbox("shut-b", "node-1").await;
+    let elsewhere = c.running_sandbox("elsewhere", "node-2").await;
+    let stop_loop = ortam_control::shutdown::spawn_shutdown_stop_loop(c.control.clone());
+    let cluster = &c;
+    let asked_in = move |shutdown_id: Uuid| async move {
+        let req = ortam_proto::NodeShutdownReq { shutdown_id };
+        let answer = cluster.internal("node-1", "/internal/v1/nodes/shutdown").json(&req).send().await.unwrap();
+        assert_eq!(answer.status(), 200);
+        answer.json::<serde_json::Value>().await.unwrap()["unsettled"].as_u64().unwrap()
+    };
+    let first_shutdown = Uuid::new_v4();
+    let unsettled = || asked_in(first_shutdown);
+    let stops_asked = || c.n1.behavior.lock().unwrap().stop_only_if_idle.len();
+    let hold = Arc::new(tokio::sync::Semaphore::new(0));
+    c.n1.behavior.lock().unwrap().stop_hold = Some(hold.clone());
+
+    assert_eq!(unsettled().await, 2);
+    wait_for("both Stops at the node", || async { stops_asked() == 2 }).await;
+    // A run that begins after the node first asked is left running (one on its server back after a
+    // quick reboot, say); and while the node asks again and again, no second Stop of either.
+    let late = c.running_sandbox("late", "node-1").await;
+    for _ in 0..5 {
+        assert_eq!(unsettled().await, 3);
+        tokio::time::sleep(Duration::from_millis(400)).await;
+    }
+    assert_eq!(stops_asked(), 2);
+    assert_eq!(c.get_sandbox(late).await["state"], "Running");
+    hold.add_permits(2);
+    wait_for("the Sandboxes stopped for the shutdown settled", || async { unsettled().await == 1 }).await;
+    c.n1.behavior.lock().unwrap().stop_hold = None;
+    for id in [a, b] {
+        let stopped = c.get_sandbox(id).await;
+        assert_eq!(
+            (stopped["state"].as_str(), stopped["stop_reason"].as_str(), stopped["save_status"].as_str()),
+            (Some("Stopped"), Some("server_shutdown"), Some("current")),
+            "{stopped}"
+        );
+    }
+    assert_eq!(c.get_sandbox(elsewhere).await["state"], "Running");
+    assert_eq!(c.n2.behavior.lock().unwrap().stop_only_if_idle.len(), 0);
+    // The server shuts down again (its node is back at once), though the first shutdown did not end
+    // with nothing left: this one stops the run that began after the first.
+    let second_shutdown = Uuid::new_v4();
+    assert_eq!(asked_in(second_shutdown).await, 1);
+    wait_for("the second shutdown's Stop", || async { c.get_sandbox(late).await["state"] == "Stopped" }).await;
+    assert_eq!(c.get_sandbox(late).await["stop_reason"], "server_shutdown");
+    wait_for("the second shutdown settled", || async { asked_in(second_shutdown).await == 0 }).await;
+    // Once nothing was left, the server's shutdown is over: a Sandbox started there now runs on.
+    assert_eq!(c.start_sandbox(a, Some("node-1")).await.0, 200);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(c.get_sandbox(a).await["state"], "Running");
+    // A third shutdown of the server soon after stops it.
+    let third_shutdown = Uuid::new_v4();
+    assert_eq!(asked_in(third_shutdown).await, 1);
+    wait_for("the third shutdown's Stop", || async { c.get_sandbox(a).await["state"] == "Stopped" }).await;
+    wait_for("the third shutdown settled", || async { asked_in(third_shutdown).await == 0 }).await;
+    stop_loop.abort();
+    assert_eq!(c.start_sandbox(a, Some("node-1")).await.0, 200);
+
+    // A shutdown Stop that comes after the Sandbox runs another run is refused.
+    let run = c.get_sandbox(a).await;
+    let (epoch, generation) = (run["authoritative_epoch"].as_i64().unwrap(), run["authoritative_generation"].as_i64().unwrap());
+    let earlier_run = stop_sandbox_core(&c.control, a, StopCause::ServerShutdown { epoch, generation: generation - 1 }).await;
+    assert_eq!(earlier_run.err().map(|(status, _)| status), Some(StatusCode::CONFLICT));
+    assert_eq!(c.get_sandbox(a).await["state"], "Running");
+    // One whose save failed keeps its reason, also through a later loss of its server's report
+    // and the save of its disk after.
+    c.n1.behavior.lock().unwrap().stop_final_uploaded = false;
+    assert!(stop_sandbox_core(&c.control, a, StopCause::ServerShutdown { epoch, generation }).await.is_ok());
+    c.n1.behavior.lock().unwrap().stop_final_uploaded = true;
+    let stopped = c.get_sandbox(a).await;
+    assert_eq!((stopped["state"].as_str(), stopped["stop_reason"].as_str(), stopped["save_status"].as_str()), (Some("Stopped"), Some("server_shutdown"), Some("failed")), "{stopped}");
+    sqlx::query("UPDATE sandboxes SET state = 'Lost', recovery_state = 'local_disk_intact' WHERE id = $1").bind(a).execute(&c.db).await.unwrap();
+    assert_eq!(retry_stopped_save(&c.control, a).await, "saved");
+    let saved = c.get_sandbox(a).await;
+    assert_eq!((saved["state"].as_str(), saved["stop_reason"].as_str(), saved["save_status"].as_str()), (Some("Stopped"), Some("server_shutdown"), Some("current")), "{saved}");
+
+    // While the server shuts down it refuses Starts: one asked of it is answered so, and one that
+    // names no server is taken by another, though its disk is on this one.
+    c.n1.behavior.lock().unwrap().start_try_later = Some(ortam_proto::SERVER_SHUTTING_DOWN);
+    let (status, body) = c.start_sandbox(b, Some("node-1")).await;
+    assert_eq!(status, 503, "{body}");
+    assert!(body["error"].as_str().unwrap().starts_with("server_shutting_down"), "{body}");
+    assert_eq!(c.get_sandbox(b).await["state"], "Stopped", "the Start is undone");
+    let asked = c.n1.start_calls.load(Ordering::SeqCst);
+    let (status, body) = c.start_sandbox(b, None).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(c.n1.start_calls.load(Ordering::SeqCst), asked + 1, "the server that holds its disk was asked first");
+    assert_eq!(c.get_sandbox(b).await["node_id"], "node-2");
+    c.n1.behavior.lock().unwrap().start_try_later = None;
+}
+
+/// A Start is waited for while its node reports it going forward, past the least wait, and an
+/// Execute that finds it `Starting` waits as long. Once the node's reports show no progress for
+/// the silent bound, Control stops waiting (`502`) and keeps the activation for the heartbeats. A
+/// restore that stalled on the node is a refusal: the Sandbox is `Stopped` again.
+#[tokio::test]
+async fn a_start_is_waited_for_while_it_goes_forward_and_given_up_when_it_stands_still() {
+    let c = TestCluster::start(0, 0).await;
+    let bounds = TEST_START_BOUNDS;
+    let mut ids = Vec::new();
+    for name in ["big", "quiet", "stalled", "endless"] {
+        let (_, sbx) = c.create_sandbox(serde_json::json!({ "name": name })).await;
+        ids.push(json_uuid(&sbx["id"]));
+    }
+    let (big, quiet, stalled, endless) = (ids[0], ids[1], ids[2], ids[3]);
+    // Reports the Start of `id` on node-1 as going forward `idle_ms` ago, every 500 ms while
+    // `report_for` has not passed since `since`.
+    let report = |id: Uuid, since: Instant, report_for: Duration| {
+        let c = &c;
+        async move {
+            while c.n1.start_calls.load(Ordering::SeqCst) == 0 || c.get_sandbox(id).await["state"] != "Starting" {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            let generation = c.get_sandbox(id).await["authoritative_generation"].as_i64().unwrap();
+            let going = NodeActivationReport { start_idle_ms: Some(100), ..act_report(id, generation, "Starting", None) };
+            while since.elapsed() < report_for {
+                c.heartbeat("node-1", vec![going.clone()], vec![]).await;
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+        }
+    };
+
+    // Goes forward for the least wait and two silent bounds more, then answers.
+    let hold = Arc::new(tokio::sync::Semaphore::new(0));
+    c.n1.behavior.lock().unwrap().start_hold = Some(hold.clone());
+    let since = Instant::now();
+    let long = bounds.least + 2 * bounds.silent;
+    let started = c.start_sandbox(big, Some("node-1"));
+    let executed = async {
+        while c.get_sandbox(big).await["state"] != "Starting" {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        c.execute(big).await
+    };
+    let reported = async {
+        report(big, since, long).await;
+        hold.add_permits(1);
+    };
+    let ((status, body), (exec_status, exec_body), ()) = tokio::join!(started, executed, reported);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(exec_status, 202, "{exec_body}");
+    assert!(since.elapsed() >= long, "{:?}", since.elapsed());
+
+    // Goes forward for a while past the least wait, then stands still: given up a silent bound
+    // after its last progress. An Execute that came late stops waiting with it, not a least wait
+    // after it came.
+    let since = Instant::now();
+    let went_on = bounds.least + Duration::from_secs(1);
+    let late = async {
+        tokio::time::sleep(went_on - Duration::from_secs(3)).await;
+        let answer = c.execute(quiet).await;
+        (answer, since.elapsed())
+    };
+    let start = async { (c.start_sandbox(quiet, Some("node-1")).await, since.elapsed()) };
+    let (((status, body), waited), (), ((exec_status, exec_body), exec_waited)) = tokio::join!(start, report(quiet, since, went_on), late);
+    assert_eq!(exec_status, 409, "{exec_body}");
+    assert!(exec_waited < waited + Duration::from_secs(2) && exec_waited + Duration::from_secs(1) >= waited, "{exec_waited:?} {waited:?}");
+    assert_eq!(status, 502, "{body}");
+    assert!(body["error"].as_str().unwrap().contains("reported no progress of the Start for 2 s"), "{body}");
+    assert!(waited >= went_on - Duration::from_millis(600) + bounds.silent - Duration::from_millis(100), "{waited:?}");
+    assert!(waited < went_on + bounds.silent + Duration::from_secs(2), "{waited:?}");
+    // The node may still bring it up: the activation stays, for its reports to settle.
+    assert_eq!(c.get_sandbox(quiet).await["state"], "Starting");
+    hold.add_permits(1);
+    c.n1.behavior.lock().unwrap().start_hold = None;
+
+    // Goes forward without end: answered when Control promised to answer, counted from the
+    // request.
+    let hold = Arc::new(tokio::sync::Semaphore::new(0));
+    c.n1.behavior.lock().unwrap().start_hold = Some(hold.clone());
+    let since = Instant::now();
+    let start = async { (c.start_sandbox(endless, Some("node-1")).await, since.elapsed()) };
+    let (((status, body), waited), ()) = tokio::join!(start, report(endless, since, bounds.answered_within + Duration::from_secs(5)));
+    assert_eq!(status, 502, "{body}");
+    assert!(body["error"].as_str().unwrap().contains("as long as Control waits for one"), "{body}");
+    // A few seconds before the caller is due, so that this answer comes first.
+    assert!(waited >= bounds.answered_within - Duration::from_secs(5) && waited < bounds.answered_within, "{waited:?}");
+    hold.add_permits(1);
+    c.n1.behavior.lock().unwrap().start_hold = None;
+
+    // A Start that could no longer be waited for the least time before its caller is due is not
+    // sent: here every Start, with an answer due sooner than the least wait.
+    let due_soon = ControlState { starts: Arc::new(StartWatch::new(StartBounds { answered_within: Duration::from_secs(10), ..bounds })), ..c.control.clone() };
+    let calls = c.n1.start_calls.load(Ordering::SeqCst);
+    let Err(refused) = ortam_control::sandboxes::start_sandbox_core(&due_soon, stalled, Some("node-1".into()), false).await else {
+        panic!("a Start due before its least wait was sent");
+    };
+    assert_eq!(refused.0, StatusCode::SERVICE_UNAVAILABLE, "{:?}", refused.1);
+    assert_eq!(c.n1.start_calls.load(Ordering::SeqCst), calls, "a Start was sent");
+    assert_eq!(c.get_sandbox(stalled).await["state"], "Stopped");
+
+    // The node's restore wrote nothing for its bound: nothing of the Start is left.
+    c.n1.behavior.lock().unwrap().start_try_later = Some(ortam_proto::RESTORE_STALLED);
+    let (status, body) = c.start_sandbox(stalled, Some("node-1")).await;
+    c.n1.behavior.lock().unwrap().start_try_later = None;
+    assert_eq!(status, 503, "{body}");
+    assert!(body["error"].as_str().unwrap().starts_with("restore_stalled: "), "{body}");
+    assert_eq!(c.get_sandbox(stalled).await["state"], "Stopped");
+}
+
+/// An Execute that finds its Sandbox `Starting` without a Start this Control watches (one not
+/// sent yet, or sent before Control started) waits the least wait for it, counted afresh for each
+/// Start it finds: a Start that moves to another server is waited for again.
+#[tokio::test]
+async fn an_execute_waits_the_least_wait_for_each_start_it_finds_unwatched() {
+    let c = TestCluster::start(0, 0).await;
+    let bounds = TEST_START_BOUNDS;
+    let id = c.running_sandbox("moved", "node-1").await;
+    let generation = c.get_sandbox(id).await["authoritative_generation"].as_i64().unwrap();
+    let set = |state: &'static str, generation: i64| {
+        let db = c.db.clone();
+        async move {
+            sqlx::query("UPDATE sandboxes SET state = $2, authoritative_generation = $3 WHERE id = $1")
+                .bind(id)
+                .bind(state)
+                .bind(generation)
+                .execute(&db)
+                .await
+                .unwrap();
+        }
+    };
+    // A Start nobody here watches, then, two thirds into its least wait, another one; the
+    // Sandbox runs a third of a least wait after that, before the second Start's wait is over
+    // though after the first's.
+    set("Starting", generation + 1).await;
+    let since = Instant::now();
+    let moves = async {
+        tokio::time::sleep(bounds.least * 2 / 3).await;
+        set("Starting", generation + 2).await;
+        tokio::time::sleep(bounds.least * 2 / 3).await;
+        set("Running", generation).await;
+    };
+    let ((status, body), ()) = tokio::join!(c.execute(id), moves);
+    assert_eq!(status, 202, "{body}");
+    assert!(since.elapsed() >= bounds.least * 4 / 3, "{:?}", since.elapsed());
+}
+
+/// Control waits for a node's save for as long as the save's ceiling, and no longer once the node
+/// is not online: a server that lost its power mid-save answers nothing. A Stop ends as one whose
+/// answer was lost when the node is unreachable, a Snapshot when it is fenced.
+#[tokio::test]
+async fn a_save_is_not_waited_for_once_its_node_is_not_online() {
+    for (gone, what) in [("unreachable", "stop"), ("fenced", "snapshots")] {
+        let c = TestCluster::start(0, 0).await;
+        let id = c.new_sandbox("s", "small").await;
+        assert_eq!(c.start_sandbox(id, Some("node-1")).await.0, 200);
+        {
+            let mut b = c.n1.behavior.lock().unwrap();
+            b.stop_delay_ms = 3_600_000;
+            b.snapshot_delay_ms = 3_600_000;
+        }
+        let began = std::time::Instant::now();
+        let save = send(c.http.post(format!("{}/v1/sandboxes/{id}/{what}", c.base_url)));
+        let (answer, ()) = tokio::join!(save, async {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            sqlx::query("UPDATE nodes SET status = $1 WHERE id = 'node-1'").bind(gone).execute(&c.db).await.unwrap();
+        });
+        assert_eq!(answer.0, 502, "{gone}: {answer:?}");
+        assert!(answer.1.to_string().contains(&format!("the node is {gone}")), "{gone}: {answer:?}");
+        assert!(began.elapsed() < Duration::from_secs(30), "{gone}: Control waited {:?}", began.elapsed());
+    }
 }

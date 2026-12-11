@@ -658,6 +658,25 @@ control_setting() {
     done
     echo "$value"
 }
+# This machine's IPv4 addresses that other machines may reach, one a line: loopback's, and those
+# of Sandboxes' interfaces (otap<n>), which go with their VMs, left out.
+machine_addresses() { ip -4 -o addr show scope global | awk '$2 != "lo" && $2 !~ /^otap/ { sub("/.*", "", $4); print $4 }'; }
+# Control's internal listener is on one address; or on every address of a machine that has one
+# (the same); or on every address as setup was told (--internal-address 0.0.0.0, recorded as
+# ORTAM_INTERNAL_ADDRESS: servers that reach Control through NAT).
+internal_listener_bound() {
+    (
+        unset ORTAM_CONTROL_ARGS ORTAM_INTERNAL_ADDRESS
+        control_env || exit 1
+        local listen addresses
+        listen=$(control_setting --internal-listen "127.0.0.1:8081")
+        # Quotes systemd takes off the word.
+        listen=${listen//[\"\']/}
+        if [ "${listen%:*}" != 0.0.0.0 ] || [ "${ORTAM_INTERNAL_ADDRESS:-}" = 0.0.0.0 ]; then exit 0; fi
+        addresses=$(machine_addresses) || exit 1
+        [[ "$addresses" != *$'\n'* ]]
+    )
+}
 # pgBackRest keeps a week of daily full backups, as setup configures it, or more.
 repository_keeps_a_week() {
     local kept
@@ -723,6 +742,8 @@ control_checks() {
     check "the database backups go to object storage (repo1-type=s3)" "see docs/operations/disaster-recovery.md" repository_off_server
     check "the database backups go to a bucket of their own, not the Sandboxes' bucket" \
         "move the repository to another bucket: docs/operations/disaster-recovery.md, A bucket of their own" repository_in_own_bucket
+    warn_unless "Control's internal listener is on the one address the servers reach it at (--internal-listen in $CONTROL_ENV)" \
+        "docs/operations/expose-control.md, The internal listeners on one address" internal_listener_bound
     warn_unless "pgBackRest keeps seven full backups or more (repo1-retention-full in $PGBACKREST_CONF)" \
         "set repo1-retention-full=7: fewer leave fewer days to restore from" repository_keeps_a_week
     check "the newest backup in the repository is less than 2 days old" \

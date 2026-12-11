@@ -1,0 +1,92 @@
+{
+ "experiment": "qual-b",
+ "git_commit": "633b850a75351961e5d835f3c49728a2d95cde5a",
+ "harness_commit": "633b850a75351961e5d835f3c49728a2d95cde5a",
+ "attempt": 1,
+ "outcome": "completed",
+ "stopped_at": null,
+ "error": null,
+ "steps": [
+  "copy",
+  "prepare",
+  "join-second",
+  "wipe",
+  "smoke",
+  "check"
+ ],
+ "facts": {
+  "tarball_sha256": {
+   "t-previous": "4508fe84a8c650da5bd274aa1270ad728589cd163ac3064aed26ec19cd619449",
+   "t-release": "56108237001aa058e0b12de68735cb32077277cadbfa6dbc1c6482faf5e298a4"
+  },
+  "program_sha256": {
+   "p-previous-ortam-control": "f5e78f670f8d59a96107652559b87988161eaf8f38b4b9ffadfa1b77f096ee4b",
+   "p-previous-ortam-node": "5fd399f9661f02d9fde906ee842fda51af73cc9e2e16e11b96f4d32e7ad1189a",
+   "p-previous-ortam-ssh": "1e9529eebdbbd53129c2eff9ec3c248a324ea4fcd6fc93b1978a203fc9841ec8",
+   "p-previous-ortam-guest": "3d37a0adfff7ced7a7f7a1b2afdf7e9b393aeecfa4a8063173f5e5c34ae408c2",
+   "p-previous-ortam-resume": "44181373098e78cdf3afbf3cc09a7f5f8dbd4d9cd53740dadbf076f59a7e073b",
+   "p-previous-ortam": "55a17fcf7b542414b1312264a4a27bb6e5a99513f4b12738e1f9407a0a09a3eb",
+   "p-release-ortam-control": "1cdea11090cbe2ff69deee20147dae092a840c6fbade2e026bfcf50fb39a934f",
+   "p-release-ortam-node": "24f00b9abef43d1b9411d64f7e2284df9dd08e2ab34bb3152acbb452609ecada",
+   "p-release-ortam-ssh": "2c642a2a2e412503d92af6c5f5d4b834f76b0a35d5114ce341b81a275f28e186",
+   "p-release-ortam-guest": "606a4c048f1d9bf537a829426d81cc7985c7787e283c720c66c8595d686ca03d",
+   "p-release-ortam-resume": "1d7077cf4227f0cfe0d82e2198394f05544ed1b72c42f3c3b5ad7ad9fde3270e",
+   "p-release-ortam": "4e0e05b8b1c68cc5a3d832634731fb1c522caec80b5060ef0775d984c84ccd51"
+  },
+  "machine_kernel": {
+   "fresh-2": "6.8.0-149-generic"
+  },
+  "machine_cpu": {
+   "fresh-2": "AMD Ryzen 5 3600 6-Core Processor"
+  },
+  "machine_threads": {
+   "fresh-2": 12
+  },
+  "machine_memory_gib": {
+   "fresh-2": 63
+  },
+  "h_taken_out_of_mirror": {
+   "fresh-2": true
+  },
+  "h_markers_written": {
+   "fresh-2": 442
+  },
+  "h_drive_model": {
+   "fresh-2": "SAMSUNG MZVL2512HCJQ-00B00"
+  },
+  "h_wipe_minutes": {
+   "fresh-2": 9.2
+  },
+  "h_group_gib": {
+   "fresh-2": 443.9
+  },
+  "h_lab_group": {
+   "fresh-2": false
+  },
+  "h_markers_left_on_device": {
+   "fresh-2": 0
+  },
+  "resume_active": {
+   "fresh-2": true
+  },
+  "h_markers_in_sandbox_disk": {
+   "fresh-2": 0
+  },
+  "b_node1_less_free_memory": true,
+  "a_ssh_exit": 0,
+  "a_stop_save_status": "current",
+  "a_restarted_where_its_disk_is": true,
+  "a_start_same_bytes": true,
+  "a_doctor_ok": {
+   "fresh-1": true,
+   "fresh-2": true
+  },
+  "a_doctor_failed": {
+   "fresh-1": [],
+   "fresh-2": []
+  },
+  "a_status_problems": []
+ },
+ "rejected": [],
+ "unexpected": []
+}

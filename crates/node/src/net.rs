@@ -2840,7 +2840,9 @@ pub(crate) mod tests {
         assert!(err.contains("no such table") && err.contains("sh"), "{err}");
         assert!(!finish("sh", &["-c", "exit 3"], None).unwrap().status.success());
         assert_eq!(run("sh", &["-c", "echo fine"], None).unwrap(), "fine\n");
-        let missing = finish("ortam-no-such-command", &[], None).err().unwrap();
+        // A path, not a name: looked up in a PATH that holds a directory this user may not
+        // search, a name that is nowhere fails with EACCES, not ENOENT.
+        let missing = finish("/nonexistent/ortam-no-such-command", &[], None).err().unwrap();
         let late = sh(50, "exec sleep 30", None).err().unwrap().context("read the host's networks");
         assert!(not_installed(&missing) && !timed_out(&missing));
         assert!(timed_out(&late) && !not_installed(&late));

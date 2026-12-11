@@ -3,6 +3,7 @@
 
 use super::copy::{Cancel, Io, Pace, Pool};
 use super::rounds::Progress;
+use crate::save_clock::Moved;
 use crate::volumes::{Kind, Volumes};
 use anyhow::Context;
 use ortam_capture::guard::boot_ms;
@@ -41,6 +42,8 @@ pub struct Want {
     pub drives: BTreeSet<String>,
     pub cancel: Arc<Cancel>,
     pub progress: Arc<Progress>,
+    /// What it moves, for its clock and for those that wait for its lane.
+    pub moved: Moved,
 }
 
 struct Waiter {
@@ -130,6 +133,34 @@ fn comparing(queue: &Queue, except: Option<usize>, stuck: &BTreeSet<String>) -> 
 }
 
 impl Lanes {
+    /// When the waits for a lane of a save of a disk on `drives` last went on in a way that can
+    /// give it one (`save_clock::now_ms`): the saves on the lanes moving, and the wipe of a lane
+    /// being made again; nothing while a drive of its own disk is stuck (no lane helps it then);
+    /// while it waits to compare, only the save that has the one compare read.
+    pub fn went_on_for(&self, drives: &BTreeSet<String>, compare: bool) -> u64 {
+        let queue = self.queue.lock().unwrap();
+        let stuck = self.stuck(&queue, STUCK);
+        if !drives.is_disjoint(&stuck) {
+            return 0;
+        }
+        // The compare reads that keep a compare waiting, as the dispatch counts them (`comparing`):
+        // not those on stuck drives.
+        let readers = queue.lanes.iter().enumerate().filter_map(|(n, lane)| {
+            let reads = |r: &Want| r.drives.is_disjoint(&stuck) && lane.drives.is_disjoint(&stuck) && !stuck.contains(&format!("lane {n}"));
+            lane.running.as_ref().filter(|r| r.progress.comparing.load(SeqCst) && reads(r))
+        });
+        if let Some(read) = readers.map(|r| r.moved.last_ms()).max().filter(|_| compare) {
+            return read;
+        }
+        // A lane made again comes once its room is wiped: that goes on as its wipe does, while no
+        // drive is stuck and the storage is whole. A lane whose room is wiped and that is still
+        // not made (its `lvcreate` fails) is no progress.
+        let remade = queue.lanes.iter().any(|lane| lane.replacing) && stuck.is_empty() && self.volumes.fault().is_none();
+        let wiped = if remade { self.volumes.wipe_went_on_ms() } else { 0 };
+        let on_lanes = queue.lanes.iter().filter_map(|lane| lane.running.as_ref()).map(|r| r.moved.last_ms()).max().unwrap_or(0);
+        on_lanes.max(wiped)
+    }
+
     /// The lanes' threads and their copy threads, made and locked in memory before any save. A
     /// thread whose stack could not be locked is a fault of the node's storage.
     pub fn start(count: u8, volumes: Volumes) -> std::io::Result<Arc<Self>> {

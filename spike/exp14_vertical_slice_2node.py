@@ -5456,23 +5456,27 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
                     time.sleep(0.2)
                 return False
 
-            # 4b. A save the node finished but Control never committed. Control is killed (SIGKILL) as
-            #     soon as the node's log says the save took its lane, and started again. The node asks
-            #     the new Control for the links it still needs, finishes the upload, and keeps it as
-            #     pending; the Control that would have committed it is gone. The next autosave must
-            #     still be incremental: it uploads what was written since the last committed restore
-            #     point (3 GiB + 8 MiB), not the whole disk (more than 4 GiB by now).
+            # 4b. A save whose Control is gone. Control is killed (SIGKILL) as soon as the node's log
+            #     says the save took its lane, and started again. Only the Control that asked commits
+            #     a save, so the node cancels a save that Control no longer waits for (ADR 0027: it
+            #     closed the connection, it restarted or gave up): the save lets go of its
+            #     lane cancelled, nothing stays in flight or pending, and the restore point is the one
+            #     from before the write. The next autosave must still be incremental: it uploads
+            #     what was written since the last committed restore point (3 GiB + 8 MiB), not the
+            #     whole disk (more than 4 GiB by now), and the first save committed after the kill
+            #     holds the whole write. Step 6's restore reads that write back.
             #     No restore point moves during the write: Control runs with autosave off from before
             #     it (once the node has no save in flight) until it ends, then with
             #     autosave on, so its first save has the whole write. After the kill Control runs with
-            #     autosave off again, so nothing but the interrupted save can be pending.
+            #     autosave off again, so no other save can be in flight or pending.
             #     The save was not committed: it had not let go of its lane at the kill, the killed
             #     Control logged no autosave after it took the lane, and the restore point is the one
-            #     from before the write. It finished alone: its lane let go after the kill, not
-            #     cancelled and after its upload began, no other save took a lane, and a heartbeat
-            #     after that says nothing is in flight and one is pending (a save the node uploaded
-            #     stays pending until a later request names it, so this does not tell that save from an
-            #     earlier one; the first save committed after the kill having all of the write does).
+            #     from before the write. It was cancelled because Control left: the node logged that
+            #     the Control that asked no longer waits for it, its lane let go after the kill with
+            #     cancelled=true, no other save took a lane, a heartbeat after that says nothing is in
+            #     flight and nothing pending (or no more than before the kill: a cancel that comes
+            #     before the save settles leaves an earlier save pending, and adds none), and the
+            #     restore point is still the one from before.
             #     Up to three tries for the timing; the last one is judged.
             node2_lanes = lambda: lane_events((STATE_ROOT / "node2" / "node.log").read_text(errors="replace"), sbx_auto_id)
 
@@ -5484,7 +5488,7 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
             killed_at = None
             for _ in range(3):
                 # Each try is judged on its own.
-                saw_save_before_kill = node_finished_alone = pending_kept = killed_before_commit = False
+                saw_save_before_kill = cancelled_control_gone = nothing_left = rp_unchanged = killed_before_commit = False
                 _, settled = http_json("GET", auto_url)
                 next_autosave(seen_at=settled["autosave"]["at"])
                 control_with_autosave(0)
@@ -5506,12 +5510,19 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
                 saw_save_before_kill = bool(took)
                 if not took:
                     continue
+                # Taken before the kill: the node cancels the save within milliseconds of Control's
+                # connection closing, before kill() and wait() would have returned.
+                # Pending saves before the kill: an earlier one a skipped autosave left unnamed stays
+                # pending if the cancel comes before this save settles; the cancelled save adds none.
+                pending_before = node2_saves().get("pending", 0)
+                killed_at = time.time()
                 procs["control"].kill()
                 procs["control"].wait(timeout=5)
-                killed_at = time.time()
                 took_at, lane = took[0]
                 let_go_of = lambda after: next(((t, fields) for t, kind, fields in node2_lanes() if kind == "let go" and fields.get("lane") == lane and t > after), None)
-                unfinished = let_go_of(took_at) is None
+                # Not let go of before the kill (a let-go after it is the cancel this step looks for).
+                early = let_go_of(took_at)
+                unfinished = early is None or early[0] > killed_at
                 logged_after = [a for a in autosaves_logged(STATE_ROOT / "control.log").get(sbx_auto_id, []) if epoch(a["at"]) > took_at]
                 procs["control"] = spawn_control(autosave_interval_secs=0)
                 _, after_kill = http_json("GET", auto_url)
@@ -5523,10 +5534,19 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
                         let_go = let_go_of(took_at)
                         time.sleep(0.5)
                     killed_before_commit = let_go is None or let_go[0] > killed_at
-                    uploaded = killed_before_commit and let_go is not None and let_go[1].get("cancelled") == "false" and let_go[1].get("upload_began") == "true"
+                    told = [l for l in (STATE_ROOT / "node2" / "node.log").read_text(errors="replace").splitlines()
+                            if f"sandbox_id={sbx_auto_id}" in re.sub(r"\x1b\[[0-9;]*m", "", l)
+                            and "does not wait for it any more: it is cancelled" in l and epoch(re.sub(r"\x1b\[[0-9;]*m", "", l).split()[0]) > killed_at]
                     alone = not any(kind == "took" and t > killed_at for t, kind, _ in node2_lanes())
-                    node_finished_alone = uploaded and alone and wait_saves("in_flight", False, 60, after=let_go[0])
-                    pending_kept = node_finished_alone and wait_saves("pending", True, 60, after=let_go[0])
+                    cancelled_control_gone = (killed_before_commit and let_go is not None and let_go[1].get("cancelled") == "true"
+                                              and bool(told) and alone)
+                    nothing_left = cancelled_control_gone and wait_saves("in_flight", False, 60, after=let_go[0])
+                    if nothing_left and not wait_saves("pending", False, 60, after=let_go[0]):
+                        # Not cleared: then only what was pending before the kill may still be.
+                        _, beat = node2_saves(with_time=True)
+                        nothing_left = beat > let_go[0] and node2_saves().get("pending", 0) <= pending_before
+                    _, after_cancel = http_json("GET", auto_url)
+                    rp_unchanged = after_cancel["restore_point_id"] == before["restore_point_id"]
                 control_with_autosave(AUTOSAVE_SECS)
                 if killed_before_commit:
                     break
@@ -5538,8 +5558,9 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
             after_kill_save = after_kill_attempts[0]
             uncommitted_ok = (
                 saw_save_before_kill
-                and node_finished_alone
-                and pending_kept
+                and cancelled_control_gone
+                and nothing_left
+                and rp_unchanged
                 and killed_before_commit
                 and after_kill_save["outcome"] == "saved"
                 and all(a.get("incremental") is True for a in after_kill_attempts)
@@ -5617,19 +5638,28 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
                 and w_done["longest_gap_ms"] is not None and w_done["longest_gap_ms"] < 1000
             )
 
-            # 4e. A Snapshot of another Sandbox while this one's autosave holds its lane: after a
-            #     heartbeat with no upload, 3 GiB are written, and the Snapshot is sent once a
-            #     heartbeat after the write says an upload is under way. It counts if it was sent
-            #     after that autosave's capture began and answered before its upload could have
-            #     ended (capture + upload time). Both must succeed. Up to five tries for that timing
-            #     (a guess from the last autosave's start missed it five times on dev-1, 53540d3).
+            # 4e. A Snapshot of another Sandbox while this one's autosave holds its lane: 3 GiB are
+            #     written with autosave off, as in 4b and step 5, so the first autosave after it
+            #     uploads all of it, and the Snapshot is sent once a heartbeat after autosave came
+            #     on says an upload is under way. It counts if it was sent after that autosave's
+            #     capture began and answered before its upload could have ended (capture + upload
+            #     time). Both must succeed. Up to five tries for that timing (a guess from the last
+            #     autosave's start missed it five times on dev-1, 53540d3). With autosave on during
+            #     the write, autosaves took 1.4 to 2.4 GiB of it while dd ran and the rest uploaded in
+            #     4 to 6 s, before a heartbeat and the Snapshot came: all five tries missed at
+            #     4905ba40 on bm-b.
             st_s2, s2 = http_json("POST", f"http://127.0.0.1:8080/v1/sandboxes/{sbx2_id}/start", {"preferred_node_id": "node-2"})
             assert st_s2 == 200 and s2["state"] == "Running", s2
             concurrent_tries = []
             for _ in range(5):
-                quiet = wait_saves("uploading", False, AUTOSAVE_SECS * 3)
-                run_exec_and_wait(sbx_auto_id, ["/bin/bash", "-c", "dd if=/dev/urandom of=/home/developer/during_snap.bin bs=1M count=3072 status=none && sync"], timeout_secs=300)
+                _, settled = http_json("GET", auto_url)
+                next_autosave(seen_at=settled["autosave"]["at"])
+                control_with_autosave(0)
+                quiet = wait_saves("in_flight", False, 120, after=time.time())
+                if quiet:
+                    run_exec_and_wait(sbx_auto_id, ["/bin/bash", "-c", "dd if=/dev/urandom of=/home/developer/during_snap.bin bs=1M count=3072 status=none && sync"], timeout_secs=300)
                 written = time.time()
+                control_with_autosave(AUTOSAVE_SECS)
                 if not (quiet and wait_saves("uploading", True, AUTOSAVE_SECS * 3, after=written)):
                     concurrent_tries.append({"upload_seen": False, "snapshot_during_autosave": False, "snapshot_status": None})
                     continue
@@ -5661,22 +5691,32 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
             assert st_s2_stop == 200
             wait_saves("in_flight", False, 60)
 
-            # 5. Stop while an autosave uploads: a heartbeat with no upload, then one with an
-            #    upload after the write, and Stop is sent then. The node's log says which save Stop
-            #    ended: one that let go of its lane after Stop was sent, cancelled, its upload begun.
-            #    Its attempt must end `cancelled`, Stop must commit its Final diff, and no save may be
-            #    left in flight. 3 GiB, written and hashed in one pass, so its upload outlasts
-            #    heartbeats. How long Stop took is reported for the owner to judge.
-            saw_inflight_save = False
+            # 5. Stop while an autosave uploads: an upload reported by a heartbeat after the
+            #    write, and Stop is sent then. The node's log says which save Stop ended: one that
+            #    let go of its lane after Stop was sent, cancelled, its upload begun. Its attempt
+            #    must end `cancelled`, Stop must commit its Final diff, and no save may be left in
+            #    flight. 3 GiB, written and hashed in one pass, with autosave off while it is
+            #    written, as in 4b: the first autosave after it uploads all of it, which takes
+            #    seconds more than the heartbeat (every 3 s) that reports it and the Stop sent then.
+            #    With autosave on during the write, an autosave could take part of the write while
+            #    it ran and the rest end before Stop came: at 9314d4a on bm-b (349 MiB/s) the Stop
+            #    found no upload to cancel. How long Stop took is reported for the owner to judge.
+            saw_inflight_save, big2_sha = False, None
             for _ in range(3):
-                quiet = wait_saves("uploading", False, AUTOSAVE_SECS * 3)
+                _, settled = http_json("GET", auto_url)
+                next_autosave(seen_at=settled["autosave"]["at"])
+                control_with_autosave(0)
+                if not wait_saves("in_flight", False, 120, after=time.time()):
+                    control_with_autosave(AUTOSAVE_SECS)
+                    continue
                 _, big2_out = run_exec_and_wait(sbx_auto_id, ["/bin/bash", "-c",
                     "dd if=/dev/urandom bs=1M count=3072 status=none | tee /home/developer/big2.bin | sha256sum | awk '{print $1}'; sync"], timeout_secs=300)
                 big2_sha = big2_out.strip()
-                written = time.time()
-                # An upload under way at a heartbeat after the write; if its upload ended before
-                # one came, the file is written again.
-                saw_inflight_save = quiet and wait_saves("uploading", True, AUTOSAVE_SECS * 3, after=written)
+                on_at = time.time()
+                control_with_autosave(AUTOSAVE_SECS)
+                # The upload of the whole write, under way at a heartbeat after autosave came on;
+                # if none was seen, the file is written again.
+                saw_inflight_save = wait_saves("uploading", True, AUTOSAVE_SECS * 3, after=on_at)
                 if saw_inflight_save:
                     break
             t_stop, stop_sent = time.monotonic(), time.time()
@@ -5798,8 +5838,9 @@ rm -f /tmp/churn.txt; sudo systemd-run --quiet --unit=churn bash -c 'python3 /tm
                 "uncommitted_save": {
                     "saw_save_in_flight_before_control_kill": saw_save_before_kill,
                     "first_save_after_kill_changed_bytes": first_saved_after_kill.get("changed_bytes"),
-                    "node_finished_without_that_control": node_finished_alone,
-                    "node_reported_save_pending": pending_kept,
+                    "node_cancelled_the_save_its_control_left": cancelled_control_gone,
+                    "nothing_in_flight_or_pending_after": nothing_left,
+                    "restore_point_unchanged_after_cancel": rp_unchanged,
                     "control_killed_before_commit": killed_before_commit,
                     "next_autosave_after_control_restart": after_kill_save,
                     "next_autosave_attempts": after_kill_attempts,

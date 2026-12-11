@@ -37,8 +37,13 @@ const MAX_LINE: usize = 64 * 1024;
 const LINE_TIMEOUT: Duration = Duration::from_secs(15);
 /// How long `ortam-ssh` waits for the answer to [`NodeRequest::SshAuthorize`]. A login to a
 /// Stopped Sandbox starts it, and the answer comes when the Start is done: this is as long as
-/// Control lets a Start take, and time for the way there and back.
-pub const SSH_AUTHORIZE_LIMIT: Duration = Duration::from_secs(crate::START_RPC_TIMEOUT_SECS + 30);
+/// Control waits for a Start, and time for the way there and back.
+pub const SSH_AUTHORIZE_LIMIT: Duration = Duration::from_secs(crate::START_ANSWERED_WITHIN_SECS + 30);
+
+/// How many of the node's requests to Control logins to a Sandbox running on it, and the keys
+/// clients offer, may have at once (the node's login turns). `ortam-ssh` sends no more checks of
+/// offered keys than this at once.
+pub const SSH_LOGIN_TURNS: usize = 3;
 
 /// The URL of `path` on `ortam-ssh`'s socket; the host part is ignored.
 pub fn url(path: &str) -> String {
@@ -341,21 +346,46 @@ pub async fn ask<Resp: serde::de::DeserializeOwned>(
     }
 }
 
+/// Ends when the asker has closed its end. It sends nothing between its request and the answer,
+/// so whatever it sends meanwhile is taken for its going away too.
+async fn gone(stream: &UnixStream) {
+    let mut byte = [0u8; 1];
+    loop {
+        if stream.readable().await.is_err() {
+            return;
+        }
+        match stream.try_read(&mut byte) {
+            Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
+            Ok(_) | Err(_) => return,
+        }
+    }
+}
+
 /// What the node answers a request with: a JSON value, and for an allowed SSH key the
 /// connection to the guest. `Err` is a message for `ortam-ssh`'s log.
 pub type NodeAnswer = Result<(serde_json::Value, Option<OwnedFd>), String>;
 
-/// Reads the one request of a connection the node accepted and answers it with `handle`.
+/// Reads the one request of a connection the node accepted and answers it with `handle`. When
+/// the asker goes away first, `handle` is dropped: a login that waits for a Start gives its turn
+/// back when its client gives up.
 pub async fn answer<F>(stream: UnixStream, handle: impl FnOnce(NodeRequest) -> F) -> io::Result<()>
 where
     F: Future<Output = NodeAnswer>,
 {
     let (line, _) = tokio::time::timeout(LINE_TIMEOUT, recv_line(&stream)).await.map_err(|_| timed_out())??;
     let (answer, fd) = match serde_json::from_slice(&line) {
-        Ok(request) => match handle(request).await {
-            Ok((value, fd)) => (Answer::Ok(value), fd),
-            Err(why) => (Answer::Error(why), None),
-        },
+        Ok(request) => {
+            let answered = tokio::select! {
+                answered = handle(request) => answered,
+                () = gone(&stream) => {
+                    return Err(io::Error::new(io::ErrorKind::ConnectionAborted, "the asker went away before the answer"));
+                }
+            };
+            match answered {
+                Ok((value, fd)) => (Answer::Ok(value), fd),
+                Err(why) => (Answer::Error(why), None),
+            }
+        }
         Err(e) => (Answer::Error(format!("not a request: {e}")), None),
     };
     let mut line = serde_json::to_vec(&answer).map_err(invalid)?;
@@ -468,13 +498,38 @@ mod tests {
     #[test]
     fn a_login_waits_as_long_as_a_start_may_take_and_a_check_does_not() {
         let login = NodeRequest::SshAuthorize(SshAuthorizeReq { sandbox_id: uuid::Uuid::nil(), key_fingerprint: String::new(), public_key: String::new() });
-        assert!(login.answer_limit() > Duration::from_secs(crate::START_RPC_TIMEOUT_SECS));
+        assert!(login.answer_limit() > Duration::from_secs(crate::START_ANSWERED_WITHIN_SECS));
         assert_eq!(login.answer_limit(), SSH_AUTHORIZE_LIMIT);
         assert_eq!(verify("x").answer_limit(), Duration::from_secs(15));
     }
 
     fn verify(fingerprint: &str) -> NodeRequest {
         NodeRequest::SshVerify(SshVerifySessionReq { sandbox_id: uuid::Uuid::nil(), key_fingerprint: fingerprint.into() })
+    }
+
+    /// A question whose asker goes away is not answered on: its handler is dropped at once, so
+    /// a login that waits for a Start gives its turn back when its client gives up.
+    #[tokio::test]
+    async fn the_answer_is_given_up_when_the_asker_goes_away() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("node.sock");
+        let listener = bind(&path, None, Peers::new([me()])).unwrap();
+        let (dropped_tx, dropped) = tokio::sync::oneshot::channel::<()>();
+        let answering = tokio::spawn(async move {
+            let stream = listener.accept().await.unwrap();
+            answer(stream, |_| async move {
+                let _dropped_with_the_handler = dropped_tx;
+                std::future::pending::<NodeAnswer>().await
+            })
+            .await
+        });
+        let asking = tokio::spawn(async move { ask::<SshVerifySessionResp>(&path, me(), &verify("waits")).await });
+        // The question is out, and waits; then the asker gives up.
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        asking.abort();
+        tokio::time::timeout(Duration::from_secs(5), dropped).await.expect("the handler was dropped").unwrap_err();
+        let given_up = tokio::time::timeout(Duration::from_secs(5), answering).await.unwrap().unwrap();
+        assert_eq!(given_up.unwrap_err().kind(), io::ErrorKind::ConnectionAborted);
     }
 
     #[tokio::test]

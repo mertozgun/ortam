@@ -95,8 +95,8 @@ async fn an_output_read_carries_the_bytes_once_and_waits_for_news_within_bounds(
     // more is answered at once, as if it had not asked to wait.
     let here = std::net::IpAddr::from([127, 0, 0, 1]);
     let all_but_the_one_waiting = ortam_control::executions::MAX_OUTPUT_WAITERS - 1;
-    let others: Vec<_> = (0..all_but_the_one_waiting).map(|_| c.control.output_waiters.take(here).unwrap()).collect();
-    assert!(c.control.output_waiters.take(here).is_err(), "the read that waits holds the last slot");
+    let others: Vec<_> = (0..all_but_the_one_waiting).map(|_| c.control.output_waiters.take_logged_in(here).unwrap()).collect();
+    assert!(c.control.output_waiters.take_logged_in(here).is_err(), "the read that waits holds the last slot");
     let (status, nothing, took) = read("stdout_offset=4&stderr_offset=9&wait_ms=30000").await;
     assert_eq!((status, &nothing["finished"]), (200, &serde_json::json!(false)));
     assert!(took < Duration::from_secs(3), "{took:?}");
@@ -111,7 +111,7 @@ async fn an_output_read_carries_the_bytes_once_and_waits_for_news_within_bounds(
     let from_office = format!("http://{}/v1/executions/{exec_id}/output", listener.local_addr().unwrap());
     tokio::spawn(ortam_pki::serve_seen_from(listener, None, PUBLIC_LIMITS, build_router(c.control.clone()), office));
     let office_waiters: Vec<_> = (0..ortam_control::executions::MAX_OUTPUT_WAITERS_PER_SOURCE)
-        .map(|_| c.control.output_waiters.take(office).unwrap())
+        .map(|_| c.control.output_waiters.take_logged_in(office).unwrap())
         .collect();
     // Its connection is closed with the answer, for an organization key as for an operator
     // key: the followers beyond the limit ask again and again, and must not sit on the
@@ -157,7 +157,7 @@ async fn an_output_read_carries_the_bytes_once_and_waits_for_news_within_bounds(
     assert_eq!((status, &ended["finished"], decoded(&ended, "stdout_b64").as_str()), (200, &serde_json::json!(true), ""));
     assert_eq!(from_there.await.unwrap().1["finished"], true);
     wait_for("the slots of the answered reads to be free", || async {
-        let free: Vec<_> = (0..ortam_control::executions::MAX_OUTPUT_WAITERS).map(|_| c.control.output_waiters.take(here)).collect();
+        let free: Vec<_> = (0..ortam_control::executions::MAX_OUTPUT_WAITERS).map(|_| c.control.output_waiters.take_logged_in(here)).collect();
         free.iter().all(Result::is_ok)
     })
     .await;
@@ -197,7 +197,7 @@ async fn cli_follows_an_execution_with_one_held_read_and_does_not_poll() {
     // spins: it asks again after a pause, at most about once a second.
     let here = std::net::IpAddr::from([127, 0, 0, 1]);
     let taken: Vec<_> =
-        (0..ortam_control::executions::MAX_OUTPUT_WAITERS).map(|_| c.control.output_waiters.take(here).unwrap()).collect();
+        (0..ortam_control::executions::MAX_OUTPUT_WAITERS).map(|_| c.control.output_waiters.take_logged_in(here).unwrap()).collect();
     let mut running = cli.tool(&["exec", "dev", "sleep", "600"]).spawn().unwrap();
     let exec_id = c.next_execution(dev, 1).await;
     node.spools.launched(exec_id).await;
@@ -383,4 +383,43 @@ async fn output_that_no_longer_exists_is_answered_as_gone_with_the_reason() {
     assert_eq!(fenced.0, 200, "{}", fenced.1);
     let (status, answer) = read().await;
     assert_eq!((status, &answer["reason"]), (410, &serde_json::json!("server_lost")), "{answer}");
+}
+
+#[tokio::test]
+async fn reads_that_wait_keep_their_place_when_every_wait_is_taken() {
+    let (c, node, cli) = cluster_with_cli().await;
+    let (_, exec_id) = running_execution(&c, &cli, &node).await;
+    let waiting = || node.spools.waiting.load(Ordering::SeqCst);
+    let serve_from = |source: [u8; 4]| {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let url = format!("http://{}/v1/executions/{exec_id}/output?stdout_offset=4&stderr_offset=9&wait_ms=30000", listener.local_addr().unwrap());
+        let listener = TcpListener::from_std(listener).unwrap();
+        tokio::spawn(ortam_pki::serve_seen_from(listener, None, PUBLIC_LIMITS, build_router(c.control.clone()), source.into()));
+        url
+    };
+    // Two reads from one address wait; every other wait is taken.
+    let all_but_two = ortam_control::executions::MAX_OUTPUT_WAITERS - 2;
+    let per_address = ortam_control::executions::MAX_OUTPUT_WAITERS_PER_SOURCE;
+    let _others: Vec<_> = (0..all_but_two)
+        .map(|i| c.control.output_waiters.take_logged_in([203, 0, 113, 50 + (i / per_address) as u8].into()).unwrap())
+        .collect();
+    let office = serve_from([203, 0, 113, 9]);
+    let held: Vec<_> = (0..2).map(|_| tokio::spawn(c.http.get(&office).send())).collect();
+    for _ in 0..100 {
+        if waiting() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(waiting(), 2);
+    // A read from another address takes neither's place: it is answered at once.
+    let asked = Instant::now();
+    let answer = c.http.get(serve_from([203, 0, 113, 10])).send().await.unwrap();
+    assert_eq!(answer.status().as_u16(), 200);
+    assert!(asked.elapsed() < Duration::from_secs(3), "{:?}", asked.elapsed());
+    assert_eq!(waiting(), 2);
+    for read in held {
+        read.abort();
+    }
 }

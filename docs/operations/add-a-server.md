@@ -2,7 +2,7 @@
 
 A server becomes a node by enrolling once. Enrolling gives it a key and a certificate from the cluster's own certificate authority (CA), which Control keeps in its database. From then on Control and the node recognize each other by certificate, and every call between them is encrypted.
 
-A node can be on the Control machine or on another server. For another server, Control's internal listener must be on an address that server can reach (`--internal-listen 0.0.0.0:8081`, as `deploy/setup.sh control` sets it), and the firewall must let it through; see [Expose Control on the network](expose-control.md).
+A node can be on the Control machine or on another server. For another server, Control's internal listener must be on an address that server can reach (`--internal-listen <address>:8081`, the `--internal-address` given to `deploy/setup.sh control`, or `0.0.0.0:8081` without it), and the firewall must let it through; see [Expose Control on the network](expose-control.md).
 
 ## Enroll
 
@@ -20,7 +20,7 @@ A node can be on the Control machine or on another server. For another server, C
    ```
    sudo deploy/setup.sh node --control <Control's IPv4 address> --token-file join.token
    ```
-   Setup copies the token into a file of root's with mode `0400` and runs `ortam-node join --control-url https://<Control's IPv4 address>:8081 --identity-dir /var/lib/ortam/identity`. The node creates its key, checks that the server it reached holds the CA the token names, and stores two files in the identity directory, both mode `0400`: `identity.pem` (key and certificate) and `ca.pem`. The key never leaves the server. Setup then creates the SSH host key `/var/lib/ortam-ssh/ssh_host_ed25519` and writes `/etc/ortam/node.env` (`--node-id`, `--listen 0.0.0.0:9101`, `--control-url`, `--vg`) and `/etc/ortam/ssh.env` (`--listen 0.0.0.0:2222`). It starts `ortam-resume@<group>` and `ortam-node`, waits until the node has written its SSH host certificate after its first heartbeat, starts `ortam-ssh`, shows how far the node has wiped its volume group, and runs `ortam-doctor`.
+   Setup copies the token into a file of root's with mode `0400` and runs `ortam-node join --control-url https://<Control's IPv4 address>:8081 --identity-dir /var/lib/ortam/identity`. The node creates its key, checks that the server it reached holds the CA the token names, and stores two files in the identity directory, both mode `0400`: `identity.pem` (key and certificate) and `ca.pem`. The key never leaves the server. Setup then creates the SSH host key `/var/lib/ortam-ssh/ssh_host_ed25519` and writes `/etc/ortam/node.env` (`--node-id`, `--listen <address>:9101`, `--control-url`, `--vg`). The address is the one of `--rpc-addr` when it is an IPv4 address of the server and the port is 9101, which setup asks Control for (`ortam-node enrollment`); otherwise `0.0.0.0`, and setup says why ([expose Control](expose-control.md#the-internal-listeners-on-one-address)). Setup also writes `/etc/ortam/ssh.env` (`--listen 0.0.0.0:2222`). It starts `ortam-resume@<group>` and `ortam-node`, waits until the node has written its SSH host certificate after its first heartbeat, starts `ortam-ssh`, shows how far the node has wiped its volume group, and runs `ortam-doctor`.
 4. Delete `join.token`.
 
 `ortam-node` runs as root and `ortam-ssh` as the user `ortam-ssh`; the unit files in `deploy/systemd/` start them that way. The SSH host key belongs to `ortam-ssh` (mode `0400`, in `/var/lib/ortam-ssh`). `ortam-ssh` needs no token and no certificate: it reaches Control only through the node ([architecture](../architecture.md)).
@@ -43,7 +43,7 @@ $ sudo rm /var/lib/ortam/join.token join.token
 $ sudo systemctl restart ortam-node
 ```
 
-`ortam-node join` reads a token only from a file of root's with mode `0400`. It makes a new key and replaces the node's certificate; the node uses them after the restart.
+`ortam-node join` reads a token only from a file of root's with mode `0400`. It makes a new key and replaces the node's certificate; the node uses them after the restart. When the node moves to another address and `--listen` in `ORTAM_NODE_ARGS` in `/etc/ortam/node.env` names the old one, first change it (keep the port): to the new address when that is an IPv4 address of the server, otherwise (NAT) to `0.0.0.0`. A node that still listens at the old address is not reached at the new one, and one whose address is not the server's does not start.
 
 ## Certificates renew by themselves
 

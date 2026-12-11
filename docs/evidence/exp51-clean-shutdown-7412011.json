@@ -1,0 +1,1940 @@
+{
+  "harness_commit": "8bccfde7b90cef1452418439b08699926a3baf28",
+  "host": {
+    "kernel": "6.8.0-149-generic",
+    "installed": [
+      "release=741201159c4d648d24ae838f972b56b9ea5f7797",
+      "version=0.1.1",
+      "parts=control node"
+    ]
+  },
+  "stop_timing": {
+    "alone": {
+      "exp51-st-1": {
+        "status": 200,
+        "stop_secs": 35.03,
+        "at_stop": {
+          "progress": 610,
+          "guest_time": 1796937337.6192243,
+          "dirty_kib": 45124,
+          "writeback_kib": 0,
+          "writer_active": true,
+          "files_since": 611
+        },
+        "written_mib": 2444,
+        "written_since_last_save_mib": 2444,
+        "last_saved_at": null,
+        "autosave_at_stop": null,
+        "answer": {
+          "state": "Stopped",
+          "sync_ok": true,
+          "final_uploaded": true,
+          "save_status": "current",
+          "local_ahead_of_s3": false,
+          "host_detail": null,
+          "error": null
+        }
+      }
+    },
+    "together": {
+      "exp51-st-2": {
+        "status": 200,
+        "stop_secs": 73.48,
+        "at_stop": {
+          "progress": 786,
+          "guest_time": 1796937372.8928618,
+          "dirty_kib": 40964,
+          "writeback_kib": 0,
+          "writer_active": true,
+          "files_since": 787
+        },
+        "written_mib": 3148,
+        "written_since_last_save_mib": 3148,
+        "last_saved_at": null,
+        "autosave_at_stop": null,
+        "answer": {
+          "state": "Stopped",
+          "sync_ok": true,
+          "final_uploaded": true,
+          "save_status": "current",
+          "local_ahead_of_s3": false,
+          "host_detail": null,
+          "error": null
+        }
+      },
+      "exp51-st-3": {
+        "status": 200,
+        "stop_secs": 74.6,
+        "at_stop": {
+          "progress": 786,
+          "guest_time": 1796937372.8909643,
+          "dirty_kib": 28676,
+          "writeback_kib": 4,
+          "writer_active": true,
+          "files_since": 787
+        },
+        "written_mib": 3148,
+        "written_since_last_save_mib": 3148,
+        "last_saved_at": null,
+        "autosave_at_stop": null,
+        "answer": {
+          "state": "Stopped",
+          "sync_ok": true,
+          "final_uploaded": true,
+          "save_status": "current",
+          "local_ahead_of_s3": false,
+          "host_detail": null,
+          "error": null
+        }
+      }
+    },
+    "together_wall_secs": 74.86,
+    "after_restart": {
+      "exp51-st-1": {
+        "present": true,
+        "files": 612,
+        "counts": {
+          "ok": 612
+        },
+        "manifest_lines": {
+          "ok": 612,
+          "cut_off_last": 0,
+          "cut_off_in_block": 0,
+          "zeros": 0,
+          "damaged": 0
+        },
+        "progress_file": 611,
+        "not_ok": {},
+        "files_at_moment": 611,
+        "lost_before": 0,
+        "manifest_lost_before": 0,
+        "kept_after_moment": 1,
+        "oldest_lost_age_secs": null,
+        "restored_from_s3": false
+      },
+      "exp51-st-2": {
+        "present": true,
+        "files": 789,
+        "counts": {
+          "ok": 788,
+          "partial": 1
+        },
+        "manifest_lines": {
+          "ok": 788,
+          "cut_off_last": 0,
+          "cut_off_in_block": 0,
+          "zeros": 1,
+          "damaged": 0
+        },
+        "progress_file": 788,
+        "not_ok": {
+          "788": "partial"
+        },
+        "files_at_moment": 787,
+        "lost_before": 0,
+        "manifest_lost_before": 0,
+        "kept_after_moment": 1,
+        "oldest_lost_age_secs": null,
+        "restored_from_s3": false
+      },
+      "exp51-st-3": {
+        "present": true,
+        "files": 788,
+        "counts": {
+          "ok": 788
+        },
+        "manifest_lines": {
+          "ok": 788,
+          "cut_off_last": 0,
+          "cut_off_in_block": 0,
+          "zeros": 0,
+          "damaged": 0
+        },
+        "progress_file": 787,
+        "not_ok": {},
+        "files_at_moment": 787,
+        "lost_before": 0,
+        "manifest_lost_before": 0,
+        "kept_after_moment": 1,
+        "oldest_lost_age_secs": null,
+        "restored_from_s3": false
+      }
+    },
+    "checks": {
+      "writers_ran_until_stop": true,
+      "every_stop_synced": true,
+      "every_stop_200_and_saved": true,
+      "no_write_before_stop_lost": true,
+      "no_corruption": true
+    },
+    "warm_secs": 120
+  },
+  "host_answers_ssh_secs": 156.0,
+  "experiment": "exp51_clean_shutdown",
+  "git_commit": "741201159c4d648d24ae838f972b56b9ea5f7797",
+  "args": {
+    "writers": 3,
+    "size": "small",
+    "write_mib_s": 20.0,
+    "warm_secs": 120,
+    "settle_secs": 900,
+    "expect_clean": true,
+    "git_commit": "741201159c4d648d24ae838f972b56b9ea5f7797"
+  },
+  "roles": {
+    "exp51-w-1": "writer",
+    "exp51-w-2": "writer",
+    "exp51-w-3": "writer",
+    "exp51-idle": "idle",
+    "exp51-saved": "saved"
+  },
+  "snapshot_request_secs": 4.47,
+  "snapshot_age_at_reboot_secs": 27.21,
+  "before_reboot": {
+    "exp51-w-1": {
+      "state": "Running",
+      "stop_reason": null,
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": null,
+      "node_id": "node-1",
+      "last_saved_at": null,
+      "save_retry": null,
+      "save_behind": false
+    },
+    "exp51-w-2": {
+      "state": "Running",
+      "stop_reason": null,
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": null,
+      "node_id": "node-1",
+      "last_saved_at": null,
+      "save_retry": null,
+      "save_behind": false
+    },
+    "exp51-w-3": {
+      "state": "Running",
+      "stop_reason": null,
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": null,
+      "node_id": "node-1",
+      "last_saved_at": null,
+      "save_retry": null,
+      "save_behind": false
+    },
+    "exp51-idle": {
+      "state": "Running",
+      "stop_reason": null,
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": null,
+      "node_id": "node-1",
+      "last_saved_at": null,
+      "save_retry": null,
+      "save_behind": false
+    },
+    "exp51-saved": {
+      "state": "Running",
+      "stop_reason": null,
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": null,
+      "node_id": "node-1",
+      "last_saved_at": "2026-12-10T21:20:29.870169Z",
+      "save_retry": null,
+      "save_behind": false
+    }
+  },
+  "writers_at_reboot": {
+    "exp51-w-3": {
+      "progress": 617,
+      "guest_time": 1796937661.294543,
+      "dirty_kib": 86096,
+      "writeback_kib": 4,
+      "writer_active": true,
+      "files_since": 618
+    },
+    "exp51-w-2": {
+      "progress": 617,
+      "guest_time": 1796937661.2920194,
+      "dirty_kib": 77904,
+      "writeback_kib": 0,
+      "writer_active": true,
+      "files_since": 618
+    },
+    "exp51-w-1": {
+      "progress": 617,
+      "guest_time": 1796937661.2941155,
+      "dirty_kib": 73804,
+      "writeback_kib": 16,
+      "writer_active": true,
+      "files_since": 618
+    }
+  },
+  "boot_secs_after_reboot": 145.31,
+  "node_reported_secs_after_reboot": 157.05,
+  "first_seen_after_node_reported": {
+    "exp51-w-1": {
+      "state": "Stopped",
+      "stop_reason": "server_shutdown",
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": "warm",
+      "node_id": "node-1",
+      "last_saved_at": "2026-12-10T21:21:03.487025Z",
+      "save_retry": null,
+      "save_behind": false
+    },
+    "exp51-w-2": {
+      "state": "Stopped",
+      "stop_reason": "server_shutdown",
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": "warm",
+      "node_id": "node-1",
+      "last_saved_at": "2026-12-10T21:21:03.648557Z",
+      "save_retry": null,
+      "save_behind": false
+    },
+    "exp51-w-3": {
+      "state": "Stopped",
+      "stop_reason": "server_shutdown",
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": "warm",
+      "node_id": "node-1",
+      "last_saved_at": "2026-12-10T21:21:03.648960Z",
+      "save_retry": null,
+      "save_behind": false
+    },
+    "exp51-idle": {
+      "state": "Stopped",
+      "stop_reason": "server_shutdown",
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": "warm",
+      "node_id": "node-1",
+      "last_saved_at": "2026-12-10T21:21:03.472173Z",
+      "save_retry": null,
+      "save_behind": false
+    },
+    "exp51-saved": {
+      "state": "Stopped",
+      "stop_reason": "server_shutdown",
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": "warm",
+      "node_id": "node-1",
+      "last_saved_at": "2026-12-10T21:21:03.475313Z",
+      "save_retry": null,
+      "save_behind": false
+    }
+  },
+  "settled": {
+    "exp51-w-1": {
+      "state": "Stopped",
+      "stop_reason": "server_shutdown",
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": "warm",
+      "node_id": "node-1",
+      "last_saved_at": "2026-12-10T21:21:03.487025Z",
+      "save_retry": null,
+      "save_behind": false
+    },
+    "exp51-w-3": {
+      "state": "Stopped",
+      "stop_reason": "server_shutdown",
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": "warm",
+      "node_id": "node-1",
+      "last_saved_at": "2026-12-10T21:21:03.648960Z",
+      "save_retry": null,
+      "save_behind": false
+    },
+    "exp51-saved": {
+      "state": "Stopped",
+      "stop_reason": "server_shutdown",
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": "warm",
+      "node_id": "node-1",
+      "last_saved_at": "2026-12-10T21:21:03.475313Z",
+      "save_retry": null,
+      "save_behind": false
+    },
+    "exp51-idle": {
+      "state": "Stopped",
+      "stop_reason": "server_shutdown",
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": "warm",
+      "node_id": "node-1",
+      "last_saved_at": "2026-12-10T21:21:03.472173Z",
+      "save_retry": null,
+      "save_behind": false
+    },
+    "exp51-w-2": {
+      "state": "Stopped",
+      "stop_reason": "server_shutdown",
+      "save_status": "current",
+      "recovery_state": null,
+      "local_ahead_of_s3": false,
+      "next_start": "warm",
+      "node_id": "node-1",
+      "last_saved_at": "2026-12-10T21:21:03.648557Z",
+      "save_retry": null,
+      "save_behind": false
+    }
+  },
+  "settled_within_limit": {
+    "exp51-w-1": true,
+    "exp51-w-3": true,
+    "exp51-saved": true,
+    "exp51-idle": true,
+    "exp51-w-2": true
+  },
+  "settle_secs_after_node_reported": 0.03,
+  "sampled": [
+    {
+      "t": -123.778,
+      "event": "sampler_started",
+      "boot_id": "7496b95e-d430-4494-9ed9-3fd671350208"
+    },
+    {
+      "t": -123.751,
+      "seen": {
+        "exp51-w-1": {
+          "state": "Running",
+          "stop_reason": null,
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-2": {
+          "state": "Running",
+          "stop_reason": null,
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-3": {
+          "state": "Running",
+          "stop_reason": null,
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-idle": {
+          "state": "Running",
+          "stop_reason": null,
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-saved": {
+          "state": "Running",
+          "stop_reason": null,
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        }
+      }
+    },
+    {
+      "t": -27.193,
+      "seen": {
+        "exp51-w-1": {
+          "state": "Running",
+          "stop_reason": null,
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-2": {
+          "state": "Running",
+          "stop_reason": null,
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-3": {
+          "state": "Running",
+          "stop_reason": null,
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-idle": {
+          "state": "Running",
+          "stop_reason": null,
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-saved": {
+          "state": "Running",
+          "stop_reason": null,
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:20:29.870169Z",
+          "save_retry": null,
+          "save_behind": false
+        }
+      }
+    },
+    {
+      "t": 1.787,
+      "seen": {
+        "exp51-w-1": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-2": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-3": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-idle": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-saved": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:20:29.870169Z",
+          "save_retry": null,
+          "save_behind": false
+        }
+      }
+    },
+    {
+      "t": 2.858,
+      "seen": {
+        "exp51-w-1": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-2": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-3": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-idle": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-saved": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "cold",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.475313Z",
+          "save_retry": null,
+          "save_behind": false
+        }
+      }
+    },
+    {
+      "t": 5.442,
+      "seen": {
+        "exp51-w-1": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-2": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-3": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-idle": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-saved": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.475313Z",
+          "save_retry": null,
+          "save_behind": false
+        }
+      }
+    },
+    {
+      "t": 6.991,
+      "seen": {
+        "exp51-w-1": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-2": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-3": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-idle": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "cold",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.472173Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-saved": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.475313Z",
+          "save_retry": null,
+          "save_behind": false
+        }
+      }
+    },
+    {
+      "t": 8.543,
+      "seen": {
+        "exp51-w-1": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-2": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-3": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-idle": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.472173Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-saved": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.475313Z",
+          "save_retry": null,
+          "save_behind": false
+        }
+      }
+    },
+    {
+      "t": 91.922,
+      "seen": {
+        "exp51-w-1": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "cold",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.487025Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-2": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-3": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-idle": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.472173Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-saved": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.475313Z",
+          "save_retry": null,
+          "save_behind": false
+        }
+      }
+    },
+    {
+      "t": 92.454,
+      "seen": {
+        "exp51-w-1": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.487025Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-2": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.648557Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-3": {
+          "state": "Stopping",
+          "stop_reason": null,
+          "save_status": "saving",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": null,
+          "node_id": "node-1",
+          "last_saved_at": null,
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-idle": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.472173Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-saved": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.475313Z",
+          "save_retry": null,
+          "save_behind": false
+        }
+      }
+    },
+    {
+      "t": 92.988,
+      "seen": {
+        "exp51-w-1": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.487025Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-2": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.648557Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-3": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "cold",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.648960Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-idle": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.472173Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-saved": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.475313Z",
+          "save_retry": null,
+          "save_behind": false
+        }
+      }
+    },
+    {
+      "t": 148.795,
+      "event": "sampler_started",
+      "boot_id": "258d611a-29fe-47b6-b018-ee0fe9a83a7a"
+    },
+    {
+      "t": 149.024,
+      "seen": {
+        "api": "URLError"
+      }
+    },
+    {
+      "t": 154.627,
+      "seen": {
+        "exp51-w-1": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "cold",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.487025Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-2": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "cold",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.648557Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-3": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "cold",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.648960Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-idle": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "cold",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.472173Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-saved": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "cold",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.475313Z",
+          "save_retry": null,
+          "save_behind": false
+        }
+      }
+    },
+    {
+      "t": 156.748,
+      "seen": {
+        "exp51-w-1": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.487025Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-2": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.648557Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-w-3": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.648960Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-idle": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.472173Z",
+          "save_retry": null,
+          "save_behind": false
+        },
+        "exp51-saved": {
+          "state": "Stopped",
+          "stop_reason": "server_shutdown",
+          "save_status": "current",
+          "recovery_state": null,
+          "local_ahead_of_s3": false,
+          "next_start": "warm",
+          "node_id": "node-1",
+          "last_saved_at": "2026-12-10T21:21:03.475313Z",
+          "save_retry": null,
+          "save_behind": false
+        }
+      }
+    }
+  ],
+  "sampler_torn_lines": 0,
+  "shutdown_systemd": [
+    [
+      1.289,
+      "ortam-backup-full.timer",
+      "ortam-backup-full.timer: Deactivated successfully."
+    ],
+    [
+      1.289,
+      "ortam-backup-full.timer",
+      "Stopped ortam-backup-full.timer - Daily full backup of the Ortam Control database."
+    ],
+    [
+      1.305,
+      "ortam-lab-egress-guard.service",
+      "ortam-lab-egress-guard.service: Deactivated successfully."
+    ],
+    [
+      1.306,
+      "ortam-lab-egress-guard.service",
+      "Stopped ortam-lab-egress-guard.service - No harness test traffic to the RFC 5737 networks leaves this host (lab hosts only)."
+    ],
+    [
+      1.306,
+      "ortam-ssh.service",
+      "Stopping ortam-ssh.service - Ortam SSH endpoint..."
+    ],
+    [
+      1.313,
+      "ortam-ssh.service",
+      "ortam-ssh.service: Deactivated successfully."
+    ],
+    [
+      1.313,
+      "ortam-ssh.service",
+      "Stopped ortam-ssh.service - Ortam SSH endpoint."
+    ],
+    [
+      1.318,
+      "ortam-node.service",
+      "Stopping ortam-node.service - Ortam node..."
+    ],
+    [
+      1.793,
+      "ortam-vm-ortam_vg-7d73f3a0142e.service",
+      "ortam-vm-ortam_vg-7d73f3a0142e.service: Sent signal SIGTERM to main process 97785 (cloud-hyperviso) on client request."
+    ],
+    [
+      1.793,
+      "ortam-vm-ortam_vg-0dfc33953827.service",
+      "ortam-vm-ortam_vg-0dfc33953827.service: Sent signal SIGTERM to main process 97322 (cloud-hyperviso) on client request."
+    ],
+    [
+      1.793,
+      "ortam-vm-ortam_vg-ff63a72720a6.service",
+      "ortam-vm-ortam_vg-ff63a72720a6.service: Sent signal SIGTERM to main process 97928 (cloud-hyperviso) on client request."
+    ],
+    [
+      1.817,
+      "ortam-vm-ortam_vg-ff63a72720a6.service",
+      "ortam-vm-ortam_vg-ff63a72720a6.service: Deactivated successfully."
+    ],
+    [
+      1.817,
+      "ortam-vm-ortam_vg-ff63a72720a6.service",
+      "Stopped ortam-vm-ortam_vg-ff63a72720a6.service - /usr/local/bin/cloud-hypervisor --api-socket /var/lib/ortam/node/runs/ff63a72720a6/api.e1.g1.sock --seccomp true."
+    ],
+    [
+      1.817,
+      "ortam-vm-ortam_vg-ff63a72720a6.service",
+      "ortam-vm-ortam_vg-ff63a72720a6.service: Consumed 5.082s CPU time, 680.4M memory peak, 0B memory swap peak."
+    ],
+    [
+      1.829,
+      "ortam-vm-ortam_vg-0dfc33953827.service",
+      "ortam-vm-ortam_vg-0dfc33953827.service: Deactivated successfully."
+    ],
+    [
+      1.829,
+      "ortam-vm-ortam_vg-0dfc33953827.service",
+      "Stopped ortam-vm-ortam_vg-0dfc33953827.service - /usr/local/bin/cloud-hypervisor --api-socket /var/lib/ortam/node/runs/0dfc33953827/api.e1.g1.sock --seccomp true."
+    ],
+    [
+      1.829,
+      "ortam-vm-ortam_vg-0dfc33953827.service",
+      "ortam-vm-ortam_vg-0dfc33953827.service: Consumed 25.476s CPU time, 1.9G memory peak, 0B memory swap peak."
+    ],
+    [
+      1.829,
+      "ortam-vm-ortam_vg-7d73f3a0142e.service",
+      "ortam-vm-ortam_vg-7d73f3a0142e.service: Deactivated successfully."
+    ],
+    [
+      1.83,
+      "ortam-vm-ortam_vg-7d73f3a0142e.service",
+      "Stopped ortam-vm-ortam_vg-7d73f3a0142e.service - /usr/local/bin/cloud-hypervisor --api-socket /var/lib/ortam/node/runs/7d73f3a0142e/api.e1.g1.sock --seccomp true."
+    ],
+    [
+      1.83,
+      "ortam-vm-ortam_vg-7d73f3a0142e.service",
+      "ortam-vm-ortam_vg-7d73f3a0142e.service: Consumed 5.186s CPU time, 672.4M memory peak, 0B memory swap peak."
+    ],
+    [
+      1.91,
+      "ortam-vm-ortam_vg-ff63a72720a6.service",
+      "ortam-vm-ortam_vg-ff63a72720a6.service: Failed to open /run/systemd/transient/ortam-vm-ortam_vg-ff63a72720a6.service: No such file or directory"
+    ],
+    [
+      1.91,
+      "ortam-vm-ortam_vg-7d73f3a0142e.service",
+      "ortam-vm-ortam_vg-7d73f3a0142e.service: Failed to open /run/systemd/transient/ortam-vm-ortam_vg-7d73f3a0142e.service: No such file or directory"
+    ],
+    [
+      1.911,
+      "ortam-vm-ortam_vg-0dfc33953827.service",
+      "ortam-vm-ortam_vg-0dfc33953827.service: Failed to open /run/systemd/transient/ortam-vm-ortam_vg-0dfc33953827.service: No such file or directory"
+    ],
+    [
+      1.979,
+      "ortam-vm-ortam_vg-83ea4098c691.service",
+      "ortam-vm-ortam_vg-83ea4098c691.service: Sent signal SIGTERM to main process 97469 (cloud-hyperviso) on client request."
+    ],
+    [
+      1.985,
+      "ortam-vm-ortam_vg-bc8cb76b4162.service",
+      "ortam-vm-ortam_vg-bc8cb76b4162.service: Sent signal SIGTERM to main process 97644 (cloud-hyperviso) on client request."
+    ],
+    [
+      2.007,
+      "ortam-vm-ortam_vg-83ea4098c691.service",
+      "ortam-vm-ortam_vg-83ea4098c691.service: Deactivated successfully."
+    ],
+    [
+      2.007,
+      "ortam-vm-ortam_vg-83ea4098c691.service",
+      "Stopped ortam-vm-ortam_vg-83ea4098c691.service - /usr/local/bin/cloud-hypervisor --api-socket /var/lib/ortam/node/runs/83ea4098c691/api.e1.g1.sock --seccomp true."
+    ],
+    [
+      2.007,
+      "ortam-vm-ortam_vg-83ea4098c691.service",
+      "ortam-vm-ortam_vg-83ea4098c691.service: Consumed 23.542s CPU time, 1.9G memory peak, 0B memory swap peak."
+    ],
+    [
+      2.024,
+      "ortam-vm-ortam_vg-bc8cb76b4162.service",
+      "ortam-vm-ortam_vg-bc8cb76b4162.service: Deactivated successfully."
+    ],
+    [
+      2.024,
+      "ortam-vm-ortam_vg-bc8cb76b4162.service",
+      "Stopped ortam-vm-ortam_vg-bc8cb76b4162.service - /usr/local/bin/cloud-hypervisor --api-socket /var/lib/ortam/node/runs/bc8cb76b4162/api.e1.g1.sock --seccomp true."
+    ],
+    [
+      2.024,
+      "ortam-vm-ortam_vg-bc8cb76b4162.service",
+      "ortam-vm-ortam_vg-bc8cb76b4162.service: Consumed 25.582s CPU time, 1.9G memory peak, 0B memory swap peak."
+    ],
+    [
+      2.079,
+      "ortam-vm.slice",
+      "Removed slice ortam-vm.slice - Ortam Sandbox VMs."
+    ],
+    [
+      2.079,
+      "ortam-vm.slice",
+      "ortam-vm.slice: Consumed 10min 21.581s CPU time, 7.2G memory peak, 0B memory swap peak."
+    ],
+    [
+      2.079,
+      "ortam.slice",
+      "Removed slice ortam.slice - Slice /ortam."
+    ],
+    [
+      2.079,
+      "ortam.slice",
+      "ortam.slice: Consumed 10min 21.581s CPU time, 7.2G memory peak, 0B memory swap peak."
+    ],
+    [
+      2.09,
+      "ortam-vm-ortam_vg-83ea4098c691.service",
+      "ortam-vm-ortam_vg-83ea4098c691.service: Failed to open /run/systemd/transient/ortam-vm-ortam_vg-83ea4098c691.service: No such file or directory"
+    ],
+    [
+      2.094,
+      "ortam-vm-ortam_vg-bc8cb76b4162.service",
+      "ortam-vm-ortam_vg-bc8cb76b4162.service: Failed to open /run/systemd/transient/ortam-vm-ortam_vg-bc8cb76b4162.service: No such file or directory"
+    ],
+    [
+      92.317,
+      "ortam-vm-ortam_vg-83ea4098c691.service",
+      "ortam-vm-ortam_vg-83ea4098c691.service: Failed to open /run/systemd/transient/ortam-vm-ortam_vg-83ea4098c691.service: No such file or directory"
+    ],
+    [
+      93.542,
+      "ortam-node.service",
+      "ortam-node.service: Deactivated successfully."
+    ],
+    [
+      93.542,
+      "ortam-node.service",
+      "Stopped ortam-node.service - Ortam node."
+    ],
+    [
+      93.543,
+      "ortam-node.service",
+      "ortam-node.service: Consumed 7min 4.615s CPU time, 495.5M memory peak, 0B memory swap peak."
+    ],
+    [
+      93.558,
+      "ortam-control.service",
+      "Stopping ortam-control.service - Ortam Control..."
+    ],
+    [
+      93.559,
+      "ortam-resume@ortam_vg.service",
+      "Stopping ortam-resume@ortam_vg.service - Ortam: resume Sandbox disks held too long..."
+    ],
+    [
+      93.559,
+      "ortam-resume@ortam_vg.service",
+      "ortam-resume@ortam_vg.service: Deactivated successfully."
+    ],
+    [
+      93.559,
+      "ortam-resume@ortam_vg.service",
+      "Stopped ortam-resume@ortam_vg.service - Ortam: resume Sandbox disks held too long."
+    ],
+    [
+      93.56,
+      "system-ortam\\x2dresume.slice",
+      "Removed slice system-ortam\\x2dresume.slice - Slice /system/ortam-resume."
+    ],
+    [
+      93.56,
+      "system-ortam\\x2dresume.slice",
+      "system-ortam\\x2dresume.slice: Consumed 2.119s CPU time, 2.0M memory peak, 0B memory swap peak."
+    ],
+    [
+      93.577,
+      "ortam-control.service",
+      "ortam-control.service: Deactivated successfully."
+    ],
+    [
+      93.577,
+      "ortam-control.service",
+      "Stopped ortam-control.service - Ortam Control."
+    ],
+    [
+      93.577,
+      "ortam-control.service",
+      "ortam-control.service: Consumed 7.375s CPU time, 11.0M memory peak, 0B memory swap peak."
+    ],
+    [
+      93.579,
+      "exp51-sampler.service",
+      "Stopping exp51-sampler.service - exp51 sampler of Sandbox states..."
+    ],
+    [
+      93.579,
+      "postgresql.service",
+      "postgresql.service: Deactivated successfully."
+    ],
+    [
+      93.579,
+      "postgresql.service",
+      "Stopped postgresql.service - PostgreSQL RDBMS."
+    ],
+    [
+      93.589,
+      "postgresql@16-main.service",
+      "Stopping postgresql@16-main.service - PostgreSQL Cluster 16-main..."
+    ],
+    [
+      93.59,
+      "exp51-sampler.service",
+      "exp51-sampler.service: Deactivated successfully."
+    ],
+    [
+      93.59,
+      "exp51-sampler.service",
+      "Stopped exp51-sampler.service - exp51 sampler of Sandbox states."
+    ],
+    [
+      93.59,
+      "exp51-sampler.service",
+      "exp51-sampler.service: Consumed 5.810s CPU time."
+    ],
+    [
+      94.027,
+      "postgresql@16-main.service",
+      "postgresql@16-main.service: Deactivated successfully."
+    ],
+    [
+      94.027,
+      "postgresql@16-main.service",
+      "Stopped postgresql@16-main.service - PostgreSQL Cluster 16-main."
+    ],
+    [
+      94.028,
+      "postgresql@16-main.service",
+      "postgresql@16-main.service: Consumed 1min 19.491s CPU time, 730.4M memory peak, 0B memory swap peak."
+    ],
+    [
+      94.029,
+      "system-postgresql.slice",
+      "Removed slice system-postgresql.slice - Slice /system/postgresql."
+    ],
+    [
+      94.03,
+      "system-postgresql.slice",
+      "system-postgresql.slice: Consumed 1min 19.491s CPU time, 730.4M memory peak, 0B memory swap peak."
+    ],
+    [
+      94.089,
+      "var-lib-ortam-node-runs.mount",
+      "Unmounting var-lib-ortam-node-runs.mount - /var/lib/ortam/node/runs..."
+    ],
+    [
+      94.093,
+      "var-lib-ortam-node-runs.mount",
+      "var-lib-ortam-node-runs.mount: Deactivated successfully."
+    ],
+    [
+      94.093,
+      "var-lib-ortam-node-runs.mount",
+      "Unmounted var-lib-ortam-node-runs.mount - /var/lib/ortam/node/runs."
+    ],
+    [
+      94.094,
+      "umount.target",
+      "Reached target umount.target - Unmount All Filesystems."
+    ],
+    [
+      94.137,
+      "shutdown.target",
+      "Reached target shutdown.target - System Shutdown."
+    ],
+    [
+      94.137,
+      "final.target",
+      "Reached target final.target - Late Shutdown Services."
+    ],
+    [
+      94.137,
+      "reboot.target",
+      "Reached target reboot.target - System Reboot."
+    ]
+  ],
+  "vm_units_order_before_reboot": [
+    "Id=ortam-vm-ortam_vg-ff63a72720a6.service\nBefore=ortam-node.service shutdown.target\nAfter=basic.target ortam-vm.slice systemd-journald.socket sysinit.target",
+    "Id=ortam-vm-ortam_vg-bc8cb76b4162.service\nBefore=ortam-node.service shutdown.target\nAfter=basic.target systemd-journald.socket ortam-vm.slice sysinit.target",
+    "Id=ortam-vm-ortam_vg-0dfc33953827.service\nBefore=ortam-node.service shutdown.target\nAfter=systemd-journald.socket sysinit.target ortam-vm.slice basic.target",
+    "Id=ortam-vm-ortam_vg-83ea4098c691.service\nBefore=ortam-node.service shutdown.target\nAfter=basic.target systemd-journald.socket sysinit.target ortam-vm.slice",
+    "Id=ortam-vm-ortam_vg-7d73f3a0142e.service\nBefore=ortam-node.service shutdown.target\nAfter=basic.target systemd-journald.socket sysinit.target ortam-vm.slice"
+  ],
+  "shutdown_log": [
+    [
+      1.318,
+      "ortam-node.service",
+      "Stopping ortam-node.service - Ortam node..."
+    ],
+    [
+      1.319,
+      "ortam-node.service",
+      "2026-12-10T21:21:02.858788Z  WARN ortam_node::net: `nft monitor` ended; the Sandbox network is checked on a timer until it runs again"
+    ],
+    [
+      1.323,
+      "ortam-node.service",
+      "2026-12-10T21:21:02.862614Z  INFO ortam_node: the server shuts down: Control stops its Sandboxes"
+    ],
+    [
+      1.793,
+      "ortam-vm-ortam_vg-7d73f3a0142e.service",
+      "ortam-vm-ortam_vg-7d73f3a0142e.service: Sent signal SIGTERM to main process 97785 (cloud-hyperviso) on client request."
+    ],
+    [
+      1.793,
+      "ortam-vm-ortam_vg-0dfc33953827.service",
+      "ortam-vm-ortam_vg-0dfc33953827.service: Sent signal SIGTERM to main process 97322 (cloud-hyperviso) on client request."
+    ],
+    [
+      1.793,
+      "ortam-vm-ortam_vg-ff63a72720a6.service",
+      "ortam-vm-ortam_vg-ff63a72720a6.service: Sent signal SIGTERM to main process 97928 (cloud-hyperviso) on client request."
+    ],
+    [
+      1.817,
+      "ortam-vm-ortam_vg-ff63a72720a6.service",
+      "ortam-vm-ortam_vg-ff63a72720a6.service: Deactivated successfully."
+    ],
+    [
+      1.817,
+      "ortam-vm-ortam_vg-ff63a72720a6.service",
+      "Stopped ortam-vm-ortam_vg-ff63a72720a6.service - /usr/local/bin/cloud-hypervisor --api-socket /var/lib/ortam/node/runs/ff63a72720a6/api.e1.g1.sock --seccomp true."
+    ],
+    [
+      1.817,
+      "ortam-vm-ortam_vg-ff63a72720a6.service",
+      "ortam-vm-ortam_vg-ff63a72720a6.service: Consumed 5.082s CPU time, 680.4M memory peak, 0B memory swap peak."
+    ],
+    [
+      1.829,
+      "ortam-vm-ortam_vg-0dfc33953827.service",
+      "ortam-vm-ortam_vg-0dfc33953827.service: Deactivated successfully."
+    ],
+    [
+      1.829,
+      "ortam-vm-ortam_vg-0dfc33953827.service",
+      "Stopped ortam-vm-ortam_vg-0dfc33953827.service - /usr/local/bin/cloud-hypervisor --api-socket /var/lib/ortam/node/runs/0dfc33953827/api.e1.g1.sock --seccomp true."
+    ],
+    [
+      1.829,
+      "ortam-vm-ortam_vg-0dfc33953827.service",
+      "ortam-vm-ortam_vg-0dfc33953827.service: Consumed 25.476s CPU time, 1.9G memory peak, 0B memory swap peak."
+    ],
+    [
+      1.829,
+      "ortam-vm-ortam_vg-7d73f3a0142e.service",
+      "ortam-vm-ortam_vg-7d73f3a0142e.service: Deactivated successfully."
+    ],
+    [
+      1.83,
+      "ortam-vm-ortam_vg-7d73f3a0142e.service",
+      "Stopped ortam-vm-ortam_vg-7d73f3a0142e.service - /usr/local/bin/cloud-hypervisor --api-socket /var/lib/ortam/node/runs/7d73f3a0142e/api.e1.g1.sock --seccomp true."
+    ],
+    [
+      1.83,
+      "ortam-vm-ortam_vg-7d73f3a0142e.service",
+      "ortam-vm-ortam_vg-7d73f3a0142e.service: Consumed 5.186s CPU time, 672.4M memory peak, 0B memory swap peak."
+    ],
+    [
+      1.91,
+      "ortam-vm-ortam_vg-ff63a72720a6.service",
+      "ortam-vm-ortam_vg-ff63a72720a6.service: Failed to open /run/systemd/transient/ortam-vm-ortam_vg-ff63a72720a6.service: No such file or directory"
+    ],
+    [
+      1.91,
+      "ortam-vm-ortam_vg-7d73f3a0142e.service",
+      "ortam-vm-ortam_vg-7d73f3a0142e.service: Failed to open /run/systemd/transient/ortam-vm-ortam_vg-7d73f3a0142e.service: No such file or directory"
+    ],
+    [
+      1.911,
+      "ortam-vm-ortam_vg-0dfc33953827.service",
+      "ortam-vm-ortam_vg-0dfc33953827.service: Failed to open /run/systemd/transient/ortam-vm-ortam_vg-0dfc33953827.service: No such file or directory"
+    ],
+    [
+      1.979,
+      "ortam-vm-ortam_vg-83ea4098c691.service",
+      "ortam-vm-ortam_vg-83ea4098c691.service: Sent signal SIGTERM to main process 97469 (cloud-hyperviso) on client request."
+    ],
+    [
+      1.985,
+      "ortam-vm-ortam_vg-bc8cb76b4162.service",
+      "ortam-vm-ortam_vg-bc8cb76b4162.service: Sent signal SIGTERM to main process 97644 (cloud-hyperviso) on client request."
+    ],
+    [
+      2.007,
+      "ortam-vm-ortam_vg-83ea4098c691.service",
+      "ortam-vm-ortam_vg-83ea4098c691.service: Deactivated successfully."
+    ],
+    [
+      2.007,
+      "ortam-vm-ortam_vg-83ea4098c691.service",
+      "Stopped ortam-vm-ortam_vg-83ea4098c691.service - /usr/local/bin/cloud-hypervisor --api-socket /var/lib/ortam/node/runs/83ea4098c691/api.e1.g1.sock --seccomp true."
+    ],
+    [
+      2.007,
+      "ortam-vm-ortam_vg-83ea4098c691.service",
+      "ortam-vm-ortam_vg-83ea4098c691.service: Consumed 23.542s CPU time, 1.9G memory peak, 0B memory swap peak."
+    ],
+    [
+      2.024,
+      "ortam-vm-ortam_vg-bc8cb76b4162.service",
+      "ortam-vm-ortam_vg-bc8cb76b4162.service: Deactivated successfully."
+    ],
+    [
+      2.024,
+      "ortam-vm-ortam_vg-bc8cb76b4162.service",
+      "Stopped ortam-vm-ortam_vg-bc8cb76b4162.service - /usr/local/bin/cloud-hypervisor --api-socket /var/lib/ortam/node/runs/bc8cb76b4162/api.e1.g1.sock --seccomp true."
+    ],
+    [
+      2.024,
+      "ortam-vm-ortam_vg-bc8cb76b4162.service",
+      "ortam-vm-ortam_vg-bc8cb76b4162.service: Consumed 25.582s CPU time, 1.9G memory peak, 0B memory swap peak."
+    ],
+    [
+      2.09,
+      "ortam-vm-ortam_vg-83ea4098c691.service",
+      "ortam-vm-ortam_vg-83ea4098c691.service: Failed to open /run/systemd/transient/ortam-vm-ortam_vg-83ea4098c691.service: No such file or directory"
+    ],
+    [
+      2.094,
+      "ortam-vm-ortam_vg-bc8cb76b4162.service",
+      "ortam-vm-ortam_vg-bc8cb76b4162.service: Failed to open /run/systemd/transient/ortam-vm-ortam_vg-bc8cb76b4162.service: No such file or directory"
+    ],
+    [
+      2.575,
+      "ortam-control.service",
+      "2026-12-10T21:21:04.115505Z  INFO ortam_control::shutdown: stopped a Sandbox: its server shuts down sandbox_id=ff63a727-20a6-4cbc-a146-3ab46b951a04 node_id=\"node-1\""
+    ],
+    [
+      6.703,
+      "ortam-control.service",
+      "2026-12-10T21:21:08.243194Z  INFO ortam_control::shutdown: stopped a Sandbox: its server shuts down sandbox_id=7d73f3a0-142e-4064-aead-7a768958b88d node_id=\"node-1\""
+    ],
+    [
+      91.44,
+      "ortam-control.service",
+      "2026-12-10T21:22:32.979758Z  INFO ortam_control::shutdown: stopped a Sandbox: its server shuts down sandbox_id=0dfc3395-3827-41be-9ac6-edc176b1fd9d node_id=\"node-1\""
+    ],
+    [
+      92.088,
+      "ortam-control.service",
+      "2026-12-10T21:22:33.628520Z  INFO ortam_control::shutdown: stopped a Sandbox: its server shuts down sandbox_id=83ea4098-c691-423b-bd76-41c00556fe15 node_id=\"node-1\""
+    ],
+    [
+      92.317,
+      "ortam-vm-ortam_vg-83ea4098c691.service",
+      "ortam-vm-ortam_vg-83ea4098c691.service: Failed to open /run/systemd/transient/ortam-vm-ortam_vg-83ea4098c691.service: No such file or directory"
+    ],
+    [
+      92.489,
+      "ortam-control.service",
+      "2026-12-10T21:22:34.029507Z  INFO ortam_control::shutdown: stopped a Sandbox: its server shuts down sandbox_id=bc8cb76b-4162-4766-95a1-a66a7cda1e6d node_id=\"node-1\""
+    ],
+    [
+      93.513,
+      "ortam-node.service",
+      "2026-12-10T21:22:35.052932Z  INFO ortam_node: stopped for the shutdown drained=Done"
+    ],
+    [
+      93.542,
+      "ortam-node.service",
+      "ortam-node.service: Deactivated successfully."
+    ],
+    [
+      93.542,
+      "ortam-node.service",
+      "Stopped ortam-node.service - Ortam node."
+    ],
+    [
+      93.543,
+      "ortam-node.service",
+      "ortam-node.service: Consumed 7min 4.615s CPU time, 495.5M memory peak, 0B memory swap peak."
+    ],
+    [
+      93.558,
+      "ortam-control.service",
+      "Stopping ortam-control.service - Ortam Control..."
+    ],
+    [
+      93.577,
+      "ortam-control.service",
+      "ortam-control.service: Deactivated successfully."
+    ],
+    [
+      93.577,
+      "ortam-control.service",
+      "Stopped ortam-control.service - Ortam Control."
+    ],
+    [
+      93.577,
+      "ortam-control.service",
+      "ortam-control.service: Consumed 7.375s CPU time, 11.0M memory peak, 0B memory swap peak."
+    ]
+  ],
+  "node_log_after_boot": [],
+  "control_log_after_boot": [],
+  "starts": {
+    "exp51-w-1": {
+      "status": 200,
+      "secs_to_answer": 1.55,
+      "attempts": [
+        200
+      ],
+      "restored_from_s3": false,
+      "recovered_from": null,
+      "host_detail": null,
+      "recovery_state": null,
+      "error": null
+    },
+    "exp51-w-2": {
+      "status": 200,
+      "secs_to_answer": 1.69,
+      "attempts": [
+        200
+      ],
+      "restored_from_s3": false,
+      "recovered_from": null,
+      "host_detail": null,
+      "recovery_state": null,
+      "error": null
+    },
+    "exp51-w-3": {
+      "status": 200,
+      "secs_to_answer": 1.71,
+      "attempts": [
+        200
+      ],
+      "restored_from_s3": false,
+      "recovered_from": null,
+      "host_detail": null,
+      "recovery_state": null,
+      "error": null
+    },
+    "exp51-idle": {
+      "status": 200,
+      "secs_to_answer": 1.54,
+      "attempts": [
+        200
+      ],
+      "restored_from_s3": false,
+      "recovered_from": null,
+      "host_detail": null,
+      "recovery_state": null,
+      "error": null
+    },
+    "exp51-saved": {
+      "status": 200,
+      "secs_to_answer": 1.55,
+      "attempts": [
+        200
+      ],
+      "restored_from_s3": false,
+      "recovered_from": null,
+      "host_detail": null,
+      "recovery_state": null,
+      "error": null
+    }
+  },
+  "data": {
+    "exp51-w-1": {
+      "digest_same": true,
+      "writer": {
+        "present": true,
+        "files": 628,
+        "counts": {
+          "ok": 628
+        },
+        "manifest_lines": {
+          "ok": 628,
+          "cut_off_last": 0,
+          "cut_off_in_block": 0,
+          "zeros": 0,
+          "damaged": 0
+        },
+        "progress_file": 627,
+        "not_ok": {},
+        "files_at_moment": 618,
+        "lost_before": 0,
+        "manifest_lost_before": 0,
+        "kept_after_moment": 10,
+        "oldest_lost_age_secs": null
+      }
+    },
+    "exp51-w-2": {
+      "digest_same": true,
+      "writer": {
+        "present": true,
+        "files": 629,
+        "counts": {
+          "ok": 628,
+          "partial": 1
+        },
+        "manifest_lines": {
+          "ok": 628,
+          "cut_off_last": 0,
+          "cut_off_in_block": 0,
+          "zeros": 1,
+          "damaged": 0
+        },
+        "progress_file": 628,
+        "not_ok": {
+          "628": "partial"
+        },
+        "files_at_moment": 618,
+        "lost_before": 0,
+        "manifest_lost_before": 0,
+        "kept_after_moment": 10,
+        "oldest_lost_age_secs": null
+      }
+    },
+    "exp51-w-3": {
+      "digest_same": true,
+      "writer": {
+        "present": true,
+        "files": 629,
+        "counts": {
+          "ok": 629
+        },
+        "manifest_lines": {
+          "ok": 629,
+          "cut_off_last": 0,
+          "cut_off_in_block": 0,
+          "zeros": 0,
+          "damaged": 0
+        },
+        "progress_file": 628,
+        "not_ok": {},
+        "files_at_moment": 618,
+        "lost_before": 0,
+        "manifest_lost_before": 0,
+        "kept_after_moment": 11,
+        "oldest_lost_age_secs": null
+      }
+    },
+    "exp51-idle": {
+      "digest_same": true
+    },
+    "exp51-saved": {
+      "digest_same": true
+    }
+  },
+  "checks": {
+    "writers_ran_until_reboot": true,
+    "data_sets_intact": true,
+    "no_corruption": true,
+    "every_end_stopped_or_lost_with_disk": true,
+    "shutdown_logged": true,
+    "every_start_from_own_disk": true,
+    "no_write_before_shutdown_lost": true,
+    "stopped_by_server_shutdown": true,
+    "never_lost": true
+  },
+  "reboot_all_passed": true,
+  "all_passed": true
+}

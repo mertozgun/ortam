@@ -18,9 +18,7 @@ use axum::{
     http::StatusCode,
 };
 use chrono::{DateTime, Utc};
-use ortam_proto::{
-    NodeSnapshotReq, NodeSnapshotResp, SNAPSHOT_RPC_TIMEOUT_SECS,
-};
+use ortam_proto::{NodeSnapshotReq, NodeSnapshotResp};
 use ortam_storage::{BlobStore, DELETE_BATCH_KEYS, object_key};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -428,11 +426,10 @@ pub async fn save_sandbox(
         };
 
         let rpc_res = st_bg
-            .post_internal_classified::<_, NodeSnapshotResp>(
+            .post_save::<_, NodeSnapshotResp>(
                 &nid_bg,
                 if stopped { "/internal/v1/sandboxes/save-stopped" } else { "/internal/v1/sandboxes/snapshot" },
                 &node_req,
-                Some(Duration::from_secs(SNAPSHOT_RPC_TIMEOUT_SECS)),
             )
             .await;
 
@@ -800,7 +797,7 @@ async fn lock_unmoved_disk_tx(
 }
 
 /// A disk no VM runs on is saved: the Sandbox is `Stopped` and its retries start over. One
-/// that was `Lost` says that its VM was lost, unless the disk is from a run a requested or idle
+/// that was `Lost` says that its VM was lost, unless the disk is from a run a requested, idle or shutdown
 /// Stop ended (one the node could not confirm, or one whose Final upload failed before a Start
 /// that never ran): that Stop's reason stays. A run starts with no reason (`NULL`), so a Stop
 /// the node began itself leaves none. The caller holds the row (`lock_unmoved_disk_tx`).
@@ -818,7 +815,7 @@ async fn settle_saved_disk_tx(
                        AND a.generation = (SELECT max(b.generation) FROM activations b
                                            WHERE b.sandbox_id = sandboxes.id AND b.cluster_epoch = sandboxes.authoritative_epoch
                                              AND b.generation <= $2 AND b.phase IN ('Running', 'Stopping'))
-                       AND a.end_reason IN ('stopped', 'idle', 'stop_unconfirmed')))
+                       AND a.end_reason IN ('stopped', 'idle', 'server_shutdown', 'stop_unconfirmed')))
                  THEN 'vm_lost'
                  ELSE stop_reason
              END,
@@ -1593,9 +1590,10 @@ async fn note_changes(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<
     let stale_inflight: Vec<Uuid> = sqlx::query_scalar(
         "SELECT DISTINCT pack_id FROM pack_references
          WHERE owner_kind IN ('snapshot_inflight', 'stop_inflight', 'promote_inflight')
-           AND created_at < now() - interval '2 hours'
+           AND created_at < now() - ($1::bigint * interval '1 second')
          ORDER BY pack_id ASC",
     )
+    .bind(SAVE_ALLOCATION_LIFE_SECS)
     .fetch_all(&mut **tx)
     .await
     .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
@@ -1606,8 +1604,9 @@ async fn note_changes(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<
         sqlx::query(
             "DELETE FROM pack_references
              WHERE owner_kind IN ('snapshot_inflight', 'stop_inflight', 'promote_inflight')
-               AND created_at < now() - interval '2 hours'",
+               AND created_at < now() - ($1::bigint * interval '1 second')",
         )
+        .bind(SAVE_ALLOCATION_LIFE_SECS)
         .execute(&mut **tx)
         .await
         .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
@@ -1632,10 +1631,11 @@ async fn note_changes(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<
            AND p.deleted_at IS NULL
            AND p.committed_at IS NULL
            AND p.retired_at IS NULL
-           AND p.created_at < now() - interval '2 hours'
+           AND p.created_at < now() - ($1::bigint * interval '1 second')
            AND NOT EXISTS (SELECT 1 FROM pack_references pr WHERE pr.pack_id = p.id)
          ORDER BY p.id ASC FOR UPDATE SKIP LOCKED",
     )
+    .bind(SAVE_ALLOCATION_LIFE_SECS)
     .fetch_all(&mut **tx)
     .await
     .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
@@ -1658,9 +1658,10 @@ async fn note_changes(tx: &mut sqlx::Transaction<'_, sqlx::Postgres>) -> Result<
            AND am.deleted_at IS NULL
            AND am.committed_at IS NULL
            AND am.retired_at IS NULL
-           AND (am.abandoned_at IS NOT NULL OR am.created_at < now() - interval '2 hours')
+           AND (am.abandoned_at IS NOT NULL OR am.created_at < now() - ($1::bigint * interval '1 second'))
          ORDER BY am.id ASC FOR UPDATE SKIP LOCKED",
     )
+    .bind(SAVE_ALLOCATION_LIFE_SECS)
     .fetch_all(&mut **tx)
     .await
     .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
@@ -1877,6 +1878,15 @@ async fn horizon(st: &ControlState, tx: &mut sqlx::Transaction<'_, sqlx::Postgre
     });
     Ok((backup, answer))
 }
+
+/// How long a save's allocations (its pack and manifest) and in-flight pack references live
+/// before GC retires them, whatever became of the save: longer than Control waits for the node
+/// ([`ortam_proto::SAVE_RPC_TIMEOUT_SECS`]) and half an hour for the check and the commit after it.
+/// A save whose allocation GC retired before its commit is refused at the commit and saved again:
+/// nothing it uploaded is committed. One that commits later than this before any GC retired it
+/// commits as any other.
+const SAVE_ALLOCATION_LIFE_SECS: i64 = 2 * 3600;
+const _: () = assert!(ortam_proto::SAVE_RPC_TIMEOUT_SECS as i64 + 1800 < SAVE_ALLOCATION_LIFE_SECS);
 
 /// Upkeep, every `gc_interval` and in every requested run, alongside deletions: notes what
 /// became unreferenced (so it misses no backup however long deletions take), retires stale

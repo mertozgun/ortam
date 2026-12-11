@@ -56,16 +56,6 @@ impl ortam_ssh::SshAuthorizer for AskControl {
     }
 }
 
-/// A child process killed when the test ends.
-struct Killed(std::process::Child);
-
-impl Drop for Killed {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
-
 /// Runs a stock OpenSSH program with the user's `~/.ssh/config` (OpenSSH finds the home
 /// directory in the user database, not in `HOME`, so the file is named).
 async fn openssh(cli: &Cli, program: &str, args: &[&str]) -> Ran {
@@ -127,14 +117,12 @@ async fn cli_ssh_config_lets_stock_openssh_reach_a_sandbox_by_name() {
 
     let guest_dir = tempfile::tempdir().unwrap();
     let guest_socket = guest_dir.path().join("guest.sock");
-    let _guest = Killed(
+    let _guest = ortam_testkit::Guest::spawn(
         Command::new(ortam_testkit::program("ortam-guest"))
             .arg("--unix-socket")
             .arg(&guest_socket)
             .arg("--cred-root")
-            .arg(guest_dir.path().join("creds"))
-            .spawn()
-            .unwrap(),
+            .arg(guest_dir.path().join("creds")),
     );
     wait_for("the guest's socket", || async { guest_socket.exists() }).await;
     let state = Arc::new(ortam_ssh::SshServerState {

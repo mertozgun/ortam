@@ -5,7 +5,7 @@
 use crate::cluster_ca::CallingNode;
 use crate::local_disk;
 use crate::restore::{HOLDS_BARRIER, MAX_CLUSTER_EPOCH};
-use crate::sandboxes::{STALE_STARTING_SECS, STOP_RPC_TIMEOUT_SECS};
+use crate::sandboxes::STALE_STARTING_SECS;
 use crate::state::{
     ApiErr, ControlState, JsonBody, allocate_manifest_tx, allocate_pack_tx, api_err, base_ref_tx, gib_bytes, gib_for,
     lock_packs_ordered_tx, lock_shared_cluster_tx, mark_manifest_abandoned_tx, mark_pack_retired_tx, pin_packs_tx,
@@ -31,8 +31,10 @@ use std::time::Duration;
 use tracing::{error, info, warn};
 use uuid::Uuid;
 
-/// Stale timeout for a `Promoting` activation (strictly greater than `STOP_RPC_TIMEOUT_SECS`).
-const STALE_PROMOTING_SECS: i64 = (STOP_RPC_TIMEOUT_SECS as i64) + 120;
+/// A `Promoting` activation is stale this long after Control last renewed it: every minute while
+/// it waits for the node and checks the upload (`RenewGrace::promoting`), so only a Control that
+/// stopped lets it go stale.
+const STALE_PROMOTING_SECS: i64 = 720;
 
 /// Atomically closes a stale `Starting` activation ONLY IF its `phase_updated_at` is STILL older
 /// than `STALE_STARTING_SECS` and `missed_heartbeats >= 1` at UPDATE time, and releases any
@@ -375,6 +377,8 @@ pub async fn api_node_heartbeat(
     JsonBody(req): JsonBody<NodeHeartbeatReq>,
 ) -> Result<Json<NodeHeartbeatResp>, ApiErr> {
     let node_id = node.node_id.as_str();
+    // What the report says of Starts counts from when it arrived.
+    let received = tokio::time::Instant::now();
     if req.observed_cluster_epoch < 0 || req.observed_cluster_epoch >= MAX_CLUSTER_EPOCH {
         return Err(api_err(
             StatusCode::BAD_REQUEST,
@@ -396,6 +400,8 @@ pub async fn api_node_heartbeat(
         .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
 
     let mut delete_cmds: BTreeMap<Uuid, SandboxDeleteCmd> = BTreeMap::new();
+    // Starts the report shows going forward, of activations this Control has open as `Starting`.
+    let mut starts_heard: Vec<((Uuid, i64, i64), u64)> = Vec::new();
     let mut discard_quarantine_ids: BTreeSet<Uuid> = BTreeSet::new();
 
     let reported_map: BTreeMap<(Uuid, i64, i64), _> = req
@@ -966,6 +972,9 @@ pub async fn api_node_heartbeat(
                 continue;
             };
 
+            if let Some(idle_ms) = rep.start_idle_ms.filter(|_| rep.phase == "Starting" && db_phase == "Starting") {
+                starts_heard.push(((sid, act_epoch, act_gen), idle_ms));
+            }
             match rep.phase.as_str() {
                 "Running" => {
                     if db_phase == "Starting" || db_phase == "Running" {
@@ -1561,6 +1570,11 @@ pub async fn api_node_heartbeat(
         .commit()
         .await
         .map_err(|e| api_err(StatusCode::INTERNAL_SERVER_ERROR, e))?;
+
+    // Starts the node reports going forward: Control waits for them as long as they do (`starts`).
+    for (key, idle_ms) in starts_heard {
+        st.starts.heard(node_id, key, received, Duration::from_millis(idle_ms));
+    }
 
     if !req.acked_revocation_ids.is_empty() {
         let _ = sqlx::query(
@@ -2495,13 +2509,13 @@ async fn promote_quarantined_disk(st: ControlState, quarantine_id: Uuid, force: 
             target_pack_chunks_per_object: alloc_pack.chunks_per_object,
         };
 
-        let node_resp: NodePromoteQuarantineResp = match st_bg
-            .post_internal_classified::<_, NodePromoteQuarantineResp>(
-                &node_id, "/internal/v1/quarantine/promote",
-                &node_req,
-                Some(Duration::from_secs(STOP_RPC_TIMEOUT_SECS)),
-            )
-            .await
+        // While the node saves, the promotion does not go stale: the save may take up to its ceiling.
+        let renew_while_saved = crate::sandboxes::RenewGrace::promoting(st_bg.db.clone(), sandbox_id, cluster_epoch, new_gen, op_id);
+        let node_answer = st_bg
+            .post_save::<_, NodePromoteQuarantineResp>(&node_id, "/internal/v1/quarantine/promote", &node_req)
+            .await;
+        renew_while_saved.end().await;
+        let node_resp: NodePromoteQuarantineResp = match node_answer
         {
             Ok(r) if r.ok => r,
             Ok(r) => {

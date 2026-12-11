@@ -8,7 +8,8 @@
     "receive-credit.patch",
     "preauth-kex.patch",
     "cert-probe.patch",
-    "credit-wakeup.patch"
+    "credit-wakeup.patch",
+    "slow-reply.patch"
   ],
   "modified_files": [
     "src/server/mod.rs",
@@ -118,6 +119,7 @@
     "README.ortam.md",
     "preauth-kex.patch",
     "receive-credit.patch",
+    "slow-reply.patch",
     "upstream/russh-0.65.1.crate",
     "verify.py"
   ]

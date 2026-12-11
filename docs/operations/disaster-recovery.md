@@ -96,7 +96,7 @@ Put Control's storage keys in a file of two lines, as in [install](install.md#3-
 $ (umask 077; cat > s3.credentials)
 access_key=<Control's access key>
 secret_key=<Control's secret key>
-$ sudo deploy/setup.sh control --address ortam.example.com \
+$ sudo deploy/setup.sh control --address ortam.example.com --internal-address <the new machine's IPv4 address> \
     --s3-endpoint https://fsn1.your-objectstorage.com --s3-region fsn1 \
     --s3-bucket my-ortam --backup-bucket my-ortam-backups --s3-credentials-file s3.credentials
 $ rm s3.credentials
@@ -141,7 +141,7 @@ The second run of setup needs no options, except one that setup does not record:
 
 With `--build-images`, the second run builds both images again on a machine that has not built them, which takes as long as it did at install. Run it all the same: until setup has finished, `ortam-doctor` fails and an upgrade refuses the machine ([Upgrade](upgrade.md#when-ortam-doctor-finds-a-release-that-does-not-match)).
 
-If you had changed `/etc/ortam/control.env` (item 4 at the top of this page), put those changes back now and run `sudo systemctl restart ortam-control`.
+If you had changed `/etc/ortam/control.env` (item 4 at the top of this page), put those changes back now and run `sudo systemctl restart ortam-control`. Keep the `--internal-listen` setup wrote: an address of the old machine is not this one's, and Control would not start.
 
 ### 8. Point the servers at the new Control
 

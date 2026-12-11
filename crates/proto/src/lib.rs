@@ -115,6 +115,12 @@ pub struct NodeActivationReport {
     /// Control must not take the Sandbox for unused.
     #[serde(default)]
     pub last_minute: Option<VmUsage>,
+    /// While the node's Start of this activation is under way: the milliseconds since it last went
+    /// forward (began a step or wrote to its new disk), right before the report was sent. A time
+    /// on no clock, so that the node's and Control's need not agree. `None` from a node that does
+    /// not report it.
+    #[serde(default)]
+    pub start_idle_ms: Option<u64>,
 }
 
 /// What a VM did in one minute, seen from the host.
@@ -170,6 +176,14 @@ pub struct NodeJoinResp {
     pub node_id: String,
     pub certificate_pem: String,
     pub ca_certificate_pem: String,
+}
+
+/// `ortam-node enrollment`: the address Control calls the asking node at, as enrolled
+/// (`ortam-control node-token --rpc-addr`). Setup binds the node's RPC listener to it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodeEnrollmentResp {
+    pub node_id: String,
+    pub rpc_addr: String,
 }
 
 /// Which start of the node process a report comes from, and which of that start's
@@ -673,7 +687,8 @@ pub struct NodeEvictDisksResp {
 
 /// A node's `503` to a Start or a promote: what it needs is not there yet, for about
 /// `retry_after_secs` more, which Control passes on as `Retry-After`. `error` says why:
-/// [`SPACE_BEING_CLEARED`], [`DISK_BEING_SETTLED`] or [`CLUSTER_ENDPOINTS_NOT_KNOWN`].
+/// [`SPACE_BEING_CLEARED`], [`DISK_BEING_SETTLED`], [`CLUSTER_ENDPOINTS_NOT_KNOWN`],
+/// [`SERVER_SHUTTING_DOWN`] or [`RESTORE_STALLED`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NodeTryLater {
     pub error: String,
@@ -688,6 +703,27 @@ pub const DISK_BEING_SETTLED: &str = "disk_being_settled";
 /// The node does not know the cluster's endpoints yet, so it cannot keep a Sandbox from them:
 /// a Start of a Sandbox with a network waits for Control's first answer to the node.
 pub const CLUSTER_ENDPOINTS_NOT_KNOWN: &str = "cluster_endpoints_not_known";
+/// The restore wrote nothing for [`PROGRESS_STALL_SECS`] (object storage, or Control's links to
+/// it, did not come): the node gave the unfinished disk up, and nothing of the Start is left.
+pub const RESTORE_STALLED: &str = "restore_stalled";
+
+/// The server shuts down: its node stops its Sandboxes and starts none.
+pub const SERVER_SHUTTING_DOWN: &str = "server_shutting_down";
+
+/// A node whose server shuts down asks Control to stop its Sandboxes (`/internal/v1/nodes/shutdown`),
+/// again and again, all under one id for this shutdown.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodeShutdownReq {
+    pub shutdown_id: Uuid,
+}
+
+/// Control's answer to a node whose server shuts down (`/internal/v1/nodes/shutdown`): it stops
+/// every Sandbox that runs there, and `unsettled` of the node's Sandboxes are still `Starting`,
+/// `Running` or `Stopping`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NodeShutdownResp {
+    pub unsettled: u64,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NodeStopSandboxReq {
@@ -777,11 +813,12 @@ pub struct NodeStopSandboxResp {
     pub error: Option<String>,
 }
 
-/// Control waits this long for a Snapshot or autosave call.
-pub const SNAPSHOT_RPC_TIMEOUT_SECS: u64 = 600;
-/// A node gives up an autosave upload after this long, before Control stops waiting, so it
-/// never finishes a save that Control has already written off (ADR 0013).
-pub const AUTOSAVE_UPLOAD_DEADLINE_SECS: u64 = 540;
+/// Control waits this long for a node's answer to a save (a Stop, a Snapshot, an autosave, a
+/// save of a stopped disk, a promote), and no longer once the node is unreachable. A node gives
+/// a save up once it has moved nothing for [`PROGRESS_STALL_SECS`] while it works, and at the
+/// latest [`PROGRESS_CEILING_SECS`] after it was asked for: a minute before this, so it never
+/// finishes a save that Control has already written off (ADR 0027).
+pub const SAVE_RPC_TIMEOUT_SECS: u64 = PROGRESS_CEILING_SECS + 60;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NodeSnapshotReq {
@@ -982,10 +1019,30 @@ pub struct SshAuthorizeReq {
     pub public_key: String,
 }
 
-/// How long Control lets a node take over one Start (a cold restore of a large disk is the
-/// slow case). An SSH login to a Stopped Sandbox waits for that Start, so `ortam-ssh` and
-/// its node wait this long and a little more for the answer (`local::SSH_AUTHORIZE_LIMIT`).
-pub const START_RPC_TIMEOUT_SECS: u64 = 300;
+/// Starts and saves are bounded by their progress, not by time (ADR 0027). A node fails a
+/// restore that writes nothing to the new disk for this long, and answers [`RESTORE_STALLED`];
+/// and a save that moves nothing for this long while it works. Two whole attempts of one request
+/// to object storage (60 s each) and the wait between them, so one connection that hangs does not
+/// stop a restore or a save that goes on.
+pub const PROGRESS_STALL_SECS: u64 = 150;
+/// Control waits for a node's answer to a Start at least this long, and after that while the
+/// node's reports show the Start going forward within [`START_SILENT_SECS`] (a node that does
+/// not report progress gets this long and no more).
+pub const START_WAIT_LEAST_SECS: u64 = 300;
+/// How old the last progress of a Start may be before Control stops waiting for it: the node's
+/// own bound ([`PROGRESS_STALL_SECS`]) and the steps of a Start that write nothing (the wait for
+/// wipes, 120 s; the boot, up to 140 s) fit in it, with a heartbeat that comes late.
+pub const START_SILENT_SECS: u64 = 240;
+/// The longest a Start or a save goes on, whatever its progress: Control waits no longer for a
+/// node's answer to a Start, and a node gives a save up this long after it was asked for
+/// ([`SAVE_RPC_TIMEOUT_SECS`]). 200 GiB of data that does not compress at 1 Gbit/s fit in it.
+pub const PROGRESS_CEILING_SECS: u64 = 3600;
+/// Control stops waiting for a Start this long after it was asked, at the latest:
+/// [`PROGRESS_CEILING_SECS`], and time for
+/// what it does before it sends the Start (eviction, other servers); its wait for the node ends
+/// by then whatever those took. An SSH login to a Stopped Sandbox waits for that Start, so
+/// `ortam-ssh` and its node wait this long and a little more (`local::SSH_AUTHORIZE_LIMIT`).
+pub const START_ANSWERED_WITHIN_SECS: u64 = PROGRESS_CEILING_SECS + 600;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SshAuthorizeResp {

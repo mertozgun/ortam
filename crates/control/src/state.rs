@@ -6,7 +6,7 @@ use clap::{Parser, Subcommand};
 use ortam_proto::sizing::{self, Size};
 use ortam_proto::{
     DEFAULT_CHUNKS_PER_OBJECT, GRANULE_BYTES, ManifestRef, PackKey, PresignedUploadLink,
-    UploadedManifestStats, UploadedPackStats, objects_in_flight,
+    SAVE_RPC_TIMEOUT_SECS, UploadedManifestStats, UploadedPackStats, objects_in_flight,
 };
 use crate::throttle::Throttle;
 use ortam_storage::verify::Allocation;
@@ -29,6 +29,8 @@ use zeroize::Zeroizing;
 
 /// Longest lifetime a signed upload link can have, whatever `--presign-put-ttl-secs` says.
 pub const MAX_PRESIGN_PUT_TTL_SECS: u64 = 3600;
+/// How often Control looks whether the node of a save it waits for is still online.
+const NODE_LOST_LOOK_EVERY: Duration = Duration::from_secs(5);
 
 #[derive(Subcommand, Clone)]
 pub enum Command {
@@ -273,9 +275,9 @@ pub struct Args {
     /// The disk, in GiB, of a Sandbox created without `disk_gib`: from 10 to `--max-disk-gib`.
     #[arg(long, default_value_t = sizing::DEFAULT_DISK_GIB)]
     pub default_disk_gib: i32,
-    /// The largest disk, in GiB, a Sandbox may be created with or grown to: from 10 to 80. A
-    /// save has 9 minutes to move what changed of a disk, so a disk above 50 needs servers with
-    /// more than 1 Gbit/s to their object storage (ADR 0027). Larger disks that exist stay.
+    /// The largest disk, in GiB, a Sandbox may be created with or grown to: from 10 to 100, the
+    /// largest whose save and cold Start were measured within their hour over 1 Gbit/s (ADR 0027).
+    /// Larger disks that exist stay.
     #[arg(long, default_value_t = sizing::LARGEST_DISK_GIB)]
     pub max_disk_gib: i32,
     /// Seconds between garbage collection runs. 0 turns the loop off; `POST /v1/gc/run` still works.
@@ -595,6 +597,10 @@ pub struct ControlState {
     pub output_waiters: Arc<ortam_proto::slots::Slots>,
     /// When the certificate of the `/v1` listener expires; `None` without TLS.
     pub api_certificate_expires_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The servers that shut down, whose Sandboxes the shutdown loop stops (`shutdown`).
+    pub shutting_down: crate::shutdown::ShuttingDown,
+    /// The Starts sent to nodes and not answered yet, with their progress (`starts`).
+    pub starts: Arc<crate::starts::StartWatch>,
 }
 
 /// The HTTPS client for calling nodes. It presents Control's certificate and reaches a node
@@ -634,8 +640,8 @@ pub struct ErrorBody {
     /// `execution_limit_reached`, `ssh_key_limit_reached`, `post_restore_barrier_active`, and
     /// `execution_output_gone` (`410`). Only operator keys get these: `sandbox_deleted` and
     /// `newer_restore_point_exists` (a promote), `node_online` (a fence-confirm); the `503` words `insufficient_cpu_capacity`, `insufficient_ram_capacity`,
-    /// `insufficient_vm_slots`, `space_being_cleared`, `disk_being_settled` and
-    /// `cluster_endpoints_not_known`; and the `507`
+    /// `insufficient_vm_slots`, `space_being_cleared`, `disk_being_settled`,
+    /// `cluster_endpoints_not_known`, `server_shutting_down` and `restore_stalled`; and the `507`
     /// word `insufficient_disk_capacity`. An organization key gets every `500`, `502`, `503`,
     /// `504` and `507` with a fixed message instead, but for the `503` of too many requests with
     /// an `Idempotency-Key`.
@@ -649,8 +655,10 @@ pub fn api_err(code: StatusCode, msg: impl std::fmt::Display) -> ApiErr {
 }
 
 /// A node's `503`: `space_being_cleared` (it is still wiping the room for `room_for`),
-/// `disk_being_settled` (a disk of the Sandbox waits for this Control's decision) or
-/// `cluster_endpoints_not_known` (the node has not had this Control's answer yet). Its answer's
+/// `disk_being_settled` (a disk of the Sandbox waits for this Control's decision),
+/// `cluster_endpoints_not_known` (the node has not had this Control's answer yet) or
+/// `server_shutting_down` (its server shuts down) or `restore_stalled` (the restore of a Start
+/// wrote nothing for a while). Its answer's
 /// estimate of when to ask again goes along as `retry_after_secs`, for `with_retry_after`.
 pub fn try_later(node: &str, room_for: &str, node_answer: &str) -> ApiErr {
     let later = serde_json::from_str::<ortam_proto::NodeTryLater>(node_answer).ok();
@@ -662,6 +670,15 @@ pub fn try_later(node: &str, room_for: &str, node_answer: &str) -> ApiErr {
         Some(ortam_proto::CLUSTER_ENDPOINTS_NOT_KNOWN) => format!(
             "{}: node '{node}' does not know the cluster's endpoints yet, which it keeps Sandboxes from; try again: {node_answer}",
             ortam_proto::CLUSTER_ENDPOINTS_NOT_KNOWN
+        ),
+        Some(ortam_proto::SERVER_SHUTTING_DOWN) => format!(
+            "{}: the server of node '{node}' shuts down; try again once it is back: {node_answer}",
+            ortam_proto::SERVER_SHUTTING_DOWN
+        ),
+        Some(ortam_proto::RESTORE_STALLED) => format!(
+            "{}: node '{node}' wrote nothing of the disk it restored for {} s, as object storage or Control's links to it did not come; the Start was taken back; try again: {node_answer}",
+            ortam_proto::RESTORE_STALLED,
+            ortam_proto::PROGRESS_STALL_SECS
         ),
         _ => format!("{}: node '{node}' is still wiping the room for {room_for}; try again: {node_answer}", ortam_proto::SPACE_BEING_CLEARED),
     };
@@ -942,6 +959,47 @@ impl ControlState {
             .map_err(reqwest::Error::without_url)
             .with_context(|| format!("decode the answer to {what}"))
             .map_err(RpcError::Transport)
+    }
+
+    /// A node's answer to a save (a Stop, a Snapshot, an autosave, a save of a stopped disk, a
+    /// promote), waited for up to [`SAVE_RPC_TIMEOUT_SECS`], after the node's own ceiling, and no
+    /// longer once the node is not online any more: a server that lost its power mid-save
+    /// answers nothing, and an hour is too long to wait for it. That end is a
+    /// [`RpcError::Transport`], as a lost connection is: the outcome is not known, nothing of the
+    /// save is committed, and the save is tried again as any failed one is. A cut between Control
+    /// and the server longer than `--node-timeout-secs` therefore ends a save that might have
+    /// finished (also of a stopped disk, or a promote, whose Sandbox does not become `Lost`).
+    pub async fn post_save<Req: Serialize, Resp: DeserializeOwned>(
+        &self,
+        node_id: &str,
+        path: &str,
+        req: &Req,
+    ) -> std::result::Result<Resp, RpcError> {
+        let answer = self.post_internal_classified(node_id, path, req, Some(Duration::from_secs(SAVE_RPC_TIMEOUT_SECS)));
+        tokio::select! {
+            biased;
+            answer = answer => answer,
+            status = self.until_not_online(node_id) => Err(RpcError::Transport(anyhow::anyhow!(
+                "POST {path} on node '{node_id}': Control stopped waiting, the node is {status}"
+            ))),
+        }
+    }
+
+    /// Ends once the node's row says it is not online (unreachable, fenced or gone), looked at
+    /// every [`NODE_LOST_LOOK_EVERY`].
+    async fn until_not_online(&self, node_id: &str) -> String {
+        loop {
+            tokio::time::sleep(NODE_LOST_LOOK_EVERY).await;
+            let status: std::result::Result<Option<String>, sqlx::Error> =
+                sqlx::query_scalar("SELECT status FROM nodes WHERE id = $1").bind(node_id).fetch_optional(&self.db).await;
+            match status {
+                Ok(Some(status)) if status == "online" => {}
+                Ok(Some(status)) => return status,
+                Ok(None) => return "gone".to_owned(),
+                // The database did not answer: the node's state is not known, so the wait goes on.
+                Err(_) => {}
+            }
+        }
     }
 
     pub async fn post_internal<Req: Serialize, Resp: DeserializeOwned>(
@@ -1803,7 +1861,7 @@ mod tests {
         assert!(DiskLimits::new(LARGEST_DISK_GIB_ALLOWED, LARGEST_DISK_GIB_ALLOWED).is_ok());
         let refused = |default, max| DiskLimits::new(default, max).unwrap_err().to_string();
         for (default, max) in [(DEFAULT_DISK_GIB, LARGEST_DISK_GIB_ALLOWED + 1), (SMALLEST_DISK_GIB, SMALLEST_DISK_GIB - 1), (1, 0), (1, -1)] {
-            assert_eq!(refused(default, max), "--max-disk-gib must be from 10 to 80");
+            assert_eq!(refused(default, max), format!("--max-disk-gib must be from 10 to {LARGEST_DISK_GIB_ALLOWED}"));
         }
         for (default, max) in [(SMALLEST_DISK_GIB - 1, 50), (51, 50), (0, 50), (-1, 50)] {
             assert_eq!(refused(default, max), "--default-disk-gib must be from 10 to --max-disk-gib (50)");

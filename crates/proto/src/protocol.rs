@@ -17,7 +17,11 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// still work with nodes of the number before: Control reads what they send (a new field it
 /// expects from nodes has a default), and sends them nothing they would misread or ignore (a
 /// new field or route that a node must act on waits a release). Nothing checks this but review.
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
+
+/// The first protocol whose nodes give a save up by its progress, not at 540 s (ADR 0027): Control
+/// starts a disk above `sizing::LARGEST_DISK_GIB_SAVED_BY_TIME` only on such a node.
+pub const SAVES_BY_PROGRESS: u32 = 2;
 
 /// The header that carries [`PROTOCOL`] on every request between Control and a node.
 pub const PROTOCOL_HEADER: &str = "ortam-protocol";
